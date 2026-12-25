@@ -3176,7 +3176,8 @@ static void functDeleteBackspace(uint8_t state)
     {
         if (PTE->editMode == 1)
         {
-            newFileManager.storePatternUndoRevision();
+            newFileManager.storePatternUndoRevision(cFileManager::undoMergeDelete,
+                                                    state == buttonPress);
 
             // backspace
             if (PTE->buttons->isButtonPressed(interfaceButtonShift))

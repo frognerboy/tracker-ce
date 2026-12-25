@@ -327,7 +327,22 @@ class cFileManager
     bool updatePatternBitmask(uint8_t patternIdx, Sequencer::strPattern* sourcePattern);
 
     // UNDO/REDO
-    void storePatternUndoRevision();
+    // Edits of the same kind and selection that follow each other quickly, such as one turn of the
+    // wheel, share one undo step.
+    enum UndoMerge : uint8_t
+    {
+        undoMergeNever,
+        undoMergeNote,
+        undoMergeInstrument,
+        undoMergeFx1Value,
+        undoMergeFx2Value,
+        undoMergeFx1Type,
+        undoMergeFx2Type,
+        undoMergeMicromove,
+        undoMergeVolume,
+        undoMergeDelete, // held Delete moves down, so its selection may differ
+    };
+    void storePatternUndoRevision(UndoMerge merge = undoMergeNever, bool startNew = false);
     void storeSongUndoRevision(uint8_t index);
     void undoSongPattern();
     void undoPattern();

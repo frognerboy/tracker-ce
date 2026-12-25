@@ -640,7 +640,7 @@ void Sequencer::changeSelectionNote(int16_t value, bool octaveShift)
         return;
 
     bool sometingWasChanged = false;
-    newFileManager.storePatternUndoRevision();
+    newFileManager.storePatternUndoRevision(cFileManager::undoMergeNote);
 
     strPattern::strTrack::strStep* step;
 
@@ -717,7 +717,8 @@ void Sequencer::changeSelectionFxValue(uint8_t fxIndex, int16_t value)
         return;
 
     bool somethingWasChanged = false;
-    newFileManager.storePatternUndoRevision();
+    newFileManager.storePatternUndoRevision(fxIndex == 0 ? cFileManager::undoMergeFx1Value
+                                                         : cFileManager::undoMergeFx2Value);
 
     strPattern::strTrack::strStep::strFx* _fx;
 
@@ -836,7 +837,7 @@ void Sequencer::changeSelectionMicromove(int16_t value)
         return;
 
     bool somethingWasChanged = false;
-    newFileManager.storePatternUndoRevision();
+    newFileManager.storePatternUndoRevision(cFileManager::undoMergeMicromove);
 
     for (uint8_t t = sel->firstTrack; t <= sel->lastTrack; t++)
     {
@@ -903,7 +904,7 @@ void Sequencer::changeSelectionVolume(int16_t value)
         return;
 
     bool somethingWasChanged = false;
-    newFileManager.storePatternUndoRevision();
+    newFileManager.storePatternUndoRevision(cFileManager::undoMergeVolume);
 
     for (uint8_t t = sel->firstTrack; t <= sel->lastTrack; t++)
     {
@@ -999,7 +1000,8 @@ void Sequencer::changeSelectionFxType(uint8_t index, int16_t value)
 
     bool somethingWasChanged = false;
 
-    newFileManager.storePatternUndoRevision();
+    newFileManager.storePatternUndoRevision(index == 0 ? cFileManager::undoMergeFx1Type
+                                                       : cFileManager::undoMergeFx2Type);
 
     strPattern::strTrack::strStep::strFx* _fx;
 
@@ -1138,7 +1140,7 @@ void Sequencer::changeSelectionInstrument(int16_t value)
     if (!isSelectionCorrect(sel))
         return;
 
-    newFileManager.storePatternUndoRevision();
+    newFileManager.storePatternUndoRevision(cFileManager::undoMergeInstrument);
 
     bool somethingWasChanged = false;
 
