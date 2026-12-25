@@ -455,6 +455,14 @@ void cFileManager::stopOperationWithError(uint8_t error)
     debugLog.forceRefresh();
 #endif
 
+    if (currentOperation == fmSaveWorkspaceProject || currentOperation == fmCopyWorkspaceToProjects)
+    {
+        // The save cleared this flag before it wrote anything. Without it New and Open would
+        // not ask to save, and would remove the only complete copy, the one in Workspace.
+        mtProject.values.projectNotSavedFlag |= 1;
+        setProjectStructChanged();
+    }
+
     currentInstrument = 0;
     currentPattern = 1;
 
