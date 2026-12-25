@@ -1514,6 +1514,11 @@ void Sequencer::playSongFromPosition(uint8_t fromPos)
 
     if (patternToStart != currentPatternIdx)
     {
+        if (newFileManager.isPatternStructChanged(currentPatternIdx))
+        {
+            return; // not saved: loading the next pattern would lose it
+        }
+
         newFileManager.loadWorkspacePatternNow(patternToStart);
         DISABLE_GLOBAL_INTERRUPTS();
         newFileManager.setSongPos(fromPos);
@@ -1793,6 +1798,10 @@ void Sequencer::processPendingMidiProgramChange()
         if (getSeqState() != SEQ_STATE_PLAY_PERFORMANCE)
         {
             newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
+            if (newFileManager.isPatternStructChanged(mtProject.values.actualPattern))
+            {
+                return; // not saved: loading the next pattern would lose it
+            }
         }
 
         mtProject.values.actualPattern = targetPattern;
