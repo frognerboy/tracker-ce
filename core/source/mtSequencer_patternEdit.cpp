@@ -1545,16 +1545,30 @@ void Sequencer::copyStep(strPattern::strTrack::strStep* srcStep,
     bool pasteVolume = elements == ELEMENTS_ALL_NO_PREFERENCES ||
                        elements == ELEMENTS_ALL_WITH_PREFERENCES || elements == ELEMENTS_VOLUME;
 
-    clearStep(destStep);
-
-    if (pasteNote)
+    // Pasting one kind of value leaves the rest of the step as it was.
+    if (pasteNote && !pasteInstruments)
+    {
+        if (srcStep->note >= 0 && destStep->note < 0)
+        {
+            destStep->instrument = mtProject.values.lastUsedInstrument;
+        }
+        else if (srcStep->isNoteEmpty() && isSampleInstrument(destStep->instrument))
+        {
+            destStep->instrument = 0;
+        }
+        destStep->note = srcStep->note;
+    }
+    else if (pasteInstruments && !pasteNote)
+    {
+        // An empty source step has no instrument of its own to give.
+        if (srcStep->note >= 0 || !isSampleInstrument(srcStep->instrument))
+        {
+            destStep->instrument = srcStep->instrument;
+        }
+    }
+    else if (pasteNote)
     {
         destStep->note = srcStep->note;
-        destStep->instrument = mtProject.values.lastUsedInstrument;
-    }
-
-    if (pasteInstruments)
-    {
         destStep->instrument = srcStep->instrument;
     }
 
