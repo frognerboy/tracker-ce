@@ -47,7 +47,7 @@ static cPerformanceMode* PM = &performanceMode;
 extern void cbkSetCurrentExporterOnLastStep();
 
 const float Sequencer::MAX_TEMPO = 800.0f;
-const float Sequencer::MIN_TEMPO = 40.0f;
+const float Sequencer::MIN_TEMPO = 10.0f;
 
 const float Sequencer::TEMPO_FX_STP = 4.0f;
 const float Sequencer::MIN_TEMPO_FX = 5.0f;

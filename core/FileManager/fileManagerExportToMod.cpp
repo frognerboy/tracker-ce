@@ -191,6 +191,12 @@ void cFileManager::exportItFile_InitHeader()
     uint16_t MV = 128;
     uint16_t IS = 6;
     uint16_t IT = mtProject.values.globalTempo;
+    // IT files cannot store a tempo below 32: twice the ticks at twice the tempo is as slow.
+    while (IT > 0 && IT < 32)
+    {
+        IT *= 2;
+        IS *= 2;
+    }
     uint16_t Sep = 0;
     uint16_t PWD = 0;
     uint16_t MsgLgth = 0;
