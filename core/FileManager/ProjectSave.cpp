@@ -226,7 +226,8 @@ bool ProjectSave::copyPaterns(int& idx)
     }
     else if (loadStatus >= fileTransferError)
     {
-        return true;
+        // The old file in the project is gone already, so this must not pass as a saved pattern.
+        operationError();
     }
 
     return false;
