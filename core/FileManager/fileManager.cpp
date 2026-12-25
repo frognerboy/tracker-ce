@@ -473,9 +473,36 @@ void cFileManager::stopOperationWithError(uint8_t error)
         error = fmError;
     }
 
+    const bool isAutosave =
+      currentOperation == fmSaveWorkspaceProject && status == fmSavingProjectToWorkspace;
+    // The waveform is only drawn for the file under the cursor while browsing.
+    if (currentOperation != fmDrawSampleWaveform && (!isAutosave || !isAutosaveFailureReported))
+    {
+        reportFailedOperation(currentOperation, error);
+    }
+    isAutosaveFailureReported |= isAutosave;
+
     status = error;
     currentOperationStep = 0;
     currentOperation = fmNoOperation;
+}
+
+void cFileManager::reportFailedOperation(uint8_t operation, uint8_t error)
+{
+    failedOperation = operation;
+    failedOperationError = error;
+}
+
+bool cFileManager::takeFailedOperation(uint8_t& operation, uint8_t& error)
+{
+    if (failedOperationError == 0)
+    {
+        return false;
+    }
+    operation = failedOperation;
+    error = failedOperationError;
+    failedOperationError = 0;
+    return true;
 }
 
 //-----------------------------------------------------------------------------------------------------

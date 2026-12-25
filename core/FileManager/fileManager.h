@@ -166,6 +166,11 @@ class cFileManager
     Synth* getSynth() { return synth; }
     PatternsMetadata* getPatternsMetadata() { return &patternsMetadata; }
 
+    // The last failed operation, once, for the message on screen.
+    // The screens clear the status itself as soon as they see it.
+    bool takeFailedOperation(uint8_t& operation, uint8_t& error);
+    void clearAutosaveFailure() { isAutosaveFailureReported = false; }
+
     void clearStatus()
     {
         if (status >= fmLoadEnd)
@@ -520,6 +525,12 @@ class cFileManager
     void stopAutosave();
 
     void stopOperationWithError(uint8_t error);
+    void reportFailedOperation(uint8_t operation, uint8_t error);
+
+    uint8_t failedOperation = fmNoOperation;
+    uint8_t failedOperationError = 0;
+    // Autosave runs every few seconds: say once that it fails, until it works again.
+    bool isAutosaveFailureReported = false;
 
     bool createNewEmptyProjectInWorkspace();
 

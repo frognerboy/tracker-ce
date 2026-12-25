@@ -75,6 +75,7 @@ class Interface
     void openStartupProject();
     uint8_t detectProjectLoadState();
     void openNewProject();
+    void showFailedFileOperation();
 
     void initStartScreen();
     void refreshStartScreen();

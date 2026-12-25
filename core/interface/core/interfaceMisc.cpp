@@ -396,8 +396,60 @@ void Interface::commonThingsUpdate()
                 fileManagerLastProgress = 0;
                 noProgressChangeCounter = 0;
             }
+
+            showFailedFileOperation();
         }
     }
+}
+
+static const char* getFailedFileOperationText(uint8_t operation, uint8_t error)
+{
+    switch (operation)
+    {
+        case fmSaveWorkspaceProject: return "Changes not saved";
+        case fmCopyWorkspaceToProjects: return "Project not saved";
+        case fmOpenProject:
+        case fmLoadWorkspaceProject: return "Project could not be opened";
+        case fmLoadWorkspacePattern:
+            return error == fmSaveError ? "Pattern not saved" : "Pattern could not be loaded";
+        case fmImportModFile: return "Module could not be imported";
+        case fmExportModFile:
+        case fmExportSound:
+        case fmExportProjectSamples: return "Export failed";
+        case fmImportSamplesToWorkspace: return "Sample could not be imported";
+        case fmSaveRecordedSound: return "Recording not saved";
+        case fmBrowseFirmwares: return "Firmware folder not found";
+        case fmImportSampleFromSampleEditor: return "Sample not saved";
+        default: return "File operation failed";
+    }
+}
+
+void Interface::showFailedFileOperation()
+{
+    uint8_t operation;
+    uint8_t error;
+    if (!newFileManager.takeFailedOperation(operation, error))
+    {
+        return;
+    }
+
+    // Not every screen clears an error, and autosave waits until the status is idle again.
+    if (newFileManager.getStatus() >= fmError)
+    {
+        newFileManager.clearStatus();
+    }
+
+    if (specialScreenMode != specialScreenModeDisabled || operatingMode != mtOperatingModeRun)
+    {
+        return; // the screen that asks for the card, or the shutdown screen
+    }
+
+    constexpr uint8_t kSecondsShown = 5;
+    mtPopups.show(0,
+                  getFailedFileOperationText(operation, error),
+                  operation == fmImportModFile ? "File damaged or not supported"
+                                               : "Check SD card and free space",
+                  kSecondsShown);
 }
 
 void Interface::processFileManagerPopupProgress(uint8_t status)
