@@ -2917,7 +2917,7 @@ static void functPlay()
 {
     if (sequencer.getSeqState() == Sequencer::SEQ_STATE_STOP)
     {
-        if (SR->buttons->isButtonPressed(interfaceButtonShift))
+        if (playButtonStartsSong(SR->buttons->isButtonPressed(interfaceButtonShift)))
         {
             sequencer.playSong();
         }
