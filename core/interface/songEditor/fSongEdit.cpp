@@ -1631,6 +1631,12 @@ static void functCopy()
 
         SE->songPlayerData.selection.isActive = 0;
     }
+    else
+    {
+        return;
+    }
+
+    mtPopups.show(0, "Copied", 1);
 }
 
 static void functPaste()
@@ -1701,17 +1707,12 @@ static void functUndo()
 
 static void functCopyPaste()
 {
-    if (!SE->editMode)
-    {
-        return;
-    }
-
     if (!(SE->buttons->isButtonPressed(interfaceButtonShift)))
     {
         /*COPY*/
         functCopy();
     }
-    else
+    else if (SE->editMode)
     {
         /*PASTE*/
         functPaste();

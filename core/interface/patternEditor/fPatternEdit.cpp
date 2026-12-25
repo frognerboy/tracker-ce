@@ -3141,23 +3141,22 @@ static void functCopyPaste(uint8_t state)
     if (state == buttonPress)
     {
 
-        if (PTE->editMode == 1)
+        if (!PTE->buttons->isButtonPressed(interfaceButtonShift))
+        {
+            // Copying changes nothing, so it needs neither edit mode nor an undo step.
+            sendCopySelection();
+            sequencer.copyToBuffer();
+            mtPopups.show(0, "Copied", 1);
+        }
+        else if (PTE->editMode == 1)
         {
             newFileManager.storePatternUndoRevision();
 
-            if (PTE->buttons->isButtonPressed(interfaceButtonShift))
-            {
-                sendPasteSelection();
-                sequencer.pasteFromBuffer(getSelectedElement());
-                PTE->moveCursorByStep(sequencer.getCopySelectionHeight() - 1);
+            sendPasteSelection();
+            sequencer.pasteFromBuffer(getSelectedElement());
+            PTE->moveCursorByStep(sequencer.getCopySelectionHeight() - 1);
 
-                newFileManager.setActualPatternStructChanged();
-            }
-            else
-            {
-                sendCopySelection();
-                sequencer.copyToBuffer();
-            }
+            newFileManager.setActualPatternStructChanged();
         }
 
         PTE->refreshPattern();
