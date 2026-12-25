@@ -30,10 +30,11 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular)
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
+	$(BUILD)/test_tracks
 
 $(BUILD)/core/%.o: $(CORE)/%.cpp host.h
 	@mkdir -p $(dir $@)
@@ -54,6 +55,10 @@ $(BUILD)/test_edit: $(BUILD)/test_edit.o $(patsubst %,$(BUILD)/core/%.o,$(EDIT_S
 $(BUILD)/test_sound: $(BUILD)/test_sound.o $(patsubst %,$(BUILD)/core/%.o,$(SOUND_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_sound_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_sound_stubs.S
+
+$(BUILD)/test_tracks: $(BUILD)/test_tracks.o $(patsubst %,$(BUILD)/core/%.o,$(SAVE_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_tracks_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_tracks_stubs.S
 
 clean:
 	rm -rf $(BUILD)
