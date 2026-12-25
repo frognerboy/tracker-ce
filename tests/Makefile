@@ -1,0 +1,47 @@
+# Runs parts of the real firmware sources on a PC (no hardware needed).
+#   make -C tests
+# Needs a 32-bit capable g++ (Debian/Ubuntu: apt install g++-multilib).
+ROOT  := $(abspath ..)
+BUILD := $(ROOT)/tests/build
+CORE  := $(ROOT)/core
+CXX   ?= g++
+
+INC := $(addprefix -I$(CORE)/,include config source synth libs libs/Audio libs/ElapsedMillis \
+         libs/SerialFlash libs/SPI libs/Audio/utility libs/FT812 libs/fonts libs/NewDisplay \
+         interface effector FileManager Exporter AudioEngine libs/Audio/Polyverb \
+         AudioEngine/ConstantValues AudioEngine/MasterEnhancer) \
+       -I$(ROOT)/util/include -I$(ROOT)/util/3rdparty -I$(ROOT)/synth/include -I$(ROOT)/tests
+DEF := -D__NEWLIB__ -D__MK66FX1M0__ -DKINETISK -DF_CPU=180000000 -DAUDIO_NULL_IS_SILENCE=1 \
+       -DFW_VER_MAJOR=1 -DFW_VER_MINOR=2 -DFW_VER_PATCH=0 -DFW_VER_BETA=1 -DFW_EDITION_NAME=\"CE\"
+FLAGS := -m32 -std=gnu++20 -O1 -g -w -fpermissive -fno-exceptions -fno-rtti \
+         -ffunction-sections -fdata-sections -include cstdint -include cstring $(DEF) $(INC)
+FLAGS += -include $(ROOT)/tests/host.h
+
+# The real sources under test. Whatever else they refer to (audio engine, screens) becomes an
+# empty stand-in: see stubs.py.
+SAVE_SRCS := $(addprefix FileManager/,ProjectSave FileManagerOperation fileTransfer \
+               instrumentFileValidation fileManager fileManagerPattern fileManagerSong \
+               fileManagerWorkspace fileManagerUndo fileManagerInstrument fileManagerProject \
+               PatternsMetadata WorkspaceProjectSave WorkspaceProjectLoad AudioDataUtilities) \
+             source/mtSequencer source/mtSequencer_patternEdit source/util_string source/util_math
+
+.PHONY: test clean
+test: $(BUILD)/test_save
+	$(BUILD)/test_save
+
+$(BUILD)/core/%.o: $(CORE)/%.cpp host.h
+	@mkdir -p $(dir $@)
+	$(CXX) $(FLAGS) -MMD -MP -c -o $@ $<
+
+$(BUILD)/%.o: %.cpp FakeFileSystem.h host.h
+	@mkdir -p $(dir $@)
+	$(CXX) $(FLAGS) -MMD -MP -c -o $@ $<
+
+$(BUILD)/test_save: $(BUILD)/test_save.o $(patsubst %,$(BUILD)/core/%.o,$(SAVE_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_save_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_save_stubs.S
+
+clean:
+	rm -rf $(BUILD)
+
+-include $(shell find $(BUILD) -name '*.d' 2>/dev/null)
