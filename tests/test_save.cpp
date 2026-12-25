@@ -1,5 +1,6 @@
 // Saving projects and patterns with the real file manager on a card that fails.
 #include "FakeFileSystem.h"
+#include "FakeTimer.h"
 #include "VoiceStreamManager.h"
 #include "fileManager.h"
 #include "fileManagerDefs.h"
@@ -78,6 +79,8 @@ static bool failed()
 
 int main()
 {
+    elapsedMillis::init(&fakeTimer);
+
     start("A save without faults");
     save("Projects", "Song");
     CHECK(newFileManager.getStatus() == fmSaveEnd);

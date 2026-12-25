@@ -25,21 +25,28 @@ SAVE_SRCS := $(addprefix FileManager/,ProjectSave FileManagerOperation fileTrans
                PatternsMetadata WorkspaceProjectSave WorkspaceProjectLoad AudioDataUtilities) \
              source/mtSequencer source/mtSequencer_patternEdit source/util_string source/util_math
 
+EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit
+
 .PHONY: test clean
-test: $(BUILD)/test_save
+test: $(BUILD)/test_save $(BUILD)/test_edit
 	$(BUILD)/test_save
+	$(BUILD)/test_edit
 
 $(BUILD)/core/%.o: $(CORE)/%.cpp host.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(FLAGS) -MMD -MP -c -o $@ $<
 
-$(BUILD)/%.o: %.cpp FakeFileSystem.h host.h
+$(BUILD)/%.o: %.cpp FakeFileSystem.h FakeTimer.h host.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(FLAGS) -MMD -MP -c -o $@ $<
 
 $(BUILD)/test_save: $(BUILD)/test_save.o $(patsubst %,$(BUILD)/core/%.o,$(SAVE_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_save_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_save_stubs.S
+
+$(BUILD)/test_edit: $(BUILD)/test_edit.o $(patsubst %,$(BUILD)/core/%.o,$(EDIT_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_edit_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_edit_stubs.S
 
 clean:
 	rm -rf $(BUILD)
