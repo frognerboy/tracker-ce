@@ -455,29 +455,37 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
             {
                 auto [srcOpen, srcHandle] =
                   fileSystem->openFile(streamSrcPath, FileSystem::FileOpenMode::kRead);
+                bool isCopied = false;
                 if (srcOpen)
                 {
                     auto [dstOpen, dstHandle] =
                       fileSystem->openFile(destInstrFilePath, FileSystem::FileOpenMode::kWriteOpen);
                     if (dstOpen)
                     {
-                        fileSystem->seekFile(mtProject.sampleMemory[idx].fileDataOffset, srcHandle);
-                        fileSystem->seekFile(sizeof(strInstrumentFile), dstHandle);
+                        const bool isPositioned =
+                          fileSystem->seekFile(mtProject.sampleMemory[idx].fileDataOffset,
+                                               srcHandle) &&
+                          fileSystem->seekFile(sizeof(strInstrumentFile), dstHandle);
 
                         uint8_t copyBuf[4096];
                         uint32_t remaining = dataSizeBytes;
-                        while (remaining > 0)
+                        isCopied = isPositioned;
+                        while (isPositioned && remaining > 0)
                         {
                             uint32_t toRead = std::min<uint32_t>(remaining, sizeof(copyBuf));
                             int32_t bytesRead = fileSystem->readFile(copyBuf, toRead, srcHandle);
                             if (bytesRead <= 0)
                             {
+                                // A source that ends early is copied as far as it goes; only
+                                // a read that fails stops the save.
+                                isCopied = (bytesRead == 0);
                                 break;
                             }
                             int32_t bytesWritten =
                               fileSystem->writeFile(copyBuf, bytesRead, dstHandle);
                             if (bytesWritten != bytesRead)
                             {
+                                isCopied = false;
                                 break;
                             }
                             remaining -= static_cast<uint32_t>(bytesRead);
@@ -485,13 +493,22 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
                         fileSystem->closeFile(dstHandle);
                     }
                     fileSystem->closeFile(srcHandle);
-
-                    voiceStreamManager.setupInstrumentStream(idx,
-                                                             destInstrFilePath,
-                                                             sizeof(strInstrumentFile),
-                                                             mtProject.instrument[idx].sample.length,
-                                                             newFileManager.isInstrumentStereo(idx));
                 }
+
+                if (!isCopied)
+                {
+                    // Not left behind cut short: the next save would take it for a good file.
+                    // The stream keeps reading from its source.
+                    fileSystem->remove(destInstrFilePath);
+                    operationError();
+                    return false;
+                }
+
+                voiceStreamManager.setupInstrumentStream(idx,
+                                                         destInstrFilePath,
+                                                         sizeof(strInstrumentFile),
+                                                         mtProject.instrument[idx].sample.length,
+                                                         newFileManager.isInstrumentStereo(idx));
             }
             instrumentsSizeCopied += dataSizeBytes;
             return true;
@@ -508,6 +525,7 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
         }
         else if (saveStatus >= fileTransferError)
         {
+            fileSystem->remove(destInstrFilePath);
             operationError();
         }
         return false;
