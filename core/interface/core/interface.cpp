@@ -157,6 +157,7 @@ void Interface::update()
         onScreenModule->update();
 
     mtPopups.update();
+    sequencer.rememberMidiInstrument();
 
     mtTest.testLoop();
 

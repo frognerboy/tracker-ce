@@ -1596,13 +1596,24 @@ void Sequencer::copyStep(strPattern::strTrack::strStep* srcStep,
 
     if (toMidi && isSampleInstrument(destStep->instrument))
     {
-        if (!destStep->isNoteOff())
-        {
-            destStep->note = STEP_NOTE_EMPTY;
-        }
-
-        destStep->instrument = 0;
+        // MIDI tracks cannot play samples: the note stays and gets the last chosen MIDI instrument.
+        destStep->instrument = destStep->note >= 0 ? getLastMidiInstrument() : 0;
     }
+}
+
+void Sequencer::rememberMidiInstrument()
+{
+    const uint8_t instrument = mtProject.values.lastUsedInstrument;
+    if (!isSampleInstrument(instrument) && instrument < kTotalInstrumentsCount)
+    {
+        lastMidiInstrument = instrument;
+    }
+}
+
+uint8_t Sequencer::getLastMidiInstrument()
+{
+    rememberMidiInstrument();
+    return lastMidiInstrument;
 }
 
 void Sequencer::pasteSelectionFromBuffer(strSelection* from, strSelection* to, uint8_t elements)
