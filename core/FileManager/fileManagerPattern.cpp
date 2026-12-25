@@ -282,6 +282,9 @@ bool cFileManager::saveWorkspacePatternNow(uint8_t index)
         }
         else
         {
+            // Still only in memory: autosave tries again, and callers that are about to load
+            // another pattern over it can tell from this flag that they must not.
+            changesFlags.pattern[index] = 1;
             report(" save pattern now - failed ", mtProject.values.actualPattern);
         }
     }

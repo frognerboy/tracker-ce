@@ -1280,6 +1280,10 @@ void cPatternEditor::changeActualPattern(int16_t value)
     if (value && sequencer.getSeqState() != sequencer.SEQ_STATE_PLAY_PERFORMANCE)
     {
         newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
+        if (newFileManager.isPatternStructChanged(mtProject.values.actualPattern))
+        {
+            return; // not saved: loading the next pattern would lose it
+        }
     }
 
     mtProject.values.actualPattern =
@@ -1307,6 +1311,10 @@ void cPatternEditor::setActualPattern(int16_t value)
     if (sequencer.getSeqState() != sequencer.SEQ_STATE_PLAY_PERFORMANCE)
     {
         newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
+        if (newFileManager.isPatternStructChanged(mtProject.values.actualPattern))
+        {
+            return; // not saved: loading the next pattern would lose it
+        }
     }
 
     mtProject.values.actualPattern = clamp<int>(value, PATTERN_INDEX_MIN, PATTERN_INDEX_MAX);

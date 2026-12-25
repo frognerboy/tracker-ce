@@ -1269,6 +1269,10 @@ void cSongEditor::handleEntryIcon()
 void cSongEditor::switchToNewPattern()
 {
     newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
+    if (newFileManager.isPatternStructChanged(mtProject.values.actualPattern))
+    {
+        return; // not saved: loading the next pattern would lose it
+    }
 
     mtProject.values.actualPattern = clamp(
       mtProject.song.playlist[SE->selectedSongPosition], PATTERN_INDEX_MIN, PATTERN_INDEX_MAX);
