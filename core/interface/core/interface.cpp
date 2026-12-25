@@ -294,6 +294,16 @@ void Interface::processStartScreen()
                   0, "SD /System/ content outdated", "Please update from Tracker CE", 5);
             }
 
+            if (recoveredSession > 0)
+            {
+                snprintf(recoveredSessionText,
+                         sizeof(recoveredSessionText),
+                         "Kept in Recovered/Session_%02d",
+                         recoveredSession);
+                recoveredSession = 0;
+                mtPopups.show(0, "Last session did not load", recoveredSessionText, 8);
+            }
+
 #ifdef TRACKER_MINI
             platform->getBattery()->enableMonitoring();
 #endif

@@ -217,6 +217,9 @@ class cFileManager
     //-------------------------------------------------
     // metody glowne
     bool createNewProjectInWorkspace();
+    // Moves a Workspace that cannot be loaded out of the way of a new project.
+    // Returns the number of the session, 0 if there was nothing to keep.
+    int moveWorkspaceToRecovered();
     bool openProjectFromWorkspace();
 
     bool openProject(char* path, char* name);
@@ -402,6 +405,7 @@ class cFileManager
     void savePatternToWorkspace();
 
     void clearWorkspace();
+    bool isWorkspaceWorthKeeping();
     bool createWorkspaceDirs();
 
     bool createCurrentProjectFolderTree();

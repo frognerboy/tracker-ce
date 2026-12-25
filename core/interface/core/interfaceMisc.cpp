@@ -30,7 +30,7 @@ void Interface::openStartupProject()
 {
     if (!newFileManager.openProjectFromWorkspace())
     {
-        openNewProject();
+        replaceUnreadableSession();
     }
 }
 
@@ -44,8 +44,11 @@ uint8_t Interface::detectProjectLoadState()
         if (startStatus >= fmError)
         {
             newFileManager.clearStatus();
+            uint8_t operation;
+            uint8_t error;
+            newFileManager.takeFailedOperation(operation, error); // told as a kept session
 
-            openNewProject();
+            replaceUnreadableSession();
         }
 
         return 0;
@@ -60,6 +63,16 @@ uint8_t Interface::detectProjectLoadState()
     fileManagerPopupEnabled = 1;
 
     return 1;
+}
+
+void Interface::replaceUnreadableSession()
+{
+    // Once per start: when the new project does not load either, there is nothing in it to keep.
+    if (recoveredSession == 0)
+    {
+        recoveredSession = newFileManager.moveWorkspaceToRecovered();
+    }
+    openNewProject();
 }
 
 void Interface::openNewProject()

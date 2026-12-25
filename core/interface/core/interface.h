@@ -74,6 +74,7 @@ class Interface
     // interfaceMisc.cpp -----------------------------
     void openStartupProject();
     uint8_t detectProjectLoadState();
+    void replaceUnreadableSession();
     void openNewProject();
     void showFailedFileOperation();
 
@@ -179,6 +180,8 @@ class Interface
 
     // globalne popupy fileManagera
     uint8_t fileManagerPopupEnabled = 0;
+    int recoveredSession = 0;
+    char recoveredSessionText[32];
     uint8_t fileManagerPopupState = 0;
     int8_t fileManagerLastProgress;
     uint8_t noProgressChangeCounter = 0;
