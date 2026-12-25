@@ -139,6 +139,7 @@ void WorkspaceProjectLoad::loadProjectFromWorkspaceInit()
     // tu czysci flagi zmian plikow bo podczas ladowania moga one zostac ustawione
     // jezeli np ladowany jest starsza wersja pliku i struktura jest modyfikwoana
     newFileManager.clearChangeFlags();
+    newFileManager.clearUndoHistory();
 
     currentInstrument = 0;
     sampleLoadStep = 0;

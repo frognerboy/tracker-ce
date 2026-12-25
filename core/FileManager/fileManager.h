@@ -323,6 +323,7 @@ class cFileManager
     void storeSongUndoRevision(uint8_t index);
     void undoSongPattern();
     void undoPattern();
+    void clearUndoHistory();
     void redoPattern();
 
     void storePatternSelection(uint8_t index);
