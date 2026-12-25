@@ -3174,7 +3174,23 @@ static void functDeleteBackspace(uint8_t state)
 
     if (state == buttonPress || state == buttonHold)
     {
-        if (PTE->editMode == 1)
+        if (PTE->editMode == 1 && PTE->buttons->isButtonPressed(interfaceButtonCopy) &&
+            !PTE->buttons->isButtonPressed(interfaceButtonShift))
+        {
+            // Cut: Copy held, then Delete. (Shift + Delete is backspace.)
+            if (state == buttonPress)
+            {
+                sendCopySelection();
+                sequencer.copyToBuffer();
+
+                newFileManager.storePatternUndoRevision();
+                sendSelection();
+                sequencer.clearSelected(Sequencer::ELEMENTS_ALL_NO_PREFERENCES);
+                newFileManager.setActualPatternStructChanged();
+                mtPopups.show(0, "Cut", 1);
+            }
+        }
+        else if (PTE->editMode == 1)
         {
             newFileManager.storePatternUndoRevision(cFileManager::undoMergeDelete,
                                                     state == buttonPress);
