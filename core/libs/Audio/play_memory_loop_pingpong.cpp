@@ -50,7 +50,7 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopPingPongNormal()
         int32_t currentFractionPitchControl = pitchFraction * MAX_16BIT;
 
         if (enableInterpolation)
-            interpolationCondition = (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : 1;
+            interpolationCondition = (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
         else
             interpolationCondition = 1;
 
@@ -74,6 +74,12 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopPingPongNormal()
                 if ((int32_t)length > iPitchCounter)
                 {
                     pm_read::readPingPong(in, iPitchCounter, interpOffset, interpolationCondition, currentSampelValue, interpolationDif);
+                    if (interpolationCondition == pm_read::kNearEdge)
+                        interpolationDif = pm_read::edgeDif(
+                          in,
+                          iPitchCounter + interpOffset,
+                          length,
+                          currentSampelValue);
                     currentInterpolationFraction = (currentFractionPitchCounter < 0)
                                                      ? -currentFractionPitchCounter
                                                      : currentFractionPitchCounter;
@@ -167,7 +173,13 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopPingPongNormal()
 
                     currentSampelValue = readSampleAtRel(in, iPitchCounter);
 
-                    if (interpolationCondition)
+                    if (interpolationCondition == pm_read::kNearEdge)
+                        interpolationDif = pm_read::edgeDif(
+                          in,
+                          iPitchCounter + interpOffset,
+                          length,
+                          currentSampelValue);
+                    else if (interpolationCondition)
                         interpolationDif = 0;
                     else
                         interpolationDif =
@@ -276,7 +288,7 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopPingPongReverse()
         int32_t currentFractionPitchControl = pitchFraction * MAX_16BIT;
 
         if (enableInterpolation)
-            interpolationCondition = (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : 1;
+            interpolationCondition = (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
         else
             interpolationCondition = 1;
 
@@ -299,7 +311,13 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopPingPongReverse()
                 if (iPitchCounter > 0)
                 {
                     currentSampelValue = readRaw(in, iPitchCounter);
-                    if (interpolationCondition)
+                    if (interpolationCondition == pm_read::kNearEdge)
+                        interpolationDif = pm_read::edgeDif(
+                          in,
+                          iPitchCounter + interpOffset,
+                          length,
+                          currentSampelValue);
+                    else if (interpolationCondition)
                         interpolationDif = 0;
                     else
                         interpolationDif =
@@ -395,7 +413,13 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopPingPongReverse()
                     }
                     currentSampelValue = readSampleAtRel(in, iPitchCounter);
 
-                    if (interpolationCondition)
+                    if (interpolationCondition == pm_read::kNearEdge)
+                        interpolationDif = pm_read::edgeDif(
+                          in,
+                          iPitchCounter + interpOffset,
+                          length,
+                          currentSampelValue);
+                    else if (interpolationCondition)
                         interpolationDif = 0;
                     else
                         interpolationDif =

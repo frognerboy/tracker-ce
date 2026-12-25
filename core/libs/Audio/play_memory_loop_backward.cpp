@@ -1,5 +1,6 @@
 #include "Audio.h"
 #include "play_memory.h"
+#include "play_memory_read.h"
 #include "utility/dspinst.h"
 #include <cmath>
 
@@ -49,7 +50,7 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopBackwardNormal()
         int32_t currentFractionPitchControl = pitchFraction * MAX_16BIT;
 
         if (enableInterpolation)
-            interpolationCondition = ((iPitchCounter + 128 * pitchControl) < length) ? 0 : 1;
+            interpolationCondition = ((iPitchCounter + 128 * pitchControl) < length) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
         else
             interpolationCondition = 1;
 
@@ -74,7 +75,13 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopBackwardNormal()
                 if ((int32_t)length > iPitchCounter)
                 {
                     currentSampelValue = readRaw(in, iPitchCounter);
-                    if (interpolationCondition)
+                    if (interpolationCondition == pm_read::kNearEdge)
+                        interpolationDif = pm_read::edgeDif(
+                          in,
+                          loopBackwardFlag && iPitchCounter - 1 == loopStartPoint ? constrainsInSamples.loopPoint2 : iPitchCounter + interpOffset,
+                          length,
+                          currentSampelValue);
+                    else if (interpolationCondition)
                         interpolationDif = 0;
                     else
                         interpolationDif =
@@ -168,7 +175,13 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopBackwardNormal()
                     // poczatek przetwarzania pitchCountera
                     currentSampelValue = readSampleAtRel(in, iPitchCounter);
 
-                    if (interpolationCondition)
+                    if (interpolationCondition == pm_read::kNearEdge)
+                        interpolationDif = pm_read::edgeDif(
+                          in,
+                          loopBackwardFlag && iPitchCounter - 1 == loopStartPoint ? constrainsInSamples.loopPoint2 : iPitchCounter + interpOffset,
+                          length,
+                          currentSampelValue);
+                    else if (interpolationCondition)
                         interpolationDif = 0;
                     else
                         interpolationDif =
@@ -275,7 +288,7 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopBackwardReverse()
         int32_t currentFractionPitchControl = pitchFraction * MAX_16BIT;
 
         if (enableInterpolation)
-            interpolationCondition = (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : 1;
+            interpolationCondition = (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
         else
             interpolationCondition = 1;
 
@@ -298,7 +311,13 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopBackwardReverse()
                 if ((int32_t)iPitchCounter > 0)
                 {
                     currentSampelValue = readRaw(in, iPitchCounter);
-                    if (interpolationCondition)
+                    if (interpolationCondition == pm_read::kNearEdge)
+                        interpolationDif = pm_read::edgeDif(
+                          in,
+                          loopBackwardFlag && iPitchCounter + 1 == loopEndPoint ? constrainsInSamples.loopPoint1 : iPitchCounter + interpOffset,
+                          length,
+                          currentSampelValue);
+                    else if (interpolationCondition)
                         interpolationDif = 0;
                     else
                         interpolationDif =
@@ -395,7 +414,13 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopBackwardReverse()
                     // poczatek przetwarzania pitchCountera
                     currentSampelValue = readSampleAtRel(in, iPitchCounter);
 
-                    if (interpolationCondition)
+                    if (interpolationCondition == pm_read::kNearEdge)
+                        interpolationDif = pm_read::edgeDif(
+                          in,
+                          loopBackwardFlag && iPitchCounter + 1 == loopEndPoint ? constrainsInSamples.loopPoint1 : iPitchCounter + interpOffset,
+                          length,
+                          currentSampelValue);
+                    else if (interpolationCondition)
                         interpolationDif = 0;
                     else
                         interpolationDif =
