@@ -429,6 +429,9 @@ void checkConfig()
     if (mtConfig.general.confirmFileDelete > 2)
         mtConfig.general.confirmFileDelete = 1;
 
+    if (mtConfig.general.playButtonMode >= PlayButtonMode::kPlayButtonModeCount)
+        mtConfig.general.playButtonMode = PlayButtonMode::kPlayButtonModeDefault;
+
     mtConfig.general.lineInOutType = 0;
 
     if (mtConfig.general.theme >= ThemeManager::kMaxCustomThemes)
@@ -593,6 +596,7 @@ void resetConfig()
     mtConfig.general.recThreshold = recThreshold_default;
     mtConfig.general.noteDisplayMode = NoteDisplayMode::kNoteDisplayModeDefault;
     mtConfig.general.confirmFileDelete = 1;
+    mtConfig.general.playButtonMode = PlayButtonMode::kPlayButtonModeDefault;
 
     // interface ----------------------------------------
     mtConfig.interface.fxPopupDescription = 0;

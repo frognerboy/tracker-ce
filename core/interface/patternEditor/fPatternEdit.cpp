@@ -2972,6 +2972,10 @@ static void functPlayAction()
                 sequencer.playPattern((uint8_t)getActualStep());
             }
         }
+        else if (playButtonStartsSong(false))
+        {
+            sequencer.playSong();
+        }
         else
         {
             sequencer.playPattern();
