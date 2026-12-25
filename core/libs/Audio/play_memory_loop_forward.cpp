@@ -158,7 +158,9 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopForwardNormal()
         int32_t currentFractionPitchControl = pitchFraction * MAX_16BIT;
 
         if (enableInterpolation)
-            interpolationCondition = (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+            interpolationCondition = (((iPitchCounter + 128 * pitchControl) < length))
+                                       ? 0
+                                       : (currentIsStreamed ? 1 : pm_read::kNearEdge);
         else
             interpolationCondition = 1;
 
@@ -179,11 +181,12 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopForwardNormal()
                 {
                     pm_read::readForward(in, iPitchCounter, interpolationCondition, currentSampelValue, interpolationDif);
                     if (interpolationCondition == pm_read::kNearEdge)
-                        interpolationDif = pm_read::edgeDif(
-                          in,
-                          iPitchCounter + 1 == loopEndPoint ? constrainsInSamples.loopPoint1 : iPitchCounter + 1,
-                          length,
-                          currentSampelValue);
+                        interpolationDif = pm_read::edgeDif(in,
+                                                            iPitchCounter + 1 == loopEndPoint
+                                                              ? constrainsInSamples.loopPoint1
+                                                              : iPitchCounter + 1,
+                                                            length,
+                                                            currentSampelValue);
                     *out++ = currentSampelValue +
                              (int32_t)(((currentFractionPitchCounter >> 2) * interpolationDif) >> 14);
                     iPitchCounter += castPitchControl;
@@ -247,11 +250,12 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopForwardNormal()
                     currentSampelValue = readSampleAtRel(in, iPitchCounter);
 
                     if (interpolationCondition == pm_read::kNearEdge)
-                        interpolationDif = pm_read::edgeDif(
-                          in,
-                          iPitchCounter + 1 == loopEndPoint ? constrainsInSamples.loopPoint1 : iPitchCounter + 1,
-                          length,
-                          currentSampelValue);
+                        interpolationDif = pm_read::edgeDif(in,
+                                                            iPitchCounter + 1 == loopEndPoint
+                                                              ? constrainsInSamples.loopPoint1
+                                                              : iPitchCounter + 1,
+                                                            length,
+                                                            currentSampelValue);
                     else if (interpolationCondition)
                         interpolationDif = 0;
                     else
@@ -323,7 +327,9 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopForwardReverse()
         pitchFraction = -(pitchControl - (int32_t)pitchControl);
 
         if (enableInterpolation)
-            interpolationCondition = ((int)(iPitchCounter - 128 * pitchControl) > 0) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+            interpolationCondition = ((int)(iPitchCounter - 128 * pitchControl) > 0)
+                                       ? 0
+                                       : (currentIsStreamed ? 1 : pm_read::kNearEdge);
         else
             interpolationCondition = 1;
 
@@ -346,11 +352,12 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopForwardReverse()
                 {
                     currentSampelValue = readRaw(in, iPitchCounter);
                     if (interpolationCondition == pm_read::kNearEdge)
-                        interpolationDif = pm_read::edgeDif(
-                          in,
-                          iPitchCounter - 1 == loopStartPoint ? constrainsInSamples.loopPoint2 : iPitchCounter - 1,
-                          length,
-                          currentSampelValue);
+                        interpolationDif = pm_read::edgeDif(in,
+                                                            iPitchCounter - 1 == loopStartPoint
+                                                              ? constrainsInSamples.loopPoint2
+                                                              : iPitchCounter - 1,
+                                                            length,
+                                                            currentSampelValue);
                     else if (interpolationCondition)
                         interpolationDif = 0;
                     else
@@ -419,11 +426,12 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopForwardReverse()
                     currentSampelValue = readSampleAtRel(in, iPitchCounter);
 
                     if (interpolationCondition == pm_read::kNearEdge)
-                        interpolationDif = pm_read::edgeDif(
-                          in,
-                          iPitchCounter - 1 == loopStartPoint ? constrainsInSamples.loopPoint2 : iPitchCounter - 1,
-                          length,
-                          currentSampelValue);
+                        interpolationDif = pm_read::edgeDif(in,
+                                                            iPitchCounter - 1 == loopStartPoint
+                                                              ? constrainsInSamples.loopPoint2
+                                                              : iPitchCounter - 1,
+                                                            length,
+                                                            currentSampelValue);
                     else if (interpolationCondition)
                         interpolationDif = 0;
                     else

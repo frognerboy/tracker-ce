@@ -32,9 +32,9 @@ static inline int16_t getInputSample(uint8_t* inputData,
         {
             // Float files may go above full scale: clip instead of wrapping around.
             const float value = *(float*)(&inputData[sampleIdx * bytesPerSample]) * INT16_MAX;
-            return value >= INT16_MAX ? INT16_MAX
-                                      : (value > INT16_MIN ? (int16_t)value
-                                                           : (value <= INT16_MIN ? INT16_MIN : 0));
+            return value >= INT16_MAX
+                     ? INT16_MAX
+                     : (value > INT16_MIN ? (int16_t)value : (value <= INT16_MIN ? INT16_MIN : 0));
         }
         default: return 0; // unsupported format
     }

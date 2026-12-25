@@ -162,7 +162,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopForwardNormal
         pitchFraction = pitchControl - (int32_t)pitchControl;
 
         if (enableInterpolation)
-            interpolationCondition = ((iPitchCounter + 128 * pitchControl) < length) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+            interpolationCondition = ((iPitchCounter + 128 * pitchControl) < length)
+                                       ? 0
+                                       : (currentIsStreamed ? 1 : pm_read::kNearEdge);
         else
             interpolationCondition = 1;
 
@@ -187,11 +189,11 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopForwardNormal
                 // in_interpolation is in + 1 in this variant (also after refreshGranularPosition)
                 pm_read::readForward(in, iPitchCounter, interpolationCondition, currentSampelValue, interpolationDif);
                 if (interpolationCondition == pm_read::kNearEdge)
-                    interpolationDif = pm_read::edgeDif(
-                      in,
-                      iPitchCounter + (int32_t)(in_interpolation - in),
-                      length,
-                      currentSampelValue);
+                    interpolationDif =
+                      pm_read::edgeDif(in,
+                                       iPitchCounter + (int32_t)(in_interpolation - in),
+                                       length,
+                                       currentSampelValue);
                 int32_t interpSample =
                   currentSampelValue +
                   (int32_t)(((currentFractionPitchCounter >> 2) * interpolationDif) >> 14);
@@ -227,7 +229,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopForwardNormal
                                    (int32_t)std::min<int>(length, constrainsInSamples.endPoint));
                         if (enableInterpolation)
                             interpolationCondition =
-                              ((iPitchCounter + 128 * pitchControl) < length) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              ((iPitchCounter + 128 * pitchControl) < length)
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
                         in = (int16_t*)currentStartAddress + pointsInSamples.start;
@@ -280,11 +284,11 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopForwardNormal
                 currentSampelValue = *(in + iPitchCounter);
 
                 if (interpolationCondition == pm_read::kNearEdge)
-                    interpolationDif = pm_read::edgeDif(
-                      in,
-                      iPitchCounter + (int32_t)(in_interpolation - in),
-                      length,
-                      currentSampelValue);
+                    interpolationDif =
+                      pm_read::edgeDif(in,
+                                       iPitchCounter + (int32_t)(in_interpolation - in),
+                                       length,
+                                       currentSampelValue);
                 else if (interpolationCondition)
                     interpolationDif = 0;
                 else
@@ -336,7 +340,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopForwardNormal
 
                         if (enableInterpolation)
                             interpolationCondition =
-                              ((iPitchCounter + 128 * pitchControl) < length) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              ((iPitchCounter + 128 * pitchControl) < length)
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
 
@@ -387,7 +393,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopForwardRevers
         pitchFraction = -(pitchControl - (int32_t)pitchControl);
 
         if (enableInterpolation)
-            interpolationCondition = ((int)(iPitchCounter - 128 * pitchControl) > 0) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+            interpolationCondition = ((int)(iPitchCounter - 128 * pitchControl) > 0)
+                                       ? 0
+                                       : (currentIsStreamed ? 1 : pm_read::kNearEdge);
         else
             interpolationCondition = 1;
 
@@ -410,11 +418,11 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopForwardRevers
             {
                 currentSampelValue = *(in + iPitchCounter);
                 if (interpolationCondition == pm_read::kNearEdge)
-                    interpolationDif = pm_read::edgeDif(
-                      in,
-                      iPitchCounter + (int32_t)(in_interpolation - in),
-                      length,
-                      currentSampelValue);
+                    interpolationDif =
+                      pm_read::edgeDif(in,
+                                       iPitchCounter + (int32_t)(in_interpolation - in),
+                                       length,
+                                       currentSampelValue);
                 else if (interpolationCondition)
                     interpolationDif = 0;
                 else
@@ -451,7 +459,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopForwardRevers
                         loopStartPoint = std::max<int>((int32_t)constrainsInSamples.loopPoint1, 0);
                         if (enableInterpolation)
                             interpolationCondition =
-                              ((int)(iPitchCounter - 128 * pitchControl) > 0) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              ((int)(iPitchCounter - 128 * pitchControl) > 0)
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
                         in = (int16_t*)currentStartAddress + pointsInSamples.start;
@@ -503,11 +513,11 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopForwardRevers
                 currentSampelValue = *(in + iPitchCounter);
 
                 if (interpolationCondition == pm_read::kNearEdge)
-                    interpolationDif = pm_read::edgeDif(
-                      in,
-                      iPitchCounter + (int32_t)(in_interpolation - in),
-                      length,
-                      currentSampelValue);
+                    interpolationDif =
+                      pm_read::edgeDif(in,
+                                       iPitchCounter + (int32_t)(in_interpolation - in),
+                                       length,
+                                       currentSampelValue);
                 else if (interpolationCondition)
                     interpolationDif = 0;
                 else
@@ -558,7 +568,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopForwardRevers
 
                         if (enableInterpolation)
                             interpolationCondition =
-                              ((int)(iPitchCounter - 128 * pitchControl) > 0) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              ((int)(iPitchCounter - 128 * pitchControl) > 0)
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
 
@@ -614,7 +626,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardNorma
         int32_t currentFractionPitchControl = pitchFraction * MAX_16BIT;
 
         if (enableInterpolation)
-            interpolationCondition = (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+            interpolationCondition = (((iPitchCounter + 128 * pitchControl) < length))
+                                       ? 0
+                                       : (currentIsStreamed ? 1 : pm_read::kNearEdge);
         else
             interpolationCondition = 1;
 
@@ -636,11 +650,11 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardNorma
             {
                 currentSampelValue = *(in + iPitchCounter);
                 if (interpolationCondition == pm_read::kNearEdge)
-                    interpolationDif = pm_read::edgeDif(
-                      in,
-                      iPitchCounter + (int32_t)(in_interpolation - in),
-                      length,
-                      currentSampelValue);
+                    interpolationDif =
+                      pm_read::edgeDif(in,
+                                       iPitchCounter + (int32_t)(in_interpolation - in),
+                                       length,
+                                       currentSampelValue);
                 else if (interpolationCondition)
                     interpolationDif = 0;
                 else
@@ -697,7 +711,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardNorma
                                    (int32_t)std::min<int>(length, constrainsInSamples.endPoint));
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((iPitchCounter + 128 * pitchControl) < length))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
                         in = (int16_t*)currentStartAddress + pointsInSamples.start;
@@ -719,7 +735,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardNorma
                                    (int32_t)std::min<int>(length, constrainsInSamples.endPoint));
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((iPitchCounter + 128 * pitchControl) < length))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
                         in = (int16_t*)currentStartAddress + pointsInSamples.start;
@@ -773,11 +791,11 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardNorma
                 currentSampelValue = *(in + iPitchCounter);
 
                 if (interpolationCondition == pm_read::kNearEdge)
-                    interpolationDif = pm_read::edgeDif(
-                      in,
-                      iPitchCounter + (int32_t)(in_interpolation - in),
-                      length,
-                      currentSampelValue);
+                    interpolationDif =
+                      pm_read::edgeDif(in,
+                                       iPitchCounter + (int32_t)(in_interpolation - in),
+                                       length,
+                                       currentSampelValue);
                 else if (interpolationCondition)
                     interpolationDif = 0;
                 else
@@ -847,7 +865,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardNorma
 
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((iPitchCounter + 128 * pitchControl) < length))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
 
@@ -872,7 +892,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardNorma
 
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((iPitchCounter + 128 * pitchControl) < length))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
 
@@ -930,7 +952,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardRever
         int32_t currentFractionPitchControl = pitchFraction * MAX_16BIT;
 
         if (enableInterpolation)
-            interpolationCondition = (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+            interpolationCondition = (((int)(iPitchCounter - 128 * pitchControl) > 0))
+                                       ? 0
+                                       : (currentIsStreamed ? 1 : pm_read::kNearEdge);
         else
             interpolationCondition = 1;
 
@@ -952,11 +976,11 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardRever
             {
                 currentSampelValue = *(in + iPitchCounter);
                 if (interpolationCondition == pm_read::kNearEdge)
-                    interpolationDif = pm_read::edgeDif(
-                      in,
-                      iPitchCounter + (int32_t)(in_interpolation - in),
-                      length,
-                      currentSampelValue);
+                    interpolationDif =
+                      pm_read::edgeDif(in,
+                                       iPitchCounter + (int32_t)(in_interpolation - in),
+                                       length,
+                                       currentSampelValue);
                 else if (interpolationCondition)
                     interpolationDif = 0;
                 else
@@ -1013,7 +1037,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardRever
                                    (int32_t)std::min<int>(length, constrainsInSamples.endPoint));
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((int)(iPitchCounter - 128 * pitchControl) > 0))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
                         in = (int16_t*)currentStartAddress + pointsInSamples.start;
@@ -1036,7 +1062,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardRever
                                    (int32_t)std::min<int>(length, constrainsInSamples.endPoint));
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((int)(iPitchCounter - 128 * pitchControl) > 0))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
                         in = (int16_t*)currentStartAddress + pointsInSamples.start;
@@ -1091,11 +1119,11 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardRever
                 currentSampelValue = *(in + iPitchCounter);
 
                 if (interpolationCondition == pm_read::kNearEdge)
-                    interpolationDif = pm_read::edgeDif(
-                      in,
-                      iPitchCounter + (int32_t)(in_interpolation - in),
-                      length,
-                      currentSampelValue);
+                    interpolationDif =
+                      pm_read::edgeDif(in,
+                                       iPitchCounter + (int32_t)(in_interpolation - in),
+                                       length,
+                                       currentSampelValue);
                 else if (interpolationCondition)
                     interpolationDif = 0;
                 else
@@ -1163,7 +1191,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardRever
 
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((int)(iPitchCounter - 128 * pitchControl) > 0))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
 
@@ -1189,7 +1219,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardRever
 
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((int)(iPitchCounter - 128 * pitchControl) > 0))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
 
@@ -1247,7 +1279,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongNorma
         int32_t currentFractionPitchControl = pitchFraction * MAX_16BIT;
 
         if (enableInterpolation)
-            interpolationCondition = (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+            interpolationCondition = (((iPitchCounter + 128 * pitchControl) < length))
+                                       ? 0
+                                       : (currentIsStreamed ? 1 : pm_read::kNearEdge);
         else
             interpolationCondition = 1;
 
@@ -1270,11 +1304,11 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongNorma
             {
                 currentSampelValue = *(in + iPitchCounter);
                 if (interpolationCondition == pm_read::kNearEdge)
-                    interpolationDif = pm_read::edgeDif(
-                      in,
-                      iPitchCounter + (int32_t)(in_interpolation - in),
-                      length,
-                      currentSampelValue);
+                    interpolationDif =
+                      pm_read::edgeDif(in,
+                                       iPitchCounter + (int32_t)(in_interpolation - in),
+                                       length,
+                                       currentSampelValue);
                 else if (interpolationCondition)
                     interpolationDif = 0;
                 else
@@ -1331,7 +1365,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongNorma
                                    (int32_t)std::min<int>(length, constrainsInSamples.endPoint));
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((iPitchCounter + 128 * pitchControl) < length))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
                         in = (int16_t*)currentStartAddress + pointsInSamples.start;
@@ -1358,7 +1394,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongNorma
                                    (int32_t)std::min<int>(length, constrainsInSamples.endPoint));
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((iPitchCounter + 128 * pitchControl) < length))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
                         in = (int16_t*)currentStartAddress + pointsInSamples.start;
@@ -1412,11 +1450,11 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongNorma
                 currentSampelValue = *(in + iPitchCounter);
 
                 if (interpolationCondition == pm_read::kNearEdge)
-                    interpolationDif = pm_read::edgeDif(
-                      in,
-                      iPitchCounter + (int32_t)(in_interpolation - in),
-                      length,
-                      currentSampelValue);
+                    interpolationDif =
+                      pm_read::edgeDif(in,
+                                       iPitchCounter + (int32_t)(in_interpolation - in),
+                                       length,
+                                       currentSampelValue);
                 else if (interpolationCondition)
                     interpolationDif = 0;
                 else
@@ -1482,7 +1520,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongNorma
 
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((iPitchCounter + 128 * pitchControl) < length))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
 
@@ -1512,7 +1552,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongNorma
 
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((iPitchCounter + 128 * pitchControl) < length)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((iPitchCounter + 128 * pitchControl) < length))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
 
@@ -1568,7 +1610,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongRever
         int32_t currentFractionPitchControl = pitchFraction * MAX_16BIT;
 
         if (enableInterpolation)
-            interpolationCondition = (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+            interpolationCondition = (((int)(iPitchCounter - 128 * pitchControl) > 0))
+                                       ? 0
+                                       : (currentIsStreamed ? 1 : pm_read::kNearEdge);
         else
             interpolationCondition = 1;
 
@@ -1591,11 +1635,11 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongRever
             {
                 currentSampelValue = *(in + iPitchCounter);
                 if (interpolationCondition == pm_read::kNearEdge)
-                    interpolationDif = pm_read::edgeDif(
-                      in,
-                      iPitchCounter + (int32_t)(in_interpolation - in),
-                      length,
-                      currentSampelValue);
+                    interpolationDif =
+                      pm_read::edgeDif(in,
+                                       iPitchCounter + (int32_t)(in_interpolation - in),
+                                       length,
+                                       currentSampelValue);
                 else if (interpolationCondition)
                     interpolationDif = 0;
                 else
@@ -1652,7 +1696,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongRever
                                    (int32_t)std::min<int>(length, constrainsInSamples.endPoint));
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((int)(iPitchCounter - 128 * pitchControl) > 0))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
                         in = (int16_t*)currentStartAddress + pointsInSamples.start;
@@ -1676,7 +1722,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongRever
                                    (int32_t)std::min<int>(length, constrainsInSamples.endPoint));
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((int)(iPitchCounter - 128 * pitchControl) > 0))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
                         in = (int16_t*)currentStartAddress + pointsInSamples.start;
@@ -1730,11 +1778,11 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongRever
                 currentSampelValue = *(in + iPitchCounter);
 
                 if (interpolationCondition == pm_read::kNearEdge)
-                    interpolationDif = pm_read::edgeDif(
-                      in,
-                      iPitchCounter + (int32_t)(in_interpolation - in),
-                      length,
-                      currentSampelValue);
+                    interpolationDif =
+                      pm_read::edgeDif(in,
+                                       iPitchCounter + (int32_t)(in_interpolation - in),
+                                       length,
+                                       currentSampelValue);
                 else if (interpolationCondition)
                     interpolationDif = 0;
                 else
@@ -1804,7 +1852,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongRever
 
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((int)(iPitchCounter - 128 * pitchControl) > 0))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
 
@@ -1832,7 +1882,9 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopPingPongRever
 
                         if (enableInterpolation)
                             interpolationCondition =
-                              (((int)(iPitchCounter - 128 * pitchControl) > 0)) ? 0 : (currentIsStreamed ? 1 : pm_read::kNearEdge);
+                              (((int)(iPitchCounter - 128 * pitchControl) > 0))
+                                ? 0
+                                : (currentIsStreamed ? 1 : pm_read::kNearEdge);
                         else
                             interpolationCondition = 1;
 
