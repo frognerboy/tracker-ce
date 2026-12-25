@@ -152,6 +152,15 @@ void cFileManager::copySongTracks(char* currentProjectPath,
           std::max(srcPattern->track[0].length, destPattern->track[0].length);
     }
 
+    for (int trackIdx = 0; trackIdx < tracksNum; trackIdx++)
+    {
+        const int srcTrackIdx = trackStartSrc + trackIdx;
+        const int steps = Sequencer::hasOwnTrackLength(srcPattern, srcTrackIdx)
+                            ? Sequencer::getTrackLastStep(srcPattern, srcTrackIdx) + 1
+                            : 0;
+        Sequencer::setOwnTrackLength(destPattern, trackStartDest + trackIdx, steps);
+    }
+
     sequencer.updateTrackLengths(destPattern);
 
     if (updatePatternBitmask(destPaternIdx, destPattern))
@@ -190,6 +199,7 @@ void cFileManager::deleteTracks(char* currentProjectPath,
                 break;
             }
             sequencer.clearSingleTrack(&srcPattern->track[track + trackStartSrc]);
+            Sequencer::setOwnTrackLength(srcPattern, track + trackStartSrc, 0);
         }
 
         if (updatePatternBitmask(srcPatternIdx, srcPattern))

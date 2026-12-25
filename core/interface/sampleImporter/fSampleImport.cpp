@@ -2557,8 +2557,8 @@ void cSampleImporter::initDeleteUnusedInstruments()
 
         for (int trackIdx = 0; trackIdx < kSampleTracks; trackIdx++)
         {
-            // The length of a track is the index of its last step.
-            for (int stepIdx = 0; stepIdx <= pattern->track[trackIdx].length; stepIdx++)
+            // Also the steps behind the end of a shorter track, which come back when it grows.
+            for (int stepIdx = 0; stepIdx <= pattern->track[0].length; stepIdx++)
             {
                 const struct Sequencer::strPattern::strTrack::strStep& step =
                   pattern->track[trackIdx].step[stepIdx];

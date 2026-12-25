@@ -542,6 +542,43 @@ void Sequencer::invertSelectedSteps(uint8_t elements)
     }
 }
 
+static int getOwnTrackSteps(const Sequencer::strPattern* pattern, int track)
+{
+    if (!Sequencer::hasOwnTrackLength(pattern, track))
+    {
+        return 0;
+    }
+    return (track == 0 ? pattern->firstTrackLastStep : pattern->track[track].length) + 1;
+}
+
+void Sequencer::setOwnTrackLength(strPattern* pattern, int track, int steps)
+{
+    assert(track >= 0 && track < kAllTracks);
+
+    if (pattern->ownLengthMark != kOwnLengthMark)
+    {
+        if (steps <= 0)
+        {
+            return;
+        }
+        pattern->ownLengthTracks[0] = 0;
+        pattern->ownLengthTracks[1] = 0;
+        pattern->ownLengthMark = kOwnLengthMark;
+    }
+
+    const uint8_t bit = 1 << (track % 8);
+    if (steps <= 0)
+    {
+        pattern->ownLengthTracks[track / 8] &= ~bit;
+        pattern->track[track].length = pattern->track[0].length;
+        return;
+    }
+
+    uint8_t& lastStep = track == 0 ? pattern->firstTrackLastStep : pattern->track[track].length;
+    lastStep = std::min<int>(steps - 1, MAXSTEP);
+    pattern->ownLengthTracks[track / 8] |= bit;
+}
+
 // podwajanie dlugosci patternu z zdublowaniem zawartosci
 bool Sequencer::duplicatePattern()
 {
@@ -556,7 +593,6 @@ bool Sequencer::duplicatePattern()
     for (int trackIdx = 0; trackIdx < kAllTracks; trackIdx++)
     {
         int trackLen = oldPatternMaxStep + 1;
-        currentPattern->track[trackIdx].length = newPatternLength;
 
         for (int stepIdx = 0; stepIdx < trackLen; stepIdx++)
         {
@@ -564,6 +600,10 @@ bool Sequencer::duplicatePattern()
               currentPattern->track[trackIdx].step[stepIdx];
         }
     }
+
+    // A track with its own length keeps it.
+    currentPattern->track[0].length = newPatternLength;
+    updateTrackLengths(currentPattern);
 
     return true;
 }
@@ -581,7 +621,7 @@ bool Sequencer::expandPattern()
 
     for (int trackIdx = 0; trackIdx < kAllTracks; trackIdx++)
     {
-        currentPattern->track[trackIdx].length = patternLength;
+        const int ownSteps = getOwnTrackSteps(currentPattern, trackIdx);
 
         for (int stepIdx = 0; stepIdx < patternLength; stepIdx += 2)
         {
@@ -593,7 +633,12 @@ bool Sequencer::expandPattern()
 
             clearStep(&currentPattern->track[trackIdx].step[patternLength - stepIdx]);
         }
+
+        setOwnTrackLength(currentPattern, trackIdx, ownSteps * 2);
     }
+
+    currentPattern->track[0].length = patternLength;
+    updateTrackLengths(currentPattern);
 
     return true;
 }
@@ -609,6 +654,7 @@ bool Sequencer::shrinkPattern()
 
     for (int trackIdx = 0; trackIdx < kAllTracks; trackIdx++)
     {
+        const int ownSteps = getOwnTrackSteps(currentPattern, trackIdx);
         int trackMaxStep = (patternMaxStep / 2) + 1;
 
         for (int s = 1, srcStep = 2; s < trackMaxStep; s++, srcStep += 2)
@@ -623,8 +669,11 @@ bool Sequencer::shrinkPattern()
             clearStep(&currentPattern->track[trackIdx].step[s]);
         }
 
-        currentPattern->track[trackIdx].length = newPatternMaxStep;
+        setOwnTrackLength(currentPattern, trackIdx, (ownSteps + 1) / 2);
     }
+
+    currentPattern->track[0].length = newPatternMaxStep;
+    updateTrackLengths(currentPattern);
 
     return true;
 }
@@ -1413,10 +1462,10 @@ void Sequencer::clearPattern(strPattern* patt)
 {
 
     patt->swingRez = 0.0;
-    patt->rezerwa1 = 0;
-    patt->rezerwa2 = 0;
-    patt->rezerwa3 = 0;
-    patt->rezerwa4 = 0;
+    patt->ownLengthTracks[0] = 0;
+    patt->ownLengthTracks[1] = 0;
+    patt->ownLengthMark = 0;
+    patt->firstTrackLastStep = 0;
 
     setPatternHeader(patt);
 

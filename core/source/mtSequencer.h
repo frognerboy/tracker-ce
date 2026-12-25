@@ -295,10 +295,12 @@ class Sequencer
         float tempoRezerwa; // = 100.0;
         float swingRez;     // = 50.0;
 
-        uint8_t rezerwa1; // = 0;
-        uint8_t rezerwa2; // = 0;
-        uint8_t rezerwa3; // = 0;
-        uint8_t rezerwa4; // = 0;
+        // Tracks shorter than the pattern. These four bytes were reserved and 0 before, and
+        // older firmware ignores them. The other tracks follow the pattern, whatever length they
+        // hold: files from older firmware have old values there.
+        uint8_t ownLengthTracks[2]; // = 0; one bit per track
+        uint8_t ownLengthMark;      // = 0; kOwnLengthMark when the bits are valid
+        uint8_t firstTrackLastStep; // = 0; track 1's length is the length of the pattern
 
         struct strTrack
         {
@@ -348,6 +350,29 @@ class Sequencer
 
     // 16 tracks
     static_assert(sizeof(strPattern) == k16TracksPatternSize);
+
+    static constexpr uint8_t kOwnLengthMark = 0xA7;
+
+    static bool hasOwnTrackLength(const strPattern* pattern, int track)
+    {
+        return pattern->ownLengthMark == kOwnLengthMark &&
+               (pattern->ownLengthTracks[track / 8] & (1 << (track % 8)));
+    }
+
+    // Index of the last step that the track plays before it starts again.
+    static uint8_t getTrackLastStep(const strPattern* pattern, int track)
+    {
+        const uint8_t patternLastStep = pattern->track[0].length;
+        if (!hasOwnTrackLength(pattern, track))
+        {
+            return patternLastStep;
+        }
+        const uint8_t own = track == 0 ? pattern->firstTrackLastStep : pattern->track[track].length;
+        return own < patternLastStep ? own : patternLastStep;
+    }
+
+    // 0 steps: the track follows the pattern again.
+    static void setOwnTrackLength(strPattern* pattern, int track, int steps);
 
     struct strPlayer
     {
@@ -934,7 +959,15 @@ class Sequencer
                                  uint8_t value,
                                  enFxValLabelAlign align);
 
-    uint8_t getActualPos() { return player.track[0].actual_pos; }
+    uint8_t getActualPos()
+    {
+        // The position in the pattern, also when track 1 is shorter than the pattern.
+        const bool ownLength = !player.performanceMode && !player.selectionModeLooped &&
+                               hasOwnTrackLength(currentPattern, 0);
+        return ownLength ? player.track[0].actual_pos_absolute : player.track[0].actual_pos;
+    }
+    uint8_t getTrackStartPos(int track, uint8_t patternPos);
+    uint8_t getPerformanceStartLength(int track);
     uint8_t getPatternLength() { return getActualPattern()->track[0].length + 1; }
 
     void alignToGlobalPos(uint8_t);

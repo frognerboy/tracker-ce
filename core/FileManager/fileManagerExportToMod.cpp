@@ -1457,7 +1457,9 @@ void cFileManager::exportItFile_ProcessPatterns()
     {
         for (uint8_t tr = 0; tr < maxTracks; tr++)
         {
-            Sequencer::strPattern::strTrack::strStep* step = &patt->track[tr].step[stepIdx];
+            // IT has one length per pattern: write a shorter track out as often as it repeats.
+            Sequencer::strPattern::strTrack::strStep* step =
+              &patt->track[tr].step[stepIdx % (Sequencer::getTrackLastStep(patt, tr) + 1)];
 
             if (step->note != Sequencer::STEP_NOTE_EMPTY)
             {
