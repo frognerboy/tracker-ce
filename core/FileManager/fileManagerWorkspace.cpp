@@ -61,6 +61,65 @@ bool cFileManager::createWorkspaceDirs()
     return true;
 }
 
+bool cFileManager::isWorkspaceWorthKeeping()
+{
+    if (fileSystem->exists(cProjectFileNameInWorkspace))
+    {
+        return true;
+    }
+    // Power lost while the project file is replaced leaves the patterns without it.
+    for (int patternIdx = PATTERN_INDEX_MIN; patternIdx <= PATTERN_INDEX_MAX; patternIdx++)
+    {
+        char path[PATCH_SIZE];
+        snprintf(path, sizeof(path), cWorkspacePatternFileFormat, patternIdx);
+        if (fileSystem->exists(path))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+int cFileManager::moveWorkspaceToRecovered()
+{
+    if (!fileSystem->exists(cWorkspacePath) || !isWorkspaceWorthKeeping())
+    {
+        return 0;
+    }
+    if (!fileSystem->exists(cRecoveredSessionsPath))
+    {
+        fileSystem->mkdir(0, cRecoveredSessionsPath);
+    }
+
+    for (int session = 1; session <= kMaxRecoveredSessions; session++)
+    {
+        char path[PATCH_SIZE];
+        snprintf(path, sizeof(path), cRecoveredSessionPathFormat, session);
+        if (fileSystem->exists(path))
+        {
+            continue;
+        }
+        if (!fileSystem->rename(cWorkspacePath, path))
+        {
+            return 0;
+        }
+
+        // Workspace and its folders are hidden, which would hide this from its owner.
+        fileSystem->setHidden(path, false);
+        for (const char* folder : { "patterns", "instruments", "samples" })
+        {
+            char folderPath[PATCH_SIZE];
+            snprintf(folderPath, sizeof(folderPath), "%s/%s", path, folder);
+            if (fileSystem->exists(folderPath))
+            {
+                fileSystem->setHidden(folderPath, false);
+            }
+        }
+        return session;
+    }
+    return 0;
+}
+
 void cFileManager::clearWorkspace()
 {
     fileSystem->removeDirWithFiles(cWorkspacePath);

@@ -48,6 +48,24 @@ struct strUndoSong
     uint8_t redoPossibility = 0; // ile razy zrzuciliśmy
 } static undoSong;
 
+static constexpr uint32_t UNDO_MERGE_TIME_MS = 1000;
+
+struct strUndoMerge
+{
+    cFileManager::UndoMerge kind = cFileManager::undoMergeNever;
+    uint8_t pattern = 0;
+    Sequencer::strSelection selection{};
+    elapsedMillis time;
+} static lastEdit;
+
+// The stored patterns belong to the project they were edited in.
+void cFileManager::clearUndoHistory()
+{
+    undo = strUndo{};
+    undoSong = strUndoSong{};
+    lastEdit = strUndoMerge{};
+}
+
 void cFileManager::storePatternSelection(uint8_t index)
 {
     strUndoPatternBuffer_Selection* dest = &undoPatternBufferSelection[index];
@@ -97,8 +115,28 @@ void cFileManager::restorePatternSelection(uint8_t index)
     dest->selectStartStep = src->selectStartStep;
     dest->selectEndStep = src->selectEndStep;
 }
-void cFileManager::storePatternUndoRevision()
+void cFileManager::storePatternUndoRevision(UndoMerge merge, bool startNew)
 {
+    const Sequencer::strSelection& selection = sequencer.selection;
+    const bool sameSelection = selection.firstStep == lastEdit.selection.firstStep &&
+                               selection.lastStep == lastEdit.selection.lastStep &&
+                               selection.firstTrack == lastEdit.selection.firstTrack &&
+                               selection.lastTrack == lastEdit.selection.lastTrack;
+    const bool continues = merge != undoMergeNever && !startNew && merge == lastEdit.kind &&
+                           lastEdit.pattern == mtProject.values.actualPattern &&
+                           (sameSelection || merge == undoMergeDelete) &&
+                           lastEdit.time < UNDO_MERGE_TIME_MS;
+
+    lastEdit.kind = merge;
+    lastEdit.pattern = mtProject.values.actualPattern;
+    lastEdit.selection = selection;
+    lastEdit.time = 0;
+
+    if (continues)
+    {
+        return;
+    }
+
     if (undo.currentIndex > (UNDO_CAPACITY - 1))
     {
         // zabezpieczenie przed kraksą
@@ -219,6 +257,7 @@ void cFileManager::undoSongPattern()
 void cFileManager::undoPattern()
 {
     bool doUndo = 0;
+    lastEdit = strUndoMerge{};
     uint8_t oldIndex = undo.currentIndex;
 
     if (undo.currentIndex > 0 && undo.storedCount > 0)
@@ -256,6 +295,7 @@ void cFileManager::undoPattern()
 void cFileManager::redoPattern()
 {
     bool doRedo = 0;
+    lastEdit = strUndoMerge{};
 
     if (undo.currentIndex < UNDO_CAPACITY - 1 && undo.redoPossibility > 0)
     {

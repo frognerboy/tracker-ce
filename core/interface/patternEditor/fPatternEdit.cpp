@@ -1280,6 +1280,10 @@ void cPatternEditor::changeActualPattern(int16_t value)
     if (value && sequencer.getSeqState() != sequencer.SEQ_STATE_PLAY_PERFORMANCE)
     {
         newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
+        if (newFileManager.isPatternStructChanged(mtProject.values.actualPattern))
+        {
+            return; // not saved: loading the next pattern would lose it
+        }
     }
 
     mtProject.values.actualPattern =
@@ -1307,6 +1311,10 @@ void cPatternEditor::setActualPattern(int16_t value)
     if (sequencer.getSeqState() != sequencer.SEQ_STATE_PLAY_PERFORMANCE)
     {
         newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
+        if (newFileManager.isPatternStructChanged(mtProject.values.actualPattern))
+        {
+            return; // not saved: loading the next pattern would lose it
+        }
     }
 
     mtProject.values.actualPattern = clamp<int>(value, PATTERN_INDEX_MIN, PATTERN_INDEX_MAX);
@@ -2964,6 +2972,10 @@ static void functPlayAction()
                 sequencer.playPattern((uint8_t)getActualStep());
             }
         }
+        else if (playButtonStartsSong(false))
+        {
+            sequencer.playSong();
+        }
         else
         {
             sequencer.playPattern();
@@ -3133,23 +3145,22 @@ static void functCopyPaste(uint8_t state)
     if (state == buttonPress)
     {
 
-        if (PTE->editMode == 1)
+        if (!PTE->buttons->isButtonPressed(interfaceButtonShift))
+        {
+            // Copying changes nothing, so it needs neither edit mode nor an undo step.
+            sendCopySelection();
+            sequencer.copyToBuffer();
+            mtPopups.show(0, "Copied", 1);
+        }
+        else if (PTE->editMode == 1)
         {
             newFileManager.storePatternUndoRevision();
 
-            if (PTE->buttons->isButtonPressed(interfaceButtonShift))
-            {
-                sendPasteSelection();
-                sequencer.pasteFromBuffer(getSelectedElement());
-                PTE->moveCursorByStep(sequencer.getCopySelectionHeight() - 1);
+            sendPasteSelection();
+            sequencer.pasteFromBuffer(getSelectedElement());
+            PTE->moveCursorByStep(sequencer.getCopySelectionHeight() - 1);
 
-                newFileManager.setActualPatternStructChanged();
-            }
-            else
-            {
-                sendCopySelection();
-                sequencer.copyToBuffer();
-            }
+            newFileManager.setActualPatternStructChanged();
         }
 
         PTE->refreshPattern();
@@ -3167,9 +3178,26 @@ static void functDeleteBackspace(uint8_t state)
 
     if (state == buttonPress || state == buttonHold)
     {
-        if (PTE->editMode == 1)
+        if (PTE->editMode == 1 && PTE->buttons->isButtonPressed(interfaceButtonCopy) &&
+            !PTE->buttons->isButtonPressed(interfaceButtonShift))
         {
-            newFileManager.storePatternUndoRevision();
+            // Cut: Copy held, then Delete. (Shift + Delete is backspace.)
+            if (state == buttonPress)
+            {
+                sendCopySelection();
+                sequencer.copyToBuffer();
+
+                newFileManager.storePatternUndoRevision();
+                sendSelection();
+                sequencer.clearSelected(Sequencer::ELEMENTS_ALL_NO_PREFERENCES);
+                newFileManager.setActualPatternStructChanged();
+                mtPopups.show(0, "Cut", 1);
+            }
+        }
+        else if (PTE->editMode == 1)
+        {
+            newFileManager.storePatternUndoRevision(cFileManager::undoMergeDelete,
+                                                    state == buttonPress);
 
             // backspace
             if (PTE->buttons->isButtonPressed(interfaceButtonShift))
