@@ -507,6 +507,7 @@ void cPatternEditor::refreshPattern()
     trackerPattern.tracksCount = getProjectMaxTracks();
     trackerPattern.patternLength = seq->track[0].length + 1;
     trackerPattern.selectedParam = editParam;
+    showLength(); // the cursor may be on a track with its own length
 
     //----------------------------------------------------------------------------
     // disable part of the pattern when needed
@@ -659,6 +660,12 @@ void cPatternEditor::refreshPattern()
                 {
                     emptyStep = true;
                 }
+            }
+
+            // A shorter track ends here. Its steps further down are kept, but not played.
+            if (!emptyStep && seqStepIdx > Sequencer::getTrackLastStep(seq, trackIdx))
+            {
+                emptyStep = true;
             }
 
             if (emptyStep)
@@ -1342,8 +1349,7 @@ void cPatternEditor::changeActualPatternLength(int16_t value)
     else
         pattern->track[0].length += value;
 
-    for (uint8_t i = 1; i < 8; i++)
-        pattern->track[i].length = pattern->track[0].length;
+    sequencer.updateTrackLengths(pattern);
 
     trackerPattern.patternLength = pattern->track[0].length + 1;
 
@@ -1356,6 +1362,51 @@ void cPatternEditor::changeActualPatternLength(int16_t value)
 
     newFileManager.setActualPatternStructChanged();
 }
+
+// The length of the track at the cursor, or of the selected tracks. At the length of the pattern
+// a track follows the pattern again.
+void cPatternEditor::changeTrackLength(int16_t value)
+{
+    Sequencer::strPattern* pattern = sequencer.getPatternToUI();
+    const int patternSteps = pattern->track[0].length + 1;
+
+    int firstTrack = trackerPattern.actualTrack;
+    int lastTrack = trackerPattern.actualTrack;
+    if (isMultiSelection())
+    {
+        firstTrack = std::min(trackerPattern.selectStartTrack, trackerPattern.selectEndTrack);
+        lastTrack = std::max(trackerPattern.selectStartTrack, trackerPattern.selectEndTrack);
+    }
+
+    newFileManager.storePatternUndoRevision(cFileManager::undoMergeTrackLength);
+
+    for (int track = firstTrack; track <= lastTrack; track++)
+    {
+        const int steps = Sequencer::getTrackLastStep(pattern, track) + 1 + value;
+        Sequencer::setOwnTrackLength(
+          pattern, track, steps >= patternSteps ? 0 : std::max(steps, 1));
+    }
+
+    showLength();
+
+    refreshPattern();
+
+    newFileManager.setActualPatternStructChanged();
+}
+
+// Length button held: the pattern, or with Shift the track.
+static void changeLength(int16_t value)
+{
+    if (PTE->buttons->isButtonPressed(interfaceButtonShift))
+    {
+        PTE->changeTrackLength(value);
+    }
+    else
+    {
+        PTE->changeActualPatternLength(value);
+    }
+}
+
 void cPatternEditor::changeActualPatternLengthByDefinedValues(int16_t dir)
 {
     Sequencer::strPattern* pattern = sequencer.getPatternToUI();
@@ -1383,8 +1434,7 @@ void cPatternEditor::changeActualPatternLengthByDefinedValues(int16_t dir)
         }
     }
 
-    for (uint8_t i = 1; i < 8; i++)
-        pattern->track[i].length = pattern->track[0].length;
+    sequencer.updateTrackLengths(pattern);
 
     trackerPattern.patternLength = pattern->track[0].length + 1;
 
@@ -1404,8 +1454,7 @@ void cPatternEditor::setActualPatternLength(int16_t value)
 
     pattern->track[0].length = clamp<int>(value, 0, Sequencer::MAXSTEP);
 
-    for (uint8_t i = 1; i < 8; i++)
-        pattern->track[i].length = pattern->track[0].length;
+    sequencer.updateTrackLengths(pattern);
 
     trackerPattern.patternLength = pattern->track[0].length + 1;
 
@@ -2069,7 +2118,7 @@ void functEncoder(int16_t value)
         switch (PTE->selectedPlace)
         {
             case 0: PTE->changeActualPattern(value); break;
-            case 1: PTE->changeActualPatternLength(value); break;
+            case 1: changeLength(value); break;
             case 2: PTE->changeActualPatternEditStep(value); break;
             case 5:
             case 6: functUndoRedoOnLeftRight(value); break;
@@ -2305,7 +2354,7 @@ static void functUp()
         {
             // case 0: PTE->changeActualTempo(1); 			 return 1;
             case 0: PTE->changeActualPattern(1); return;
-            case 1: PTE->changeActualPatternLength(1); return;
+            case 1: changeLength(1); return;
             case 2: PTE->changeActualPatternEditStep(1); return;
             default: break;
         }
@@ -2338,7 +2387,7 @@ static void functDown()
         {
             // case 0: PTE->changeActualTempo(-1); 			return 1;
             case 0: PTE->changeActualPattern(-1); return;
-            case 1: PTE->changeActualPatternLength(-1); return;
+            case 1: changeLength(-1); return;
             case 2: PTE->changeActualPatternEditStep(-1); return;
             default: break;
         }

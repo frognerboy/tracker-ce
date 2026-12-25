@@ -74,6 +74,7 @@ class cPatternEditor : public ModuleBase
     void setActualPattern(int16_t value);
     void changeActualPatternLength(int16_t value);
     void changeActualPatternLengthByDefinedValues(int16_t value);
+    void changeTrackLength(int16_t value);
     void setActualPatternLength(int16_t value);
     void changeActualPatternEditStep(int16_t value);
     void changeActualPatternEditStepByDefinedValues(int16_t value);
@@ -267,7 +268,7 @@ class cPatternEditor : public ModuleBase
     // parametry
     char cTempo[7];
     char cPattern[5];
-    char cLength[5];
+    char cLength[8];
     char cStep[5];
     char cTitlePattern[PATTERN_NAME_LENGTH + 1];
 

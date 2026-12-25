@@ -410,15 +410,28 @@ void cPatternEditor::showLength(uint8_t forceShow)
         return;
     if (actualActionButtonsPage != 0)
         return;
+    if (!forceShow && selectedPlace != 1 && buttons->isButtonPressed(interfaceButtonShift))
+        return; // the labels show the track mutes now
 
     const char* numberFormat =
       mtConfig.general.numberingMode == NumberingMode::kHexadecimal ? "%02X" : "%d";
-    uint8_t localLength = sequencer.getPatternToUI()->track[0].length + 1;
+    const Sequencer::strPattern* pattern = sequencer.getPatternToUI();
+    const uint8_t patternLength = pattern->track[0].length + 1;
+    const uint8_t trackLength =
+      Sequencer::getTrackLastStep(pattern, trackerPattern.actualTrack) + 1;
+    const uint16_t shownLength = (trackLength << 8) | patternLength;
 
-    if (lastLength != localLength || forceShow)
+    if (lastLength != shownLength || forceShow)
     {
-        lastLength = localLength;
-        sprintf(cLength, numberFormat, localLength);
+        lastLength = shownLength;
+        // "12/64" on a track that is shorter than the pattern
+        int written = 0;
+        if (trackLength != patternLength)
+        {
+            written = sprintf(cLength, numberFormat, trackLength);
+            cLength[written++] = '/';
+        }
+        sprintf(&cLength[written], numberFormat, patternLength);
         display.setControlText2(label[1], cLength);
         display.refreshControl(label[1]);
     }

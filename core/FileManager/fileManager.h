@@ -340,6 +340,7 @@ class cFileManager
         undoMergeFx2Type,
         undoMergeMicromove,
         undoMergeVolume,
+        undoMergeTrackLength,
         undoMergeDelete, // held Delete moves down, so its selection may differ
     };
     void storePatternUndoRevision(UndoMerge merge = undoMergeNever, bool startNew = false);
