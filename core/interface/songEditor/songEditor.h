@@ -131,8 +131,17 @@ class cSongEditor : public ModuleBase
 
     song_selection_t copyCurrentData;
     uint8_t isSomethingCopied = 0;
+
+    // The pattern numbers of the last copy, and what the last paste of them replaced.
+    uint8_t copiedPatterns[SONG_MAX];
+    uint8_t copiedPatternsCount = 0;
+    uint8_t replacedPatterns[SONG_MAX];
+    uint8_t replacedPatternsStart = 0;
+    uint8_t replacedPatternsCount = 0;
+    void setSongPatterns(uint8_t start, const uint8_t* patterns, uint8_t count);
+    void pastePatternNumbers();
+    bool undoPastePatternNumbers();
     uint8_t isCopyingInProgress = 0;
-    bool clearSelectionAfterCopying = false;
     uint8_t copyElementMax;
     uint8_t currentCopyElement;
     uint8_t currSelDirection;

@@ -798,6 +798,10 @@ class Sequencer
     void pasteSelectionFromBuffer(strSelection* from, strSelection* to, uint8_t elements);
     void copyToBuffer();
     void pasteFromBuffer(uint8_t);
+    // Follows lastUsedInstrument, which many screens set. Called from the main loop.
+    void rememberMidiInstrument();
+    uint8_t getLastMidiInstrument();
+    uint8_t lastMidiInstrument = MIDI_INSTRUMENTS_START_IDX;
     void copyStep(strPattern::strTrack::strStep* srcStep,
                   strPattern::strTrack::strStep* destStep,
                   bool toMidi,

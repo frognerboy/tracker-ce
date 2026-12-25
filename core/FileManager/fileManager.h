@@ -166,6 +166,11 @@ class cFileManager
     Synth* getSynth() { return synth; }
     PatternsMetadata* getPatternsMetadata() { return &patternsMetadata; }
 
+    // The last failed operation, once, for the message on screen.
+    // The screens clear the status itself as soon as they see it.
+    bool takeFailedOperation(uint8_t& operation, uint8_t& error);
+    void clearAutosaveFailure() { isAutosaveFailureReported = false; }
+
     void clearStatus()
     {
         if (status >= fmLoadEnd)
@@ -212,6 +217,9 @@ class cFileManager
     //-------------------------------------------------
     // metody glowne
     bool createNewProjectInWorkspace();
+    // Moves a Workspace that cannot be loaded out of the way of a new project.
+    // Returns the number of the session, 0 if there was nothing to keep.
+    int moveWorkspaceToRecovered();
     bool openProjectFromWorkspace();
 
     bool openProject(char* path, char* name);
@@ -319,10 +327,26 @@ class cFileManager
     bool updatePatternBitmask(uint8_t patternIdx, Sequencer::strPattern* sourcePattern);
 
     // UNDO/REDO
-    void storePatternUndoRevision();
+    // Edits of the same kind and selection that follow each other quickly, such as one turn of the
+    // wheel, share one undo step.
+    enum UndoMerge : uint8_t
+    {
+        undoMergeNever,
+        undoMergeNote,
+        undoMergeInstrument,
+        undoMergeFx1Value,
+        undoMergeFx2Value,
+        undoMergeFx1Type,
+        undoMergeFx2Type,
+        undoMergeMicromove,
+        undoMergeVolume,
+        undoMergeDelete, // held Delete moves down, so its selection may differ
+    };
+    void storePatternUndoRevision(UndoMerge merge = undoMergeNever, bool startNew = false);
     void storeSongUndoRevision(uint8_t index);
     void undoSongPattern();
     void undoPattern();
+    void clearUndoHistory();
     void redoPattern();
 
     void storePatternSelection(uint8_t index);
@@ -396,6 +420,7 @@ class cFileManager
     void savePatternToWorkspace();
 
     void clearWorkspace();
+    bool isWorkspaceWorthKeeping();
     bool createWorkspaceDirs();
 
     bool createCurrentProjectFolderTree();
@@ -519,6 +544,12 @@ class cFileManager
     void stopAutosave();
 
     void stopOperationWithError(uint8_t error);
+    void reportFailedOperation(uint8_t operation, uint8_t error);
+
+    uint8_t failedOperation = fmNoOperation;
+    uint8_t failedOperationError = 0;
+    // Autosave runs every few seconds: say once that it fails, until it works again.
+    bool isAutosaveFailureReported = false;
 
     bool createNewEmptyProjectInWorkspace();
 

@@ -640,7 +640,7 @@ void Sequencer::changeSelectionNote(int16_t value, bool octaveShift)
         return;
 
     bool sometingWasChanged = false;
-    newFileManager.storePatternUndoRevision();
+    newFileManager.storePatternUndoRevision(cFileManager::undoMergeNote);
 
     strPattern::strTrack::strStep* step;
 
@@ -717,7 +717,8 @@ void Sequencer::changeSelectionFxValue(uint8_t fxIndex, int16_t value)
         return;
 
     bool somethingWasChanged = false;
-    newFileManager.storePatternUndoRevision();
+    newFileManager.storePatternUndoRevision(fxIndex == 0 ? cFileManager::undoMergeFx1Value
+                                                         : cFileManager::undoMergeFx2Value);
 
     strPattern::strTrack::strStep::strFx* _fx;
 
@@ -836,7 +837,7 @@ void Sequencer::changeSelectionMicromove(int16_t value)
         return;
 
     bool somethingWasChanged = false;
-    newFileManager.storePatternUndoRevision();
+    newFileManager.storePatternUndoRevision(cFileManager::undoMergeMicromove);
 
     for (uint8_t t = sel->firstTrack; t <= sel->lastTrack; t++)
     {
@@ -903,7 +904,7 @@ void Sequencer::changeSelectionVolume(int16_t value)
         return;
 
     bool somethingWasChanged = false;
-    newFileManager.storePatternUndoRevision();
+    newFileManager.storePatternUndoRevision(cFileManager::undoMergeVolume);
 
     for (uint8_t t = sel->firstTrack; t <= sel->lastTrack; t++)
     {
@@ -999,7 +1000,8 @@ void Sequencer::changeSelectionFxType(uint8_t index, int16_t value)
 
     bool somethingWasChanged = false;
 
-    newFileManager.storePatternUndoRevision();
+    newFileManager.storePatternUndoRevision(index == 0 ? cFileManager::undoMergeFx1Type
+                                                       : cFileManager::undoMergeFx2Type);
 
     strPattern::strTrack::strStep::strFx* _fx;
 
@@ -1138,7 +1140,7 @@ void Sequencer::changeSelectionInstrument(int16_t value)
     if (!isSelectionCorrect(sel))
         return;
 
-    newFileManager.storePatternUndoRevision();
+    newFileManager.storePatternUndoRevision(cFileManager::undoMergeInstrument);
 
     bool somethingWasChanged = false;
 
@@ -1545,16 +1547,30 @@ void Sequencer::copyStep(strPattern::strTrack::strStep* srcStep,
     bool pasteVolume = elements == ELEMENTS_ALL_NO_PREFERENCES ||
                        elements == ELEMENTS_ALL_WITH_PREFERENCES || elements == ELEMENTS_VOLUME;
 
-    clearStep(destStep);
-
-    if (pasteNote)
+    // Pasting one kind of value leaves the rest of the step as it was.
+    if (pasteNote && !pasteInstruments)
+    {
+        if (srcStep->note >= 0 && destStep->note < 0)
+        {
+            destStep->instrument = mtProject.values.lastUsedInstrument;
+        }
+        else if (srcStep->isNoteEmpty() && isSampleInstrument(destStep->instrument))
+        {
+            destStep->instrument = 0;
+        }
+        destStep->note = srcStep->note;
+    }
+    else if (pasteInstruments && !pasteNote)
+    {
+        // An empty source step has no instrument of its own to give.
+        if (srcStep->note >= 0 || !isSampleInstrument(srcStep->instrument))
+        {
+            destStep->instrument = srcStep->instrument;
+        }
+    }
+    else if (pasteNote)
     {
         destStep->note = srcStep->note;
-        destStep->instrument = mtProject.values.lastUsedInstrument;
-    }
-
-    if (pasteInstruments)
-    {
         destStep->instrument = srcStep->instrument;
     }
 
@@ -1580,13 +1596,24 @@ void Sequencer::copyStep(strPattern::strTrack::strStep* srcStep,
 
     if (toMidi && isSampleInstrument(destStep->instrument))
     {
-        if (!destStep->isNoteOff())
-        {
-            destStep->note = STEP_NOTE_EMPTY;
-        }
-
-        destStep->instrument = 0;
+        // MIDI tracks cannot play samples: the note stays and gets the last chosen MIDI instrument.
+        destStep->instrument = destStep->note >= 0 ? getLastMidiInstrument() : 0;
     }
+}
+
+void Sequencer::rememberMidiInstrument()
+{
+    const uint8_t instrument = mtProject.values.lastUsedInstrument;
+    if (!isSampleInstrument(instrument) && instrument < kTotalInstrumentsCount)
+    {
+        lastMidiInstrument = instrument;
+    }
+}
+
+uint8_t Sequencer::getLastMidiInstrument()
+{
+    rememberMidiInstrument();
+    return lastMidiInstrument;
 }
 
 void Sequencer::pasteSelectionFromBuffer(strSelection* from, strSelection* to, uint8_t elements)
