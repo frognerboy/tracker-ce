@@ -31,7 +31,8 @@
 AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
                                         int32_t* multiplier,
                                         int32_t* previousMultiplier,
-                                        SaturationType saturationType)
+                                        SaturationType saturationType,
+                                        Tape* tape)
 {
     constexpr int kMaxMixerInputs = 21;
     audio_block_t* in[kMaxMixerInputs];
@@ -59,7 +60,20 @@ AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
         in[channel] = block;
     }
     if (contributors == 0)
+    {
+        if (Tape::isTape(saturationType) && tape->isRinging())
+        {
+            audio_block_t* tail = allocate();
+            if (tail != nullptr)
+            {
+                const int32_t silence[AUDIO_BLOCK_SAMPLES] = {};
+                tape->process(tail->data, silence, saturationType);
+                transmit(tail);
+                release(tail);
+            }
+        }
         return;
+    }
 
     audio_block_t* out = in[first];
     if (contributors == 1 && saturationType == SaturationType::kHardClip)
@@ -111,7 +125,14 @@ AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
             release(in[channel]);
         }
     }
-    saturate(out->data, mixedBuffer, saturationType);
+    if (Tape::isTape(saturationType))
+    {
+        tape->process(out->data, mixedBuffer, saturationType);
+    }
+    else
+    {
+        saturate(out->data, mixedBuffer, saturationType);
+    }
     transmit(out);
     release(out);
 }
@@ -120,7 +141,7 @@ template<int mixerSize>
 AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
 {
     static_assert(mixerSize <= 21, "AudioMixerBase::mix has room for 21 inputs");
-    this->mix(mixerSize, multiplier, previousMultiplier, saturationType);
+    this->mix(mixerSize, multiplier, previousMultiplier, saturationType, tape);
 }
 #else
 template<int mixerSize>
@@ -155,7 +176,14 @@ AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
     }
     if (nullptr != out)
     {
-        saturate(out->data, mixedBuffer, saturationType);
+        if (Tape::isTape(saturationType))
+        {
+            tape->process(out->data, mixedBuffer, saturationType);
+        }
+        else
+        {
+            saturate(out->data, mixedBuffer, saturationType);
+        }
 
         transmit(out);
         release(out);

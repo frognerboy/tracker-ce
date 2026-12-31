@@ -29,6 +29,7 @@
 
 #include "AudioStream.h"
 #include "dspApplyGain.h"
+#include "tape.h"
 #include "util_math.h"
 
 #ifdef AUDIO_NULL_IS_SILENCE
@@ -39,7 +40,11 @@ class AudioMixerBase : public AudioStream
       : AudioStream(inputs, queue)
     {
     }
-    void mix(int size, int32_t* multiplier, int32_t* previousMultiplier, SaturationType saturationType);
+    void mix(int size,
+             int32_t* multiplier,
+             int32_t* previousMultiplier,
+             SaturationType saturationType,
+             Tape* tape);
 
   public:
     virtual bool isInputSilenced(unsigned int channel) const
@@ -86,7 +91,21 @@ class AudioMixer : public AUDIO_MIXER_PARENT
         multiplier[channel] = gain * kUnityGain;
     }
 
-    void setSaturationType(SaturationType type) { saturationType = type; }
+    void setSaturationType(SaturationType type)
+    {
+        if (Tape::isTape(type) && tape == nullptr)
+        {
+            // Tape belongs at the end of the mix only. What comes before it stays clean.
+            type = SaturationType::kHardClip;
+        }
+        else if (Tape::isTape(type) && !Tape::isTape(saturationType))
+        {
+            tape->reset(); // not in use by update() until the type changes below
+        }
+        saturationType = type;
+    }
+
+    void setTape(Tape* newTape) { tape = newTape; }
 
 #ifdef AUDIO_NULL_IS_SILENCE
     bool isInputSilenced(unsigned int channel) const override
@@ -96,7 +115,8 @@ class AudioMixer : public AUDIO_MIXER_PARENT
 #endif
 
   private:
-    SaturationType saturationType;
+    volatile SaturationType saturationType = SaturationType::kHardClip;
+    Tape* tape = nullptr;
     int32_t multiplier[mixerSize];
     int32_t previousMultiplier[mixerSize];
     audio_block_t* inputQueueArray[mixerSize];

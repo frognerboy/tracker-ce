@@ -56,6 +56,8 @@ class MixerAndFxs
     AudioMixer<kTrackAndSendsMixerInputs>
       tracksAndSendsMixer[(int)MixerAndFxChannelType::kChannelCount];
 
+    Tape masterTape[(int)MixerAndFxChannelType::kChannelCount];
+
     AudioAnalyzeRMS delayRMS[(int)MixerAndFxChannelType::kChannelCount];
     AudioAnalyzeRMS polyverbRMS[(int)MixerAndFxChannelType::kChannelCount];
     AudioAnalyzeRMS dryMixRMS[(int)MixerAndFxChannelType::kChannelCount];

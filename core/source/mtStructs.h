@@ -590,6 +590,9 @@ enum SaturationType
     kSaturate,
     kOverdrive,
     kOverdrive2,
+    kTapeLight,
+    kTapeMedium,
+    kTapeHeavy,
     kSaturationTypeEnd
 };
 

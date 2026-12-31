@@ -18,12 +18,9 @@ static const uint16_t framesPlaces[8][4] = {
     { (800 / 8) * 7 + 1, 31, 800 / 8 - 3, 391 },
 };
 
-const char* const saturationListTexts[5] = { "Hard Clip",
-                                             "Soft Clip",
-                                             "Saturate",
-                                             "Overdrive",
-                                             "Drive+"
-
+const char* const saturationListTexts[SaturationType::kSaturationTypeEnd] = {
+    "Hard Clip", "Soft Clip",  "Saturate", "Overdrive",
+    "Drive+",    "Tape Light", "Tape Med", "Tape Heavy"
 };
 
 void cMasterParams::initDisplayControls()
@@ -224,9 +221,9 @@ void cMasterParams::initDisplayControls()
     propLimiterSidechain.colors = nullptr;
     limiterSidechainList = display.createControl<cList>(&propLimiterSidechain);
 
-    saturationListData.linesCount = 5;
+    saturationListData.linesCount = SaturationType::kSaturationTypeEnd;
     saturationListData.start = 0;
-    saturationListData.length = 5;
+    saturationListData.length = SaturationType::kSaturationTypeEnd;
     saturationListData.data = (char**)saturationListTexts;
 
     strControlProperties saturationListProperties;
