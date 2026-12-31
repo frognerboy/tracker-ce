@@ -1666,7 +1666,7 @@ AUDIO_CORE_RAM void playerEngine ::modGlide(uint16_t value)
     }
 }
 
-AUDIO_CORE_RAM void playerEngine ::modFineTune(int8_t value)
+AUDIO_CORE_RAM void playerEngine ::modFineTune(int16_t value)
 {
     for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
     {
@@ -2532,6 +2532,11 @@ void playerEngine::calcLfoBasedEnvelope(envelopeGenerator::strEnv* env,
 
     float periodTime =
       (1000 / lfoFrequency) * (isAmp ? tempoSyncRatesAmp[rate] : tempoSyncRatesOthers[rate]);
+
+    if (loopMode == 1 && lfo->isFreeSpeed())
+    {
+        periodTime = 1000 / freeLfoRatesHz[rate];
+    }
 
     if (loopMode == 3)
     {

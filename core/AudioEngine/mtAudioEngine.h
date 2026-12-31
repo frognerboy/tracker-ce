@@ -290,7 +290,7 @@ class playerEngine
     void slide(int8_t note, uint16_t time);
     void modPitch(float value);
     void modGlide(uint16_t value);
-    void modFineTune(int8_t value);
+    void modFineTune(int16_t value);
 
     void modPanning(int16_t value);
     void modVolume(float value);

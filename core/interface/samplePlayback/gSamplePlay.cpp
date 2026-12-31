@@ -305,8 +305,8 @@ void cSamplePlayback::showDefaultScreen()
         display.setControlText(label[0], "Preview");
         display.setControlText(label[1], "Position");
         display.setControlText(label[2], "Window");
-        display.setControlText(label[3], "");
-        display.setControlText(label[4], "");
+        display.setControlText(label[3], "Smooth");
+        display.setControlText(label[4], "Osc 2");
         display.setControlText(label[5], "");
 
         display.setControlValue(label[0], 0);
@@ -326,6 +326,8 @@ void cSamplePlayback::showDefaultScreen()
 
         showWavetablePosition();
         showWavetableWindowSize();
+        showWaveSmooth();
+        showWaveOsc2();
         refreshSpectrum = 1;
 
         processWavetableCursor(editorInstrument->wavetableCurrentWindow);
@@ -429,6 +431,29 @@ void cSamplePlayback::showWavetableWindowSize()
     display.setControlText2(label[2], wavetableWindowSizeText);
     display.setControlShow(label[2]);
     display.refreshControl(label[2]);
+}
+
+void cSamplePlayback::showWaveSmooth()
+{
+    display.setControlText2(label[3], editorInstrument->isWaveSmooth() ? "On" : "Off");
+    display.setControlShow(label[3]);
+    display.refreshControl(label[3]);
+}
+
+void cSamplePlayback::showWaveOsc2()
+{
+    const uint8_t value = editorInstrument->getWaveOsc2();
+    switch (value)
+    {
+        case 0: strcpy(waveOsc2Text, "Off"); break;
+        case strInstrument::kWaveOsc2OctaveDown: strcpy(waveOsc2Text, "-1 oct"); break;
+        case strInstrument::kWaveOsc2Fifth: strcpy(waveOsc2Text, "+5th"); break;
+        case strInstrument::kWaveOsc2OctaveUp: strcpy(waveOsc2Text, "+1 oct"); break;
+        default: snprintf(waveOsc2Text, sizeof(waveOsc2Text), "+%d ct", value); break;
+    }
+    display.setControlText2(label[4], waveOsc2Text);
+    display.setControlShow(label[4]);
+    display.refreshControl(label[4]);
 }
 
 void cSamplePlayback::showZoomValue()
@@ -717,7 +742,7 @@ void cSamplePlayback::showSlicesEqualNumberValue()
 
 void cSamplePlayback::showSlicesPlayThruValue()
 {
-    display.setControlText2(label[3], editorInstrument->slicePlayThru ? "On" : "Off");
+    display.setControlText2(label[3], editorInstrument->isSlicePlayThru() ? "On" : "Off");
     display.setControlShow(label[3]);
     display.refreshControl(label[3]);
 }

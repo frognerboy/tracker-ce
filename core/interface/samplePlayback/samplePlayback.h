@@ -244,6 +244,11 @@ class cSamplePlayback : public ModuleBase
     char wavetableWindowSizeText[7];
     void showWavetablePosition();
     void showWavetableWindowSize();
+    char waveOsc2Text[8];
+    void showWaveSmooth();
+    void showWaveOsc2();
+    void modWaveSmooth(int16_t val);
+    void modWaveOsc2(int16_t val);
     uint16_t convertWavetableWindowsCounterToSize(uint8_t cnt);
     uint8_t convertWavetableWindowsSizeToCounter(uint16_t size);
     uint8_t wavetableWindowsCounter = 11;

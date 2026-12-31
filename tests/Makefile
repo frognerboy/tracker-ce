@@ -15,7 +15,7 @@ DEF := -D__NEWLIB__ -D__MK66FX1M0__ -DKINETISK -DF_CPU=180000000 -DAUDIO_NULL_IS
        -DFW_VER_MAJOR=1 -DFW_VER_MINOR=2 -DFW_VER_PATCH=0 -DFW_VER_BETA=1 -DFW_EDITION_NAME=\"CE\"
 FLAGS := -m32 -std=gnu++20 -O1 -g -w -fpermissive -fno-exceptions -fno-rtti \
          -ffunction-sections -fdata-sections -include cstdint -include cstring $(DEF) $(INC)
-FLAGS += -include $(ROOT)/tests/host.h
+FLAGS += -include $(ROOT)/tests/host.h -include $(ROOT)/tests/dspinst_host.h
 
 # The real sources under test. Whatever else they refer to (audio engine, screens) becomes an
 # empty stand-in: see stubs.py.
@@ -30,15 +30,16 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular)
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
 	$(BUILD)/test_tracks
 	$(BUILD)/test_tape
 	$(BUILD)/test_presets
+	$(BUILD)/test_wavetable
 
-$(BUILD)/core/%.o: $(CORE)/%.cpp host.h
+$(BUILD)/core/%.o: $(CORE)/%.cpp host.h dspinst_host.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(FLAGS) -MMD -MP -c -o $@ $<
 
@@ -57,6 +58,11 @@ $(BUILD)/test_edit: $(BUILD)/test_edit.o $(patsubst %,$(BUILD)/core/%.o,$(EDIT_S
 $(BUILD)/test_sound: $(BUILD)/test_sound.o $(patsubst %,$(BUILD)/core/%.o,$(SOUND_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_sound_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_sound_stubs.S
+
+WAVE_SRCS := $(addprefix libs/Audio/,play_memory play_memory_wavetable filter_variable) source/util_math
+$(BUILD)/test_wavetable: $(BUILD)/test_wavetable.o $(patsubst %,$(BUILD)/core/%.o,$(WAVE_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_wavetable_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_wavetable_stubs.S
 
 $(BUILD)/test_presets: $(BUILD)/test_presets.o $(BUILD)/core/effector/ptfx_presets.o $(BUILD)/core/source/util_string.o
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $^

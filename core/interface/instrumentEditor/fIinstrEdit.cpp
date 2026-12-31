@@ -536,6 +536,8 @@ void cInstrumentEditor::changeParamValue(int value, ValueChangeSource source)
                     cInstrumentEditor::changeSelectedWtSustain(value);
                 else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                     cInstrumentEditor::changeSelectedWtWarpY(value);
+                else
+                    cInstrumentEditor::changeLfoPitchRange(value);
                 break;
             }
             case 16:
@@ -546,6 +548,8 @@ void cInstrumentEditor::changeParamValue(int value, ValueChangeSource source)
                     cInstrumentEditor::changeSelectedEnvAmount(value);
                 else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                     cInstrumentEditor::changeSelectedLfoAmount(value);
+                else
+                    cInstrumentEditor::changeLfoFreeSpeed(value);
                 break;
             }
                 //		case 17: changeEnvLoop(value); 		break;
@@ -634,10 +638,10 @@ static void functSelectParams(uint8_t button, uint8_t state)
         IE->selectedPlace[IE->mode] =
           (button > 0) && (IE->mode == mtInstEditModeEnv) ? button - 1 : button;
 
-        if ((IE->mode == mtInstEditModeEnv) && (IE->selectedPlace[IE->mode] > 4) &&
-            (IE->editorInstrument->envelope[envSlot].loop == 1))
+        if (IE->mode == mtInstEditModeEnv)
         {
-            IE->selectedPlace[IE->mode] = 4;
+            IE->selectedPlace[IE->mode] =
+              std::min<int>(IE->selectedPlace[IE->mode], IE->getLastAutomationPlace());
         }
 
         switch (mode_places)
@@ -691,6 +695,8 @@ static void functSelectParams(uint8_t button, uint8_t state)
                     IE->addNode(cInstrumentEditor::changeSelectedWtSustain, node);
                 else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                     IE->addNode(cInstrumentEditor::changeSelectedWtWarpY, node);
+                else if (IE->hasPitchLfoOptions())
+                    IE->addNode(cInstrumentEditor::changeLfoPitchRange, node);
                 break;
             case 17:
                 if (IE->editorInstrument->envelope[envSlot].loop == 0 ||
@@ -698,6 +704,8 @@ static void functSelectParams(uint8_t button, uint8_t state)
                     IE->addNode(cInstrumentEditor::changeSelectedEnvAmount, node);
                 else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                     IE->addNode(cInstrumentEditor::changeSelectedLfoAmount, node);
+                else if (IE->hasPitchLfoOptions())
+                    IE->addNode(cInstrumentEditor::changeLfoFreeSpeed, node);
                 break;
 
             // midi params
@@ -713,8 +721,7 @@ static void functSelectParams(uint8_t button, uint8_t state)
 
         if ((node > 2) && (IE->mode == mtInstEditModeEnv))
         {
-            if (((node <= 5) && (IE->editorInstrument->envelope[envSlot].loop == 1)) ||
-                ((node <= 7) && (IE->editorInstrument->envelope[envSlot].loop != 1)))
+            if (node <= IE->getLastAutomationPlace() + 1)
             {
                 IE->frameData.multisel[button].frameNum = node - 1;
                 IE->frameData.multisel[button].isActive = 1;
@@ -741,12 +748,11 @@ static void functSelectParams(uint8_t button, uint8_t state)
 
                 if (IE->frameData.multiSelActiveNum == 0)
                 {
-                    const uint8_t envSlot = automationDestToEnvSlot(IE->selectedEnvelope);
                     IE->selectedPlace[IE->mode] =
                       (button > 0) && (IE->mode == mtInstEditModeEnv) ? button - 1 : button;
-                    if ((IE->mode == mtInstEditModeEnv) && (IE->selectedPlace[IE->mode] > 4) &&
-                        (IE->editorInstrument->envelope[envSlot].loop == 1))
-                        IE->selectedPlace[IE->mode] = 4;
+                    if (IE->mode == mtInstEditModeEnv)
+                        IE->selectedPlace[IE->mode] = std::min<int>(IE->selectedPlace[IE->mode],
+                                                                    IE->getLastAutomationPlace());
 
                     if ((!IE->editorInstrument->filterEnable) && ((button == 5) || (button == 6)) &&
                         (IE->mode == mtInstEditModeParams))
@@ -917,16 +923,15 @@ static void functRight()
 
     if (IE->mode == mtInstEditModeEnv)
     {
-        const uint8_t envSlot = automationDestToEnvSlot(IE->selectedEnvelope);
         if ((!IE->editorInstrument->isAutomationDestEnabled(IE->selectedEnvelope)) &&
             (IE->selectedPlace[IE->mode] > 1))
         {
             IE->selectedPlace[IE->mode] = 1;
         }
-        else if ((IE->selectedPlace[IE->mode] > 4) &&
-                 (IE->editorInstrument->envelope[envSlot].loop == 1))
+        else
         {
-            IE->selectedPlace[IE->mode] = 4;
+            IE->selectedPlace[IE->mode] =
+              std::min<int>(IE->selectedPlace[IE->mode], IE->getLastAutomationPlace());
         }
     }
 
@@ -1616,6 +1621,43 @@ void cInstrumentEditor::changeLfoAmount(int idx, int16_t value)
         IE->showLfoAmount();
 }
 
+void cInstrumentEditor::setPitchLfoOptions(int range, bool isFree)
+{
+    auto& lfo = IE->editorInstrument->lfo[envFinetune];
+    const bool isTimeChanged = isFree != lfo.isFreeSpeed();
+    lfo.setPitchOptions(clamp<int>(range, 1, strInstrument::strEnvBasedLfo::kMaxPitchRange), isFree);
+
+    for (int i = 0; i < 8; i++)
+    {
+        instrumentPlayer[i].setRefreshBit(LFO_FINETUNE_SEND_MASK);
+    }
+    newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
+
+    if (mtInterface.isInstrumentParamsScreenActive() && IE->mode == mtInstEditModeEnv &&
+        IE->hasPitchLfoOptions())
+    {
+        if (isTimeChanged)
+        {
+            IE->showInstrumentEnv(); // another list of speeds
+        }
+        else
+        {
+            IE->showLfoPitchRange();
+        }
+    }
+}
+
+void cInstrumentEditor::changeLfoPitchRange(int16_t value)
+{
+    const auto& lfo = IE->editorInstrument->lfo[envFinetune];
+    setPitchLfoOptions(lfo.getPitchRange() + value, lfo.isFreeSpeed());
+}
+
+void cInstrumentEditor::changeLfoFreeSpeed(int16_t value)
+{
+    setPitchLfoOptions(IE->editorInstrument->lfo[envFinetune].getPitchRange(), value > 0);
+}
+
 static void triggerEnvelopeRefresh(int idx)
 {
     const int envIdx = automationDestToEnvSlot(idx);
@@ -1731,7 +1773,7 @@ void cInstrumentEditor::changeWtWarpY(int idx, int16_t value)
 void cInstrumentEditor::changeWtSustain(int idx, int16_t value)
 {
     const int envIdx = automationDestToEnvSlot(idx);
-    int val = (int)IE->editorInstrument->lfo[envIdx].wtSust + value;
+    int val = (int)IE->editorInstrument->lfo[envIdx].getSustainPoint() + value;
     if (val < 0) val = 0; else if (val > 99) val = 99;
     IE->editorInstrument->lfo[envIdx].wtSust = (uint8_t)val;
 
@@ -1798,10 +1840,15 @@ void cInstrumentEditor::changeFilterType(int16_t value)
         IE->editorInstrument->filterEnable = 1;
         IE->editorInstrument->filterType = highPass;
     }
-    else if (IE->filterModeListPos >= filterModeCount - 1)
+    else if (IE->filterModeListPos == 3)
     {
         IE->editorInstrument->filterEnable = 1;
         IE->editorInstrument->filterType = bandPass;
+    }
+    else
+    {
+        IE->editorInstrument->filterEnable = 1;
+        IE->editorInstrument->filterType = lowPass24;
     }
 
     newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
@@ -3127,6 +3174,8 @@ void cInstrumentEditor::setDefaultValue(uint8_t place)
                 setDefaultWtSustain();
             else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                 setDefaultWtWarp();
+            else if (IE->hasPitchLfoOptions())
+                setPitchLfoOptions(1, IE->editorInstrument->lfo[envSlot].isFreeSpeed());
             break;
         }
         case 16:
@@ -3137,6 +3186,8 @@ void cInstrumentEditor::setDefaultValue(uint8_t place)
                 setDefaultEnvAmount();
             else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                 setDefaultLfoAmount();
+            else if (IE->hasPitchLfoOptions())
+                setPitchLfoOptions(IE->editorInstrument->lfo[envSlot].getPitchRange(), false);
             break;
         }
         case 30: setDefaultMidiVelocity(); break;

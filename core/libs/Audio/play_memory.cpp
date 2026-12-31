@@ -15,6 +15,7 @@ float AudioPlayMemory::wt512Note[NOTE_LOOKUP_SIZE];
 float AudioPlayMemory::wt1024Note[NOTE_LOOKUP_SIZE];
 float AudioPlayMemory::wt2048Note[NOTE_LOOKUP_SIZE];
 
+volatile int16_t AudioPlayMemory::varispeed = 0;
 bool AudioPlayMemory::isHeadroomEnabled = false;
 bool AudioPlayMemory::isSnapToZeroEnabled = false;
 
@@ -590,55 +591,29 @@ void AudioPlayMemory::setGlide(uint16_t value, int8_t currentNote, uint8_t instr
     AudioInterrupts();
 }
 
-void AudioPlayMemory::setFineTune(int8_t value, int8_t currentNote)
+float AudioPlayMemory::getFineTuneOffset(int16_t cents, int8_t note) const
+{
+    const float* table = (currentPlayMode == playModeWavetable) ? wt_notes : notes;
+    const int total = cents + varispeed;
+    // Whole semitones down, then a straight line to the next one: exact on every semitone
+    const int semitones = (total >= 0) ? total / 100 : -((99 - total) / 100);
+    const float fraction = (total - semitones * 100) * 0.01f;
+    const int noteIdx = tunedNoteIdx(note, currentTune);
+    const int lower = clamp<int>(noteIdx + semitones, MIN_NOTE, MAX_NOTE - 1);
+    const int upper = clamp<int>(noteIdx + semitones + 1, MIN_NOTE, MAX_NOTE - 1);
+    return table[lower] + (table[upper] - table[lower]) * fraction - table[noteIdx];
+}
+
+void AudioPlayMemory::setFineTune(int16_t value, int8_t currentNote)
 {
     if (currentPlayMode == playModeBeatSlice)
         currentNote = 60;
 
-    float localPitchControl = pitchControl;
-    float localFinetunePitchControl = finetunePitchControl;
-    const float* localNoteTable =
-      (mtProject.instrument[currentInstrIdx].playMode == playModeWavetable) ? wt_notes : notes;
-    int noteAndTuneIdx = tunedNoteIdx(currentNote, currentTune);
-
-    localPitchControl -= localFinetunePitchControl;
-
-    if (value >= 0)
-    {
-        bool isNotExceedUpperNoteRange = ((noteAndTuneIdx + 1) < MAX_NOTE);
-
-        if (isNotExceedUpperNoteRange)
-        {
-            float maxFinetuneShiftPitch = localNoteTable[noteAndTuneIdx + 1];
-            float currentNotePitch = localNoteTable[noteAndTuneIdx];
-
-            localFinetunePitchControl =
-              value * ((maxFinetuneShiftPitch - currentNotePitch) / MAX_INSTRUMENT_FINETUNE);
-        }
-        else
-            localFinetunePitchControl = 0;
-    }
-    else
-    {
-        bool isNotExceedLowerNoteRange = ((noteAndTuneIdx - 1) >= MIN_NOTE);
-
-        if (isNotExceedLowerNoteRange)
-        {
-            float maxFinetuneShiftPitch = localNoteTable[noteAndTuneIdx - 1];
-            float currentNotePitch = localNoteTable[noteAndTuneIdx];
-
-            localFinetunePitchControl =
-              (-value) * ((maxFinetuneShiftPitch - currentNotePitch) / MAX_INSTRUMENT_FINETUNE);
-        }
-        else
-            localFinetunePitchControl = 0;
-    }
-
-    localPitchControl += localFinetunePitchControl;
+    const float offset = getFineTuneOffset(value, currentNote);
 
     AudioNoInterrupts();
-    pitchControl = localPitchControl;
-    finetunePitchControl = localFinetunePitchControl;
+    pitchControl = pitchControl - finetunePitchControl + offset;
+    finetunePitchControl = offset;
     currentFineTune = value;
     AudioInterrupts();
 }
@@ -972,7 +947,7 @@ void AudioPlayMemory::clearFineTuneForceFlag()
 {
     fineTuneForceFlag = 0;
 }
-void AudioPlayMemory::setForcedFineTune(int8_t value)
+void AudioPlayMemory::setForcedFineTune(int16_t value)
 {
     forcedFineTune = value;
 }
@@ -1214,68 +1189,8 @@ void AudioPlayMemory::setStartPitch(uint8_t note)
 }
 void AudioPlayMemory::applyFinetuneOnPitch(uint8_t note)
 {
-    if (currentPlayMode == playModeWavetable)
-    {
-        if (currentFineTune >= 0)
-        {
-            if ((note + currentTune + 1) <= (MAX_NOTE - 1))
-            {
-                float localPitch1 = (float)wt_notes[note + currentTune + 1];
-                float localPitch2 = (float)wt_notes[note + currentTune];
-
-                finetunePitchControl =
-                  currentFineTune * ((localPitch1 - localPitch2) / MAX_INSTRUMENT_FINETUNE);
-            }
-            else
-                finetunePitchControl = 0;
-        }
-        else
-        {
-            if ((note + currentTune - 1) >= MIN_NOTE)
-            {
-                float localPitch1 = (float)wt_notes[note + currentTune - 1];
-                float localPitch2 = (float)wt_notes[note + currentTune];
-
-                finetunePitchControl =
-                  (-currentFineTune) * ((localPitch1 - localPitch2) / MAX_INSTRUMENT_FINETUNE);
-            }
-            else
-                finetunePitchControl = 0;
-        }
-
-        pitchControl += finetunePitchControl;
-    }
-    else
-    {
-        if (currentFineTune >= 0)
-        {
-            if ((note + currentTune + 1) <= (MAX_NOTE - 1))
-            {
-                float localPitch1 = (float)notes[note + currentTune + 1];
-                float localPitch2 = (float)notes[note + currentTune];
-
-                finetunePitchControl =
-                  currentFineTune * ((localPitch1 - localPitch2) / MAX_INSTRUMENT_FINETUNE);
-            }
-            else
-                finetunePitchControl = 0;
-        }
-        else
-        {
-            if ((note + currentTune - 1) >= MIN_NOTE)
-            {
-                float localPitch1 = (float)notes[note + currentTune - 1];
-                float localPitch2 = (float)notes[note + currentTune];
-
-                finetunePitchControl =
-                  (-currentFineTune) * ((localPitch1 - localPitch2) / MAX_INSTRUMENT_FINETUNE);
-            }
-            else
-                finetunePitchControl = 0;
-        }
-
-        pitchControl += finetunePitchControl;
-    }
+    finetunePitchControl = getFineTuneOffset(currentFineTune, note);
+    pitchControl += finetunePitchControl;
 }
 void AudioPlayMemory::calculateGlidePitch(uint8_t note)
 {
