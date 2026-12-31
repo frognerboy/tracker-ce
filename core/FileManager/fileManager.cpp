@@ -235,14 +235,17 @@ bool cFileManager::importSamplesToProject(const char* sourceDirPath,
       loadMode);
 }
 
-bool cFileManager::importSampleToProject(char* filePath, char* fileName, uint8_t instrumentSlot)
+bool cFileManager::importSampleToProject(char* filePath,
+                                         char* fileName,
+                                         uint8_t instrumentSlot,
+                                         bool isStereoWanted)
 {
     stopAutosave();
 
     return sampleImport.importSampleToProject(filePath,
                                               fileName,
                                               instrumentSlot,
-                                              stereoSampleMode ? FileManagerOperation::kLeftAndRight
+                                              stereoSampleMode && isStereoWanted ? FileManagerOperation::kLeftAndRight
                                                                : FileManagerOperation::kLeft);
 }
 

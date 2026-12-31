@@ -135,6 +135,8 @@ class audioEngine
 #endif
     void muteTrack(uint8_t channel, uint8_t state);
     void soloTrack(uint8_t channel, uint8_t state);
+    bool isDelaySendMuted(uint8_t channel) const;
+    bool isReverbSendMuted(uint8_t channel) const;
     void muteDelaySend(uint8_t channel, uint8_t state);
     void muteReverbSend(uint8_t channel, uint8_t state);
     void soloDelaySend(uint8_t state);

@@ -83,6 +83,7 @@ struct Magnet
 Tape::Machine Tape::goals[2];
 volatile uint8_t Tape::current = 0;
 volatile uint32_t Tape::version = 0;
+volatile uint32_t Tape::restarts = 0;
 
 Tape::Machine Tape::makeMachine(const Settings& settings)
 {
@@ -223,6 +224,12 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src)
 
     const Machine& goal = goals[current];
     float startFade = 0.0f;
+    if (seenRestarts != restarts)
+    {
+        seenRestarts = restarts;
+        isActive = false;
+        startFade = 1.0f;
+    }
     if (isActive && seenVersion != version)
     {
         seenVersion = version;

@@ -1,5 +1,6 @@
 #include "mtStructs.h"
 #include "patternEditor/patternEditor.h"
+#include "patternEditor/resample.h"
 #include <algorithm>
 #include <assert.h>
 #include <limits.h>
@@ -35,6 +36,7 @@ static void functChangePattern(uint8_t state);
 static void functChangePatternLength(uint8_t state);
 static void functChangePatternEditStep(uint8_t state);
 static void functFill();
+static void functResample();
 static void functPreview();
 static void functUndo(uint8_t state);
 static void functRedo(uint8_t state);
@@ -174,7 +176,11 @@ void cPatternEditor::update()
     // zarzadznie renderowaniem zaznaczenia ---------------------------
     uint8_t managerStatus = newFileManager.getStatus();
 
-    if (managerStatus == fmExportSoundEnd)
+    if (resample.handleStatus(managerStatus))
+    {
+        return;
+    }
+    else if (managerStatus == fmExportSoundEnd)
     {
         newFileManager.clearStatus();
 
@@ -247,7 +253,11 @@ void cPatternEditor::update()
         }
     }
 
-    showPattern(0, buttons->isButtonPressed(interfaceButtonShift));
+    const bool hasOwnLabels = resample.getStage() != Resample::kOff;
+    if (!hasOwnLabels)
+    {
+        showPattern(0, buttons->isButtonPressed(interfaceButtonShift));
+    }
 
     readPatternState();
 
@@ -265,7 +275,10 @@ void cPatternEditor::update()
         return;
     }
 
-    showLength();
+    if (!hasOwnLabels)
+    {
+        showLength();
+    }
 
     if (!refreshPlayheadOnScreen() && editMode)
     {
@@ -359,6 +372,8 @@ void cPatternEditor::start(uint32_t options)
 
 void cPatternEditor::stop()
 {
+    resample.abort();
+
     if (mtPopups.isNoteKeyboardPopupActive())
     {
         mtPopups.toggleNoteKeyboardPopup();
@@ -5316,6 +5331,10 @@ void cPatternEditor::setActionButtonPage3Funct()
 
     ip->setButtonObj(interfaceButton0, buttonPress, functNamePattern);
     ip->setButtonObj(interfaceButton1, buttonPress, functNameTrack);
+    if (editMode)
+    {
+        ip->setButtonObj(interfaceButton2, buttonPress, functResample);
+    }
 
     ip->setButtonObj(interfaceButton7, buttonPress, functNextActionButtonPage);
 }
@@ -5369,6 +5388,11 @@ uint8_t cPatternEditor::getPreviousUsedFxValue()
     return previousFxValue;
 }
 
+static void functResample()
+{
+    resample.open();
+}
+
 static void functNextActionButtonPage()
 {
     bool anyPushed = false;
@@ -5385,11 +5409,11 @@ static void functNextActionButtonPage()
         return;
     }
 
-    PTE->actualActionButtonsPage++;
-    if (PTE->actualActionButtonsPage > PTE->actionButtonsPagesCount - 1)
-    {
-        PTE->actualActionButtonsPage = 0;
-    }
+    // Shift goes back.
+    const int step =
+      PTE->buttons->isButtonPressed(interfaceButtonShift) ? PTE->actionButtonsPagesCount - 1 : 1;
+    PTE->actualActionButtonsPage =
+      (PTE->actualActionButtonsPage + step) % PTE->actionButtonsPagesCount;
 
     PTE->refreshActualActionButtonPage();
 }

@@ -248,7 +248,10 @@ class cFileManager
       uint16_t dataTo,
       bool isLofi,
       FileManagerOperation::SampleLoadMode loadMode = FileManagerOperation::SampleLoadMode::kRam);
-    bool importSampleToProject(char* filePath, char* fileName, uint8_t instrumentSlot);
+    bool importSampleToProject(char* filePath,
+                               char* fileName,
+                               uint8_t instrumentSlot,
+                               bool isStereoWanted = true);
     bool copyInstrumentsInWorkspace(uint8_t copyInstrSrc,
                                     uint8_t copyInstrCount,
                                     uint8_t copyInstrDest);

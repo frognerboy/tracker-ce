@@ -362,6 +362,7 @@ class cPatternEditor : public ModuleBase
     void showActionButtonPage1Labels();
     void showActionButtonPage2Labels();
     void showActionButtonPage3Labels();
+    void showResampleLabels(const char* const top[8], const char* const bottom[8]);
 
     //--------------------------------------------------------
     // title bar

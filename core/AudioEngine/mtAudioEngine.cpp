@@ -2348,6 +2348,16 @@ void audioEngine::resetLimiter()
     output.getLimiterSidechainMux(AudioOutput::OutputChannels::kRight)->setEnabled(scEnabled);
 }
 
+bool audioEngine::isDelaySendMuted(uint8_t channel) const
+{
+    return instrumentPlayer[channel].onlyDelayMuteState != 0;
+}
+
+bool audioEngine::isReverbSendMuted(uint8_t channel) const
+{
+    return instrumentPlayer[channel].onlyReverbMuteState != 0;
+}
+
 void audioEngine::muteDelaySend(uint8_t channel, uint8_t state)
 {
     if (channel >= 8)

@@ -34,6 +34,9 @@ class Tape
     // For all channels. Not from an interrupt. The sound glides to them within 0.3 s.
     static void set(const Settings& settings);
 
+    // Forgets what it has heard and how it was set before, without a fade
+    static void restart() { restarts = restarts + 1; }
+
     bool isOn() const { return goals[current].isOn || isActive; }
     void process(int16_t* dst, const int32_t* src);
     // After the input stops the bump still has something to say, and the hiss goes on for a while.
@@ -65,6 +68,7 @@ class Tape
     static Machine goals[2];
     static volatile uint8_t current;
     static volatile uint32_t version;
+    static volatile uint32_t restarts;
 
     struct State
     {
@@ -86,6 +90,7 @@ class Tape
     int blocksToRing = 0;
     int blocksToGlide = 0;
     uint32_t seenVersion = 0;
+    uint32_t seenRestarts = 0;
     uint32_t seed = (uint32_t)(uintptr_t)this * 2654435761u + 1; // each side has its own hiss
     float hissBefore = 0;
 };
