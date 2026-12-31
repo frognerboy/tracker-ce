@@ -46,6 +46,20 @@ class mtAudioExport
     void setOnLastStep();
     uint32_t getRenderLength();
 
+    // For the next selection that is rendered, and what came of it
+    struct Resampling
+    {
+        bool isOn = false;
+        bool isRingingOut = false; // goes on until reverb and delay are silent, 10 s at most
+        float gain = 1.0f;
+
+        uint32_t frames = 0;
+        int peak = 0;
+        bool isStereo = false; // left and right are not the same
+    };
+    void setResampling(const Resampling& settings) { resampling = settings; }
+    const Resampling& getResampling() const { return resampling; }
+
     enum enStem
     {
         stem_tracks_start,
@@ -109,6 +123,10 @@ class mtAudioExport
     static constexpr int kMaxExportTimeAfterStopSequenceSec = 60;
     static constexpr int kMaxBuffersAfterStop =
       (kMaxExportTimeAfterStopSequenceSec * kAudioSampleRate) / AUDIO_BLOCK_SAMPLES;
+
+    Resampling resampling;
+    void measure(int16_t* interleaved);
+    bool isTailOver(bool isSilent);
 
     void updateRender();
     void rawToWavs_init();

@@ -1,0 +1,274 @@
+// The Tape and Wobble pages of Master, with the real keys and the wheel: what is on the screen, what
+// is stored in the project and what reaches the sound.
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <string>
+#define private public
+#define protected public
+#include "FakeTimer.h"
+#include "fileManager.h"
+#include "masterParams/masterParams.h"
+#include "mtAudioEngine.h"
+#undef private
+#undef protected
+
+// The screen has clocks among its global objects, so there has to be one before them.
+static struct Clock
+{
+    Clock()
+    {
+        Timer* timer = new FakeTimer;
+        elapsedMillis::init(timer);
+        elapsedMicros::init(timer);
+    }
+} clockBeforeAll __attribute__((init_priority(101)));
+
+static int failures = 0;
+#define CHECK(x) \
+    do { bool passed = (x); printf("  %s  %s\n", passed ? "ok  " : "FAIL", #x); failures += !passed; } while (0)
+
+// A display that remembers
+struct Control
+{
+    std::string text, text2;
+    int value = 0, x = -1;
+    bool isShown = false;
+    void* data = nullptr;
+};
+static std::map<int, Control> controls;
+static std::string title;
+void cDisplay::setControlText(hControl c, const char* t) { controls[c].text = t; }
+void cDisplay::setControlText2(hControl c, const char* t) { controls[c].text2 = t; }
+void cDisplay::setControlValue(hControl c, int v) { controls[c].value = v; }
+void cDisplay::setControlShow(hControl c) { controls[c].isShown = true; }
+void cDisplay::setControlHide(hControl c) { controls[c].isShown = false; }
+void cDisplay::setControlData(hControl c, void* d) { controls[c].data = d; }
+void cDisplay::setControlPosition(hControl c, int16_t x, int16_t) { controls[c].x = x; }
+void TitleBar::setTitle(const char* t) { title = t; }
+
+// Keys
+static void (*plain[256])();
+static void (*withState[256])(uint8_t);
+static void (*withNumber[256])(uint8_t, uint8_t);
+static void (*wheel)(int16_t);
+static void forget(int key) { plain[key] = nullptr, withState[key] = nullptr, withNumber[key] = nullptr; }
+void InputProcessor::clearButton(uint8_t b) { forget(b); }
+void InputProcessor::clearButtonsRange(uint8_t a, uint8_t b) { for (int i = a; i <= b; i++) forget(i); }
+void InputProcessor::setButtonObj(uint8_t b, uint8_t, void (*f)()) { forget(b), plain[b] = f; }
+void InputProcessor::setButtonObj(uint8_t b, void (*f)(uint8_t)) { forget(b), withState[b] = f; }
+void InputProcessor::setButtonObj(uint8_t b, void (*f)(uint8_t, uint8_t)) { forget(b), withNumber[b] = f; }
+void InputProcessor::setPotObj(uint8_t, void (*f)(int16_t), bool) { wheel = f; }
+static bool press(int key)
+{
+    const bool isUsed = plain[key] || withState[key] || withNumber[key];
+    for (int state : { buttonPress, buttonRelease })
+    {
+        if (plain[key] && state == buttonPress)
+            plain[key]();
+        else if (withState[key])
+            withState[key](state);
+        else if (withNumber[key])
+            withNumber[key](key - interfaceButton0, state);
+    }
+    return isUsed;
+}
+
+// The meters of the mixer: no sound
+float audioEngine::getDelayRMS(uint8_t) { return -1; }
+float audioEngine::getReverbRMS(uint8_t) { return -1; }
+float audioEngine::getLineInRMS(uint8_t) { return -1; }
+float audioEngine::getDryMixRMS(uint8_t) { return -1; }
+float playerEngine::getRMSValue() { return -1; }
+
+static int refreshes = 0;
+void audioEngine::refreshTape() { refreshes++; }
+
+static strMtValues& values() { return mtProject.values; }
+static Control& label(int i) { return controls[masterParams.label[i]]; }
+static Control& bar(int i) { return controls[masterParams.barControl[i]]; }
+static int frame() { return controls[masterParams.frameControl].value; }
+
+static void turn(int by) { wheel(by); }
+
+int main()
+{
+    // The objects are blank memory here. Give the controls their numbers.
+    static uint32_t theme[4096];
+    display.theme = (decltype(display.theme))theme;
+    static InputProcessor* const input = (InputProcessor*)calloc(1, 4096);
+    ModuleBase::ip = input;
+    static TitleBar* const bars = (TitleBar*)calloc(1, 4096);
+    ModuleBase::titleBar = bars;
+    cMasterParams& m = masterParams;
+    int next = 1;
+    for (int i = 0; i < 8; i++)
+    {
+        m.label[i] = next++;
+        m.barControl[i] = next++;
+        m.trackNameLabel[i] = next++;
+        m.trackVolumeBar[i] = next++;
+    }
+    m.frameControl = next++;
+    m.bgLabel = next++;
+    m.delayPingpongEnableList = next++;
+    m.delaySyncEnableList = next++;
+    m.delaySyncRateList = next++;
+    m.limiterSidechainList = next++;
+    m.saturationList = next++;
+    for (auto& cover : m.blankSpaceCover)
+        cover = next++;
+    m.displayType = cMasterParams::displayMode::masterValues;
+    m.setMasterScreenFunct();
+
+    printf("A project from before the tape\n");
+    memset((void*)&values(), 0, sizeof(strMtValues));
+    for (int i = 0; i < kTapeParametersCount; i++)
+        if (values().getTape((TapeParameter)i) != kTapeRanges[i].standard)
+            CHECK(!"has the defaults");
+    values().midiInstrument[0].reserved[0] = 33; // from build 6 to 8
+    values().midiInstrument[0].reserved[1] = 20;
+    CHECK(values().getTape(kTapeDrive) == 33 && values().getTape(kTapeWobble) == 20);
+
+    printf("What is stored comes back, and nothing else changes\n");
+    {
+        bool isRight = true;
+        for (int i = 0; i < kTapeParametersCount; i++)
+            for (int v = -300; v <= 300; v++)
+            {
+                strMtValues before = values(), after = values();
+                after.setTape((TapeParameter)i, v);
+                isRight = isRight && after.getTape((TapeParameter)i) == std::clamp<int>(v, kTapeRanges[i].min, kTapeRanges[i].max);
+                int bytes = 0;
+                for (size_t b = 0; b < sizeof before; b++)
+                    bytes += ((uint8_t*)&before)[b] != ((uint8_t*)&after)[b];
+                isRight = isRight && bytes <= 1;
+                for (int k = 0; k < kTapeParametersCount; k++)
+                    isRight = isRight && (k == i || after.getTape((TapeParameter)k) == before.getTape((TapeParameter)k));
+            }
+        CHECK(isRight);
+    }
+
+    printf("Master\n");
+    m.switchToMaster();
+    CHECK(label(6).text == "Tape" && label(6).text2 == "33" && bar(6).value == 33);
+    CHECK(label(7).text == "Wobble" && label(7).text2 == "20");
+    press(interfaceButton6);
+    CHECK(title == "Master 1/3   Press Tape again for more" && m.selectedPlace == 6);
+    press(interfaceButtonRight);
+    CHECK(title == "Master 1/3   Press Wobble again for more");
+    press(interfaceButtonLeft);
+    press(interfaceButtonLeft);
+    CHECK(title == "Master 1/3");
+    press(interfaceButtonRight);
+    turn(5);
+    CHECK(values().getTape(kTapeDrive) == 38 && label(6).text2 == "38" && refreshes == 1);
+
+    printf("Tape page: the same key again\n");
+    press(interfaceButton6);
+    CHECK(title == "Master Tape" && frame() == 0);
+    for (int i = 0; i < 8; i++)
+        printf("  %s: %s, bar %d%s\n", label(i).text.c_str(), label(i).text2.c_str(), bar(i).value, bar(i).isShown ? "" : " hidden");
+    CHECK(label(0).text2 == "38" && label(1).text2 == "15 ips" && label(2).text2 == "50" && label(3).text2 == "0");
+    CHECK(label(4).text2 == "100%" && label(5).text2 == "0 dB" && label(6).text2 == "Off" && label(7).text == "Back");
+    CHECK(bar(3).value == 50 && bar(5).value == 50 && !bar(1).isShown && !bar(7).isShown);
+    Control& list = controls[m.delaySyncEnableList];
+    CHECK(list.isShown && ((strList*)list.data)->length == 4 && list.value == 1);
+    CHECK(controls[m.blankSpaceCover[0]].x == 702);
+
+    turn(-100);
+    CHECK(label(0).text2 == "Off" && values().getTape(kTapeDrive) == 0);
+    turn(50);
+    press(interfaceButton1);
+    CHECK(frame() == 1 && label(1).text2 == "15 ips"); // only selected
+    press(interfaceButton1);
+    CHECK(label(1).text2 == "7.5 ips" && list.value == 2);
+    press(interfaceButton1);
+    press(interfaceButton1);
+    CHECK(label(1).text2 == "30 ips");
+    turn(1);
+    CHECK(label(1).text2 == "15 ips");
+    turn(9);
+    CHECK(label(1).text2 == "Cassette");
+    press(interfaceButtonUp);
+    CHECK(label(1).text2 == "7.5 ips");
+    press(interfaceButtonDown);
+    CHECK(label(1).text2 == "Cassette");
+    press(interfaceButtonDelete);
+    CHECK(label(1).text2 == "15 ips");
+    for (int i = 0; i < 12; i++)
+        press(interfaceButtonRight);
+    CHECK(frame() == 6);
+    press(interfaceButtonUp);
+    CHECK(label(6).text2 == "1" && values().getTape(kTapeHiss) == 1);
+    press(interfaceButtonLeft);
+    turn(3);
+    CHECK(frame() == 5 && label(5).text2 == "+3 dB");
+    turn(-30);
+    CHECK(label(5).text2 == "-12 dB" && bar(5).value == 0);
+    press(interfaceButtonDelete);
+    CHECK(label(5).text2 == "0 dB");
+    press(interfaceButton3);
+    turn(12);
+    CHECK(label(3).text2 == "+12" && bar(3).value == 62);
+
+    printf("Back, and the lists of the other pages are as they were\n");
+    press(interfaceButton7);
+    CHECK(title.find("Master 1") == 0 && m.tapeScreen == 0 && label(6).text2 == "50" && !list.isShown && m.selectedPlace == 6);
+    m.switchToDelayScreen();
+    CHECK(list.data == &m.syncEnableData && list.isShown);
+    m.switchToMaster();
+
+    printf("Wobble page\n");
+    press(interfaceButton7);
+    press(interfaceButton7);
+    CHECK(title == "Master Wobble");
+    for (int i = 0; i < 8; i++)
+        printf("  %s: %s, bar %d%s\n", label(i).text.c_str(), label(i).text2.c_str(), bar(i).value, bar(i).isShown ? "" : " hidden");
+    CHECK(label(0).text2 == "20" && label(1).text2 == "50" && label(2).text2 == "0.55 Hz" && label(5).text == " ");
+    CHECK(!list.isShown && bar(1).isShown && !bar(5).isShown && controls[m.blankSpaceCover[0]].x == 502);
+    CHECK(!press(interfaceButton5) && !press(interfaceButton6));
+    press(interfaceButton2);
+    turn(100);
+    CHECK(label(2).text2 == "4.40 Hz");
+    turn(-100);
+    CHECK(label(2).text2 == "0.07 Hz");
+
+    printf("The Master key goes on to the mixer and comes back here\n");
+    m.switchScreen();
+    CHECK(m.displayType == cMasterParams::displayMode::mixer);
+    m.switchScreen();
+    m.switchScreen();
+    CHECK(title == "Master Wobble" && frame() == 2);
+
+    printf("Every knob on both pages, up and down, and back to its default\n");
+    {
+        bool isRight = true;
+        size_t longest = 0;
+        for (int screen : { cMasterParams::kTapeScreen, cMasterParams::kWobbleScreen })
+        {
+            m.switchToMaster();
+            m.switchToTapeScreen(screen);
+            for (int c = 0; c < m.getTapeColumns(); c++)
+            {
+                press(interfaceButton0 + c);
+                for (int i = 0; i < 260; i++)
+                {
+                    press(i < 130 ? interfaceButtonUp : interfaceButtonDown);
+                    longest = std::max({ longest, label(c).text.size(), label(c).text2.size() });
+                    isRight = isRight && bar(c).value >= 0 && bar(c).value <= 100 && !label(c).text2.empty();
+                }
+                press(interfaceButtonDelete);
+            }
+        }
+        for (int i = 0; i < kTapeParametersCount; i++)
+            isRight = isRight && values().getTape((TapeParameter)i) == kTapeRanges[i].standard;
+        printf("  the longest text has %d letters\n", (int)longest);
+        CHECK(isRight && longest <= 10);
+    }
+
+    printf(failures ? "\n%d FAILED\n" : "\nAll passed\n", failures);
+    return failures != 0;
+}

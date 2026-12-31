@@ -69,3 +69,40 @@ AUDIO_CORE_RAM void AudioAmplifier::update(void)
     }
 #endif
 }
+
+AUDIO_CORE_RAM void VoiceAmplifier::updateWithEq()
+{
+    audio_block_t* in = receiveReadOnly(0);
+    if (in == nullptr && !eq.isRinging())
+    {
+        eq.clear();
+        previousMultiplier = multiplier;
+        return;
+    }
+    audio_block_t* out = in != nullptr && in->ref_count == 1 ? in : allocate();
+    if (out != nullptr)
+    {
+        eq.process(out->data, in != nullptr ? in->data : nullptr, previousMultiplier, multiplier);
+        previousMultiplier = multiplier;
+        transmit(out);
+        release(out);
+    }
+    if (in != nullptr && in != out)
+    {
+        release(in);
+    }
+}
+
+AUDIO_CORE_RAM void VoiceAmplifier::update(void)
+{
+    if (SoundEqListener::isListeningTo(&eq) && inputQueueArray[0] != nullptr)
+    {
+        SoundEqListener::hear(inputQueueArray[0]->data);
+    }
+    if (eq.isOn())
+    {
+        updateWithEq();
+        return;
+    }
+    AudioAmplifier::update();
+}
