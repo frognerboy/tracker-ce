@@ -41,8 +41,8 @@ static void functSelectVolume(uint8_t state);
 static void functSwitchToLimiterScreen();
 static void functSwitchToEqualizerScreen();
 static void functSelectSaturation();
-static void functSelectBassBoost();
-static void functSelectStereoBoost();
+static void functSelectTape();
+static void functSelectWobble();
 
 // delay
 static void functSwitchToDelayWindow();
@@ -94,13 +94,13 @@ static void functSelectSynth3(uint8_t state);
 // MASTER EDIT FUNCTIONS
 void changeVolume(int16_t value);
 void changeSaturationType(int16_t value);
-void changeBassBoost(int16_t value);
-void changeStereoBoost(int16_t value);
+void changeTape(int16_t value);
+void changeWobble(int16_t value);
 
 void setDefaultMasterVolume();
 void setDefaultSaturationType();
-void setDefaultBassBoost();
-void setDefaultStereoBoost();
+void setDefaultTape();
+void setDefaultWobble();
 
 // limiter screen
 void changeLimiterAttack(int16_t value);
@@ -391,8 +391,8 @@ void cMasterParams::setMasterScreenFunct()
     ip->setButtonObj(interfaceButton3, buttonPress, functSwitchToLimiterScreen);
     ip->setButtonObj(interfaceButton4, buttonPress, functSwitchToEqualizerScreen);
     ip->setButtonObj(interfaceButton5, buttonPress, functSelectSaturation);
-    ip->setButtonObj(interfaceButton6, buttonPress, functSelectBassBoost);
-    ip->setButtonObj(interfaceButton7, buttonPress, functSelectStereoBoost);
+    ip->setButtonObj(interfaceButton6, buttonPress, functSelectTape);
+    ip->setButtonObj(interfaceButton7, buttonPress, functSelectWobble);
     ip->setButtonObj(interfaceButtonMiniMiddle, functMiniMiddle);
 
     ip->setPotObj(interfacePot0, functEncoder);
@@ -580,8 +580,8 @@ static void functEncoder(int16_t value)
         {
             case 0: changeVolume(value); break;
             case 5: changeSaturationType(interfaceGlobals.invertValForList ? -value : value); break;
-            case 6: changeBassBoost(value); break;
-            case 7: changeStereoBoost(value); break;
+            case 6: changeTape(value); break;
+            case 7: changeWobble(value); break;
             default: break;
         }
     }
@@ -814,8 +814,8 @@ static void functUp()
         {
             case 0: changeVolume(1); break;
             case 5: changeSaturationType(-1); break;
-            case 6: changeBassBoost(1); break;
-            case 7: changeStereoBoost(1); break;
+            case 6: changeTape(1); break;
+            case 7: changeWobble(1); break;
             default: break;
         }
     }
@@ -919,8 +919,8 @@ static void functDown()
         {
             case 0: changeVolume(-1); break;
             case 5: changeSaturationType(1); break;
-            case 6: changeBassBoost(-1); break;
-            case 7: changeStereoBoost(-1); break;
+            case 6: changeTape(-1); break;
+            case 7: changeWobble(-1); break;
             default: break;
         }
     }
@@ -1025,8 +1025,8 @@ static void functDelete()
         {
             case 0: setDefaultMasterVolume(); break;
             case 5: setDefaultSaturationType(); break;
-            case 6: setDefaultBassBoost(); break;
-            case 7: setDefaultStereoBoost(); break;
+            case 6: setDefaultTape(); break;
+            case 7: setDefaultWobble(); break;
             default: break;
         }
     }
@@ -1112,13 +1112,13 @@ static void functSelectSaturation()
     }
 }
 
-static void functSelectBassBoost()
+static void functSelectTape()
 {
     MP->selectedPlace = 6;
     MP->activateLabelsBorder();
 }
 
-static void functSelectStereoBoost()
+static void functSelectWobble()
 {
     MP->selectedPlace = 7;
     MP->activateLabelsBorder();
@@ -1207,8 +1207,8 @@ void cMasterParams::switchToMaster()
     ip->setButtonObj(interfaceButton3, buttonPress, functSwitchToLimiterScreen);
     ip->setButtonObj(interfaceButton4, buttonPress, functSwitchToEqualizerScreen);
     ip->setButtonObj(interfaceButton5, buttonPress, functSelectSaturation);
-    ip->setButtonObj(interfaceButton6, buttonPress, functSelectBassBoost);
-    ip->setButtonObj(interfaceButton7, buttonPress, functSelectStereoBoost);
+    ip->setButtonObj(interfaceButton6, buttonPress, functSelectTape);
+    ip->setButtonObj(interfaceButton7, buttonPress, functSelectWobble);
 
     keyboardManager.deactivateKeyboard();
 
@@ -2352,34 +2352,30 @@ void changeSaturationType(int16_t value)
     MP->showSaturationType();
 }
 
-void changeBassBoost(int16_t value)
+static void setTape(int value)
 {
-    if (mtProject.values.bassBoost + value > BASS_BOOST_MAX)
-        mtProject.values.bassBoost = BASS_BOOST_MAX;
-    else if (mtProject.values.bassBoost + value < BASS_BOOST_MIN)
-        mtProject.values.bassBoost = BASS_BOOST_MIN;
-    else
-        mtProject.values.bassBoost += value;
-
-    masterEnhancer.changeBassBoost(mtProject.values.bassBoost);
-
+    mtProject.values.setTapeAmount(clamp<int>(value, 0, Tape::kMaxAmount));
+    engine.setTapeAmount(mtProject.values.getTapeAmount());
     newFileManager.setProjectStructChanged();
-    MP->showBassBoost();
+    MP->showTape();
 }
 
-void changeStereoBoost(int16_t value)
+static void setWobble(int value)
 {
-    if (mtProject.values.stereoBoost + value > STEREO_BOOST_MAX)
-        mtProject.values.stereoBoost = STEREO_BOOST_MAX;
-    else if (mtProject.values.stereoBoost + value < STEREO_BOOST_MIN)
-        mtProject.values.stereoBoost = STEREO_BOOST_MIN;
-    else
-        mtProject.values.stereoBoost += value;
-
-    masterEnhancer.changeStereoBoost(mtProject.values.stereoBoost);
-
+    mtProject.values.setWobble(clamp<int>(value, 0, TapeTransport::kMaxWobble));
+    TapeTransport::setWobble(mtProject.values.getWobble());
     newFileManager.setProjectStructChanged();
-    MP->showStereoBoost();
+    MP->showWobble();
+}
+
+void changeTape(int16_t value)
+{
+    setTape(mtProject.values.getTapeAmount() + value);
+}
+
+void changeWobble(int16_t value)
+{
+    setWobble(mtProject.values.getWobble() + value);
 }
 
 void setDefaultMasterVolume()
@@ -2452,23 +2448,14 @@ void setDefaultLimiterSidechain()
     MP->showLimiterSidechain();
 }
 
-void setDefaultBassBoost()
+void setDefaultTape()
 {
-    mtProject.values.bassBoost = BASS_BOOST_DEFAULT;
-
-    masterEnhancer.changeBassBoost(mtProject.values.bassBoost);
-
-    newFileManager.setProjectStructChanged();
-    MP->showBassBoost();
+    setTape(0);
 }
-void setDefaultStereoBoost()
+
+void setDefaultWobble()
 {
-    mtProject.values.stereoBoost = STEREO_BOOST_DEFAULT;
-
-    masterEnhancer.changeStereoBoost(mtProject.values.stereoBoost);
-
-    newFileManager.setProjectStructChanged();
-    MP->showStereoBoost();
+    setWobble(0);
 }
 
 void cMasterParams::changeDelayPingPongEnable(int16_t val, bool rollListOver)

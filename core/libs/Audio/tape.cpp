@@ -2,28 +2,13 @@
 #include "AudioStream.h"
 #include "util_math.h"
 
+#include <cmath>
+
 // On the Cortex-M4 a multiply and an add take less time than the combined instruction.
 #pragma GCC optimize("fp-contract=off")
 
 namespace
 {
-struct Machine
-{
-    float drive; // full scale to field, includes 1 / 32768
-    // Back to 1.5 dB below what went in, which leaves room for the bump. Includes 32768
-    float makeup;
-    float emphasisA, emphasisGain, deemphasisScale;
-    float top;
-    float bumpG, bumpD, bumpGain;
-};
-
-// 30 ips, open; 15 ips, rounder; 15 ips, pushed
-const Machine kMachines[] = {
-    { 1.6785e-05f, 60623.2f, 0.5233f, 0.38136f, 0.72393f, 0.97538f, 0.0056991f, 0.99374f, 0.198f },
-    { 3.0518e-05f, 32698.7f, 0.40125f, 0.65862f, 0.60291f, 0.94213f, 0.0039893f, 0.99562f, 0.308f },
-    { 5.7983e-05f, 17270.2f, 0.34782f, 0.91306f, 0.52272f, 0.88201f, 0.0037044f, 0.99593f, 0.374f },
-};
-
 constexpr float kReversible = 0.8f;
 constexpr float kInverseWidth = 1.0f / 0.3f;
 constexpr float kRelease = 0.0015f;
@@ -65,13 +50,70 @@ inline float magnetise(float h, float& field, float& irreversible)
 }
 } // namespace
 
+const Tape::Machine Tape::kMachines[4] = {
+    { 7.62939e-06f, 161646.0f, 0.574655f, 0.255207f, 0.796681f, 0.986078f, 0.0056991f, 0.993738f, 0.055f },
+    { 1.67847e-05f, 60674.0f, 0.523303f, 0.381358f, 0.723926f, 0.975384f, 0.0056991f, 0.993738f, 0.198f },
+    { 3.05176e-05f, 32669.6f, 0.401251f, 0.658624f, 0.60291f, 0.942128f, 0.00398935f, 0.995615f, 0.308f },
+    { 5.79834e-05f, 17251.7f, 0.347815f, 0.913058f, 0.522723f, 0.882008f, 0.00370439f, 0.995928f, 0.374f },
+};
+
+void Tape::moveTo(uint8_t newAmount)
+{
+    const float position = newAmount * 3.0f / kMaxAmount;
+    const int lower = position < 2.0f ? (int)position : 2;
+    const float blend = position - lower;
+    const Machine& a = kMachines[lower];
+    const Machine& b = kMachines[lower + 1];
+    const auto mix = [blend](float x, float y) { return x + (y - x) * blend; };
+    // Levels in equal ratios
+    const auto scale = [blend](float x, float y) { return x * powf(y / x, blend); };
+
+    const Machine before = machine;
+    machine.drive = scale(a.drive, b.drive);
+    machine.makeup = scale(a.makeup, b.makeup);
+    machine.emphasisA = mix(a.emphasisA, b.emphasisA);
+    machine.emphasisGain = mix(a.emphasisGain, b.emphasisGain);
+    machine.deemphasisScale = 1.0f / (1.0f + machine.emphasisGain);
+    machine.top = mix(a.top, b.top);
+    machine.bumpG = mix(a.bumpG, b.bumpG);
+    machine.bumpD = 1.0f / (1.0f + machine.bumpG * (1.1f + machine.bumpG));
+    machine.bumpGain = mix(a.bumpGain, b.bumpGain);
+
+    if (amount == 0)
+    {
+        state = State(); // just switched on
+    }
+    else
+    {
+        // What is on the tape already keeps its level.
+        state.field *= machine.drive / before.drive;
+        state.irreversible *= before.makeup / machine.makeup;
+    }
+    amount = newAmount;
+}
+
 // Done in short passes: one loop with everything in it needs more registers than the processor has
 // and spends its time moving numbers about.
-AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src, SaturationType type)
+AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src)
 {
     constexpr float kA0 = 0.0798664f, kA1 = 0.5453536f, kB0 = 0.2838293f, kB1 = 0.8344119f;
     constexpr int kDouble = 2 * AUDIO_BLOCK_SAMPLES;
-    const Machine& m = kMachines[type - SaturationType::kTapeLight];
+    if (amount != target)
+    {
+        // Two steps in a block at most
+        const int distance = target - amount;
+        moveTo(amount + clamp(distance, -2, 2));
+    }
+    if (amount == 0)
+    {
+        for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+        {
+            dst[i] = clamp<int32_t>(src[i], INT16_MIN, INT16_MAX);
+        }
+        return;
+    }
+    const Machine& m = machine;
+    State& s = state;
 
     // At twice the sample rate. All mixers run one after another in the audio interrupt.
     static float tape[kDouble];
@@ -81,8 +123,8 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src, SaturationTy
     // Then two samples for each one, through a half-band filter made of two allpass chains.
     {
         const float drive = m.drive, coefficient = m.emphasisA, gain = m.emphasisGain;
-        float slow = emphasis;
-        float x1 = upA[0], a1 = upA[1], a2 = upA[2], b1 = upB[1], b2 = upB[2];
+        float slow = s.emphasis;
+        float x1 = s.upA[0], a1 = s.upA[1], a2 = s.upA[2], b1 = s.upB[1], b2 = s.upB[2];
         float* out = tape;
         const int32_t* const end = src + AUDIO_BLOCK_SAMPLES;
         do
@@ -105,32 +147,32 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src, SaturationTy
             out[1] = b2;
             out += 2;
         } while (src < end);
-        emphasis = slow;
-        upA[0] = x1;
-        upA[1] = a1;
-        upA[2] = a2;
-        upB[1] = b1;
-        upB[2] = b2;
+        s.emphasis = slow;
+        s.upA[0] = x1;
+        s.upA[1] = a1;
+        s.upA[2] = a2;
+        s.upB[1] = b1;
+        s.upB[2] = b2;
     }
 
     // The tape
     {
-        float h1 = field, irr = irreversible;
+        float h1 = s.field, irr = s.irreversible;
         float* sample = tape;
         do
         {
             *sample = magnetise(*sample, h1, irr);
         } while (++sample < tape + kDouble);
-        field = h1;
-        irreversible = irr;
+        s.field = h1;
+        s.irreversible = irr;
     }
 
-    // Back to the sample rate, and the emphasis taken out again
+    // Back to the sample rate, and the s.emphasis taken out again
     {
         const float coefficient = m.emphasisA, gain = m.emphasisGain, scale = m.deemphasisScale;
-        float slow = deemphasis;
-        float a0 = downA[0], a1 = downA[1], a2 = downA[2];
-        float b0 = downB[0], b1 = downB[1], b2 = downB[2];
+        float slow = s.deemphasis;
+        float a0 = s.downA[0], a1 = s.downA[1], a2 = s.downA[2];
+        float b0 = s.downB[0], b1 = s.downB[1], b2 = s.downB[2];
         const float* in = tape;
         float* out = tape;
         do
@@ -149,20 +191,20 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src, SaturationTy
             slow += coefficient * (y - slow);
             *out++ = y;
         } while (in < tape + kDouble);
-        deemphasis = slow;
-        downA[0] = a0;
-        downA[1] = a1;
-        downA[2] = a2;
-        downB[0] = b0;
-        downB[1] = b1;
-        downB[2] = b2;
+        s.deemphasis = slow;
+        s.downA[0] = a0;
+        s.downA[1] = a1;
+        s.downA[2] = a2;
+        s.downB[0] = b0;
+        s.downB[1] = b1;
+        s.downB[2] = b2;
     }
 
     // Playback head: a little less at the very top, and the low bump
     {
         const float g = m.bumpG, damping = 1.1f + m.bumpG, scale = m.bumpD, bump = m.bumpGain;
         const float topCoefficient = m.top, makeup = m.makeup;
-        float t = top, s1 = bump1, s2 = bump2;
+        float t = s.top, s1 = s.bump1, s2 = s.bump2;
         const float* in = tape;
         do
         {
@@ -177,17 +219,17 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src, SaturationTy
             *dst++ =
               clamp<int32_t>((int32_t)(out + (out >= 0.0f ? 0.5f : -0.5f)), INT16_MIN, INT16_MAX);
         } while (in < tape + AUDIO_BLOCK_SAMPLES);
-        top = t;
-        bump1 = s1;
-        bump2 = s2;
+        s.top = t;
+        s.bump1 = s1;
+        s.bump2 = s2;
     }
 
     if (any)
     {
-        blocksToRing = kRingBlocks;
+        s.blocksToRing = kRingBlocks;
     }
-    else if (blocksToRing > 0 && --blocksToRing == 0)
+    else if (s.blocksToRing > 0 && --s.blocksToRing == 0)
     {
-        reset();
+        s = State();
     }
 }

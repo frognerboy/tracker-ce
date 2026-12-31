@@ -231,6 +231,8 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
     AudioPlayMemory::enableSnapToZero((bool)mtProject.values.isSnapToZeroEnabled);
 
     setSaturationType((SaturationType)mtProject.values.saturationType);
+    setTapeAmount(mtProject.values.getTapeAmount());
+    TapeTransport::setWobble(mtProject.values.getWobble());
 
     codec->setMasterVolume(mtConfig.audioCodecConfig.volume / 100.0f);
     setPreviewVolume(mtConfig.general.previewVolume);
@@ -1552,6 +1554,12 @@ void audioEngine::setHeadroomEnable(bool enabled)
 void audioEngine::setSnapToZeroEnable(bool enabled)
 {
     AudioPlayMemory::enableSnapToZero(enabled);
+}
+
+void audioEngine::setTapeAmount(uint8_t amount)
+{
+    getMixerAndFx()->getTape(MixerAndFxChannelType::kLeft)->setAmount(amount);
+    getMixerAndFx()->getTape(MixerAndFxChannelType::kRight)->setAmount(amount);
 }
 
 void audioEngine::setSaturationType(SaturationType type)

@@ -591,9 +591,6 @@ enum SaturationType
     kSaturate,
     kOverdrive,
     kOverdrive2,
-    kTapeLight,
-    kTapeMedium,
-    kTapeHeavy,
     kSaturationTypeEnd
 };
 
@@ -1019,6 +1016,12 @@ struct strMtValues
         uint8_t offset = 0;
         uint8_t reserved[7] = { 0, 0, 0, 0, 0, 0, 0 };
     } midiInstrument[kMidiInstrumentsCount];
+
+    // Master effects that are newer than the file format. Projects without them hold zeros here.
+    uint8_t getTapeAmount() const { return std::min<uint8_t>(midiInstrument[0].reserved[0], 100); }
+    void setTapeAmount(uint8_t value) { midiInstrument[0].reserved[0] = value; }
+    uint8_t getWobble() const { return std::min<uint8_t>(midiInstrument[0].reserved[1], 100); }
+    void setWobble(uint8_t value) { midiInstrument[0].reserved[1] = value; }
 
     uint16_t delayFilterFrequency;
     uint8_t isHeadroomEnabled;

@@ -15,7 +15,6 @@ float AudioPlayMemory::wt512Note[NOTE_LOOKUP_SIZE];
 float AudioPlayMemory::wt1024Note[NOTE_LOOKUP_SIZE];
 float AudioPlayMemory::wt2048Note[NOTE_LOOKUP_SIZE];
 
-volatile int16_t AudioPlayMemory::varispeed = 0;
 bool AudioPlayMemory::isHeadroomEnabled = false;
 bool AudioPlayMemory::isSnapToZeroEnabled = false;
 
@@ -131,6 +130,63 @@ AUDIO_CORE_FLASH bool AudioPlayMemory::isZeroInPointZone(uint16_t position,
 }
 
 //**************************************************************************************UPDATE START
+AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::renderBlock()
+{
+    switch (currentPlayMode)
+    {
+        case playModeSingleShot: return updateSingleShot();
+        case playModeLoopForward: return updateLoopForward();
+        case playModeLoopBackward: return updateLoopBackward();
+        case playModePingpong: return updateLoopPingpong();
+        case playModeSlice: return updateSlice();
+        case playModeBeatSlice: return updateBeatSlice();
+        case playModeGranular: return updateGranular();
+        case playModeWavetable: return updateWavetable();
+        default: return nullptr;
+    }
+}
+
+static inline void holdInterrupts() { asm volatile("cpsid i" ::: "memory"); }
+static inline void allowInterrupts() { asm volatile("cpsie i" ::: "memory"); }
+
+// Another speed for this block only: the note itself keeps its pitch. The sequencer can start a new
+// note while this runs, which must then be left alone.
+AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::renderBent(float ratio)
+{
+    // A glide moves on by the block, as the voices would limit it to the pitch of the lowest note.
+    const uint32_t glideEnd = constrainsInSamples.pitchSmoothing;
+
+    holdInterrupts(); // for some ten instructions
+    const uint32_t notesBefore = noteCount;
+    const float normal = pitchControl;
+    const float bent = normal * ratio;
+    const uint32_t glidePosition = pitchSmoothingControlCounter;
+    pitchSmoothingControlCounter = glideEnd + 1;
+    pitchControl = bent;
+    allowInterrupts();
+
+    audio_block_t* const block = renderBlock();
+
+    uint32_t steps = 0;
+    if (glideEnd != 0 && glidePosition <= glideEnd)
+    {
+        steps = std::min<uint32_t>(glideEnd + 1 - glidePosition, AUDIO_BLOCK_SAMPLES);
+    }
+    holdInterrupts();
+    if (noteCount == notesBefore)
+    {
+        // Fine tuning may have changed the pitch as well.
+        pitchControl = normal + (pitchControl - bent);
+        if (pitchSmoothingControlCounter == glideEnd + 1) // and not a new glide
+        {
+            pitchControl += steps * pitchSmoothingControl;
+            pitchSmoothingControlCounter = glidePosition + steps;
+        }
+    }
+    allowInterrupts();
+    return block;
+}
+
 AUDIO_CORE_RAM void AudioPlayMemory::update(void)
 {
     if (isBlockedInstrument[currentInstrIdx])
@@ -147,17 +203,24 @@ AUDIO_CORE_RAM void AudioPlayMemory::update(void)
     }
 
     audio_block_t* block = nullptr;
-    switch (currentPlayMode)
+    const float wobble = TapeTransport::getWobble();
+    if (wobble == 1.0f && !transport.isMoving())
     {
-        case playModeSingleShot: block = updateSingleShot(); break;
-        case playModeLoopForward: block = updateLoopForward(); break;
-        case playModeLoopBackward: block = updateLoopBackward(); break;
-        case playModePingpong: block = updateLoopPingpong(); break;
-        case playModeSlice: block = updateSlice(); break;
-        case playModeBeatSlice: block = updateBeatSlice(); break;
-        case playModeGranular: block = updateGranular(); break;
-        case playModeWavetable: block = updateWavetable(); break;
-        default: break;
+        block = renderBlock();
+    }
+    else
+    {
+        block = renderBent(wobble * transport.next());
+
+        const float gain = transport.getGain();
+        if (gain < 1.0f && block != nullptr)
+        {
+            const int32_t scale = gain * 32768.0f;
+            for (int16_t& sample : block->data)
+            {
+                sample = (sample * scale) >> 15;
+            }
+        }
     }
 
     if (isHeadroomEnabled)
@@ -477,7 +540,7 @@ uint8_t AudioPlayMemory::playForPrev(int16_t* addr, uint32_t len, uint8_t n, uin
 
 void AudioPlayMemory::stop(void)
 {
-    //	__disable_irq();
+    //	holdInterrupts();
     AudioNoInterrupts();
     playing = 0;
     if (channel == 0 && voiceIndex >= 0)
@@ -485,7 +548,7 @@ void AudioPlayMemory::stop(void)
         voiceStreamManager.notifyNoteOff((uint8_t)voiceIndex);
     }
     AudioInterrupts();
-    //	__enable_irq();
+    //	allowInterrupts();
 }
 
 void AudioPlayMemory::setWavetableWindow(int16_t value)
@@ -594,10 +657,9 @@ void AudioPlayMemory::setGlide(uint16_t value, int8_t currentNote, uint8_t instr
 float AudioPlayMemory::getFineTuneOffset(int16_t cents, int8_t note) const
 {
     const float* table = (currentPlayMode == playModeWavetable) ? wt_notes : notes;
-    const int total = cents + varispeed;
     // Whole semitones down, then a straight line to the next one: exact on every semitone
-    const int semitones = (total >= 0) ? total / 100 : -((99 - total) / 100);
-    const float fraction = (total - semitones * 100) * 0.01f;
+    const int semitones = (cents >= 0) ? cents / 100 : -((99 - cents) / 100);
+    const float fraction = (cents - semitones * 100) * 0.01f;
     const int noteIdx = tunedNoteIdx(note, currentTune);
     const int lower = clamp<int>(noteIdx + semitones, MIN_NOTE, MAX_NOTE - 1);
     const int upper = clamp<int>(noteIdx + semitones + 1, MIN_NOTE, MAX_NOTE - 1);
@@ -1117,6 +1179,7 @@ void AudioPlayMemory::clean(void)
 // PLAY OBSÓGA OGÓLNA
 void AudioPlayMemory::refreshStartParameters()
 {
+    noteCount = noteCount + 1;
     if (playing == 1)
         needSmoothingFlag = 1;
     playing = 0;

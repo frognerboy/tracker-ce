@@ -28,7 +28,7 @@ SAVE_SRCS := $(addprefix FileManager/,ProjectSave FileManagerOperation fileTrans
 EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit
 
 .PHONY: test clean
-SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular)
+SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport
 
 test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable
 	$(BUILD)/test_save
@@ -59,7 +59,7 @@ $(BUILD)/test_sound: $(BUILD)/test_sound.o $(patsubst %,$(BUILD)/core/%.o,$(SOUN
 	python3 stubs.py $(BUILD)/test_sound_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_sound_stubs.S
 
-WAVE_SRCS := $(addprefix libs/Audio/,play_memory play_memory_wavetable filter_variable) source/util_math
+WAVE_SRCS := $(addprefix libs/Audio/,play_memory play_memory_wavetable filter_variable tape_transport) source/util_math
 $(BUILD)/test_wavetable: $(BUILD)/test_wavetable.o $(patsubst %,$(BUILD)/core/%.o,$(WAVE_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_wavetable_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_wavetable_stubs.S
@@ -67,7 +67,7 @@ $(BUILD)/test_wavetable: $(BUILD)/test_wavetable.o $(patsubst %,$(BUILD)/core/%.
 $(BUILD)/test_presets: $(BUILD)/test_presets.o $(BUILD)/core/effector/ptfx_presets.o $(BUILD)/core/source/util_string.o
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $^
 
-$(BUILD)/test_tape: $(BUILD)/test_tape.o $(BUILD)/core/libs/Audio/tape.o
+$(BUILD)/test_tape: $(BUILD)/test_tape.o $(BUILD)/core/libs/Audio/tape.o $(BUILD)/core/libs/Audio/tape_transport.o
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $^
 
 $(BUILD)/test_tracks: $(BUILD)/test_tracks.o $(patsubst %,$(BUILD)/core/%.o,$(SAVE_SRCS)) stubs.py

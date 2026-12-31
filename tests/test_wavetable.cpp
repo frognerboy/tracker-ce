@@ -9,6 +9,7 @@
 #undef protected
 #include <cmath>
 #include <cstdio>
+#include <new>
 #include <vector>
 
 strMtProject mtProject;
@@ -164,12 +165,56 @@ int main()
             printf("  %+d cents: %+.1f\n", cents, real);
             CHECK(fabs(real - cents) < 1);
         }
-        AudioPlayMemory::setVarispeed(-300);
-        v.setFineTune(0, 60);
-        CHECK(fabs(1200 * log2(v.pitchControl / AudioPlayMemory::notes[60]) + 300) < 1);
-        AudioPlayMemory::setVarispeed(0);
         v.setFineTune(0, 60);
         CHECK(fabs(v.pitchControl / AudioPlayMemory::notes[60] - 1) < 1e-4);
+    }
+
+    printf("Varispeed and tape stop in a voice\n");
+    {
+        auto& v = voice(2048, 4, 220);
+        v.currentPlayMode = playModeWavetable;
+        v.envelope.state = 99;
+        v.transport.setStop(0);
+        const float normal = v.pitchControl;
+        const auto advance = [&](int blocks)
+        {
+            double moved = 0;
+            for (int b = 0; b < blocks; b++)
+            {
+                const double before = v.iPitchCounter + v.fPitchCounter;
+                v.AudioPlayMemory::update();
+                double step = v.iPitchCounter + v.fPitchCounter - before;
+                while (step < 0)
+                    step += 2048;
+                moved += step;
+            }
+            return moved / blocks;
+        };
+        new (&v.transport) TapeTransport;
+        advance(10);
+        CHECK(v.pitchControl == normal);
+        v.transport.setVarispeed(-12);
+        advance(60);
+        const double expected = fmod(128 * normal * 0.5, 2048);
+        CHECK(fabs(advance(50) - expected) < 0.5 && v.pitchControl == normal);
+        v.transport.setVarispeed(0);
+        v.transport.setStop(0.3f);
+        advance(150);
+        int loudest = 0;
+        for (int16_t s : block.data)
+            loudest = std::max(loudest, abs(s));
+        CHECK(loudest == 0 && v.pitchControl == normal);
+        // A glide of an octave ends where it should, also when the tape stands still.
+        v.constrainsInSamples.pitchSmoothing = 4410;
+        v.pitchSmoothingControlCounter = 0;
+        v.pitchSmoothingControl = normal / 4411;
+        advance(60);
+        CHECK(fabs(v.pitchControl / normal - 2) < 1e-3);
+        v.constrainsInSamples.pitchSmoothing = 0;
+        v.pitchControl = normal;
+        v.transport.setStop(0);
+        advance(150);
+        CHECK(!v.transport.isMoving() && v.pitchControl == normal);
     }
 
     printf("LFO options and sustain point share a byte\n");

@@ -284,10 +284,6 @@ AUDIO_CORE_RAM void saturate(int16_t* dstBuf, const int32_t* inBuf, SaturationTy
                 *dstBuf++ = out;
             } while (dstBuf < endBuf);
             break;
-        case SaturationType::kTapeLight:
-        case SaturationType::kTapeMedium:
-        case SaturationType::kTapeHeavy:
-            // Tape has a memory, see Tape::process.
         case SaturationType::kSaturationTypeEnd: assert(false); break;
     }
 }

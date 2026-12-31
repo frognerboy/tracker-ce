@@ -89,6 +89,7 @@ class audioEngine
     void setLimiterRelease(float release);
     void setLimiterThreshold(uint16_t threshold);
     void setLimiterSidechain(uint8_t sidechain);
+    void setTapeAmount(uint8_t amount);
 #ifdef FEATURE_SYNTH
     enum SynthValuesSource
     {
@@ -534,6 +535,8 @@ class playerEngine
     void changeBitDepthPerformanceMode(int8_t value);
     void changeOverdrivePerformanceMode(int8_t value);
     void changeTunePerformanceMode(int8_t value);
+    void setVarispeed(float semitones);
+    void setTapeStop(float seconds);
     void changeDelaySendPerformanceMode(int8_t value);
     void changeReverbSendPerformanceMode(int8_t value);
     void changeStartPointPerformanceMode(int32_t value);

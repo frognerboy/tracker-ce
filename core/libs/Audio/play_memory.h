@@ -27,6 +27,7 @@
 #ifndef play_memory_h_
 #define play_memory_h_
 
+#include "tape_transport.h"
 #include "AudioStream.h"
 #include "VoiceStreamManager.h"
 #include "amplifier.h"
@@ -139,9 +140,7 @@ class AudioPlayMemory : public AudioStream
     void setForcedGlide(uint16_t value);
     // Finetune
     void setFineTuneForceFlag();
-    // Shifts every voice, in cents. Takes effect with the next fine tune or note of a voice.
-    static void setVarispeed(int16_t cents) { varispeed = cents; }
-    static int16_t getVarispeed() { return varispeed; }
+    TapeTransport& getTransport() { return transport; }
     void clearFineTuneForceFlag();
     void setForcedFineTune(int16_t value);
     //*********
@@ -297,7 +296,6 @@ class AudioPlayMemory : public AudioStream
                                        const int16_t* sampleEndAddress);
     void lowerVolume3dB(audio_block_t* block);
 
-    static volatile int16_t varispeed;
     static bool isHeadroomEnabled;
     static bool isSnapToZeroEnabled;
 
@@ -439,13 +437,17 @@ class AudioPlayMemory : public AudioStream
                                  // kolejną(lub poprzednią)
     int8_t currentTune;
     int16_t currentFineTune;
-    // What fine tuning and varispeed add to the pitch of a note
+    // What fine tuning adds to the pitch of a note
     float getFineTuneOffset(int16_t cents, int8_t note) const;
     //********
     //********** Wavetable
     uint16_t wavetableWindowSize;
     uint32_t currentWindow;
     uint32_t waveTablePosition;
+    TapeTransport transport;
+    volatile uint32_t noteCount = 0; // tells a block that a note has started during it
+    audio_block_t* renderBlock();
+    audio_block_t* renderBent(float ratio);
     float wavePosition = -1.0f; // on its way to currentWindow when waves are smooth
     uint32_t wavePhase2 = 0;    // second oscillator, a whole window is 2^32
 

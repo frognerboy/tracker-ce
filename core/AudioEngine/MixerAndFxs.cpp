@@ -13,7 +13,7 @@ MixerAndFxs<voicesCount>::MixerAndFxs()
 
     for (int channel = 0; channel < (int)MixerAndFxChannelType::kChannelCount; channel++)
     {
-        tracksAndSendsMixer[channel].setTape(&masterTape[channel]);
+        tracksAndSendsMixer[channel].setTape(&masterTape[channel], channel == 0);
         connections.push_back(new AudioConnection(&tracksAndSynthMixer[channel],
                                                   0,
                                                   &tracksAndSendsMixer[channel],
