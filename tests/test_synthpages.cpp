@@ -144,6 +144,27 @@ int main()
         CHECK(i.synthStorage().transient == 2 && i.synthStorage().transientLength == 40);
     }
 
+    printf("Sound EQ\n");
+    {
+        strInstrument i = defaultInstrumentParams, before = i;
+        CHECK(!strcmp(show(i, kEq, 0).text, "Off") && !strcmp(show(i, kEq, 1).text, "0.0 dB") &&
+              !strcmp(show(i, kEq, 3).text, "970 Hz") && !strcmp(show(i, kEq, 5).text, "Off") &&
+              show(i, kEq, 5).bar == 100 && show(i, kEq, 1).bar == 50);
+        CHECK(change(i, kEq, 0, 11) == SOUND_EQ_MASK && !strcmp(show(i, kEq, 0).text, "40 Hz"));
+        change(i, kEq, 1, -7);
+        change(i, kEq, 2, 100);
+        change(i, kEq, 3, 100);
+        change(i, kEq, 5, -1);
+        CHECK(change(i, kEq, 6, 3) == VOLUME_MASK && i.volume == 53);
+        for (int c = 0; c < kColumns; c++) printf("  %s: %s\n", label(kEq, c), show(i, kEq, c).text);
+        CHECK(!strcmp(show(i, kEq, 1).text, "-3.5 dB") && !strcmp(show(i, kEq, 2).text, "+12.0 dB") &&
+              !strcmp(show(i, kEq, 3).text, "7.7 kHz") && !strcmp(show(i, kEq, 5).text, "17.8 kHz"));
+        const SoundEqParams eq = i.getSoundEq();
+        CHECK(eq.lowCut == 11 && eq.low == -7 && eq.mid == 24 && eq.midFreq == 30 && eq.highCut == 1);
+        for (int c = 0; c < kColumns; c++) setDefault(i, kEq, c);
+        CHECK(memcmp(&i, &before, sizeof i) == 0);
+    }
+
     printf("Anything can be turned\n");
     {
         strInstrument i = fresh();

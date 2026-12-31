@@ -16,7 +16,8 @@ constexpr float kTimeStep = 1.0867f; // one setting of a stage of the wave envel
 const char* const kTitles[kPageCount] = { "Synth 1/7 Quick Edit",    "Synth 2/7 Waves",
                                           "Synth 3/7 Wave Levels",   "Synth 4/7 Wave Times",
                                           "Synth 5/7 Wave Envelope", "Synth 6/7 LFO",
-                                          "Synth 7/7 Transient" };
+                                          "Synth 7/7 Transient",
+                                          "Sound EQ" };
 
 const char* const kLabels[kPageCount][kColumns] = {
     { "Sound", "Attack", "Decay", "Sustain", "Release", "Cutoff", "Resonance", "Filter Env" },
@@ -25,7 +26,8 @@ const char* const kLabels[kPageCount][kColumns] = {
     { "Time 1", "Time 2", "Time 3", "Time 4", "Time 5", "Time 6", "Time 7", "Time 8" },
     { "Shape", "Key Off", "Loop", "Amount 1", "Amount 2", "Speed", "Smooth", "Reso Dip" },
     { "Rate", "Shape", "Symmetry", "Humanize", "Fade In", "Pitch", "Wave", "Osc 2 Dip" },
-    { "Sample", "Level", "Length", "Fade Out", "Wave In", "Start", "Tune", "" }
+    { "Sample", "Level", "Length", "Fade Out", "Wave In", "Start", "Tune", "" },
+    { "Low Cut", "Low", "Mid", "Mid Freq", "High", "High Cut", "Volume", "Compare" }
 };
 
 struct EnvelopeShape
@@ -349,6 +351,88 @@ uint32_t changeQuick(strInstrument& instrument, int column, int delta)
     }
 }
 
+uint32_t changeEq(strInstrument& instrument, int column, int delta)
+{
+    if (column == 6)
+    {
+        change(instrument.volume, delta, 0, 100);
+        return VOLUME_MASK;
+    }
+    using E = SoundEqParams;
+    SoundEqParams eq = instrument.getSoundEq();
+    const auto turn = [delta](auto& value, int by, int low, int high)
+    { value = clamp<int>(value + delta * by, low, high); };
+    switch (column)
+    {
+        case 0: turn(eq.lowCut, 1, 0, E::kLowCutMax); break;
+        case 1: turn(eq.low, 1, -E::kGainMax, E::kGainMax); break;
+        case 2: turn(eq.mid, 1, -E::kGainMax, E::kGainMax); break;
+        case 3: turn(eq.midFreq, 1, E::kMidFreqMin, E::kMidFreqMax); break;
+        case 4: turn(eq.high, 1, -E::kGainMax, E::kGainMax); break;
+        case 5: turn(eq.highCut, -1, 0, E::kHighCutMax); break; // all the way up is open
+        default: return 0;
+    }
+    instrument.setSoundEq(eq);
+    return SOUND_EQ_MASK;
+}
+
+View showEq(const strInstrument& instrument, int column)
+{
+    using E = SoundEqParams;
+    const SoundEqParams eq = instrument.getSoundEq();
+    View view = {};
+    const auto frequency = [&view](int steps) // from 20 Hz
+    {
+        const int hz = (int)(20.0f * exp2f((float)steps / E::kStepsPerOctave) + 0.5f);
+        if (hz < 1000)
+        {
+            snprintf(view.text, sizeof(view.text), "%d Hz", hz < 200 ? hz : (hz + 5) / 10 * 10);
+        }
+        else
+        {
+            snprintf(view.text, sizeof(view.text), "%d.%d kHz", hz / 1000, hz % 1000 / 100);
+        }
+    };
+    const auto halves = [&view](int value) // of a dB
+    {
+        const int size = value < 0 ? -value : value;
+        snprintf(view.text,
+                 sizeof(view.text),
+                 "%s%d.%d dB",
+                 value < 0 ? "-" : value > 0 ? "+" : "",
+                 size / 2,
+                 size % 2 * 5);
+        view.bar = (value + E::kGainMax) * 100 / (2 * E::kGainMax);
+    };
+    switch (column)
+    {
+        case 0:
+            eq.lowCut == 0 ? (void)strcpy(view.text, "Off") : frequency(eq.lowCut - 1);
+            view.bar = eq.lowCut * 100 / E::kLowCutMax;
+            break;
+        case 1: halves(eq.low); break;
+        case 2: halves(eq.mid); break;
+        case 3:
+            frequency(56 + eq.midFreq);
+            view.bar = (eq.midFreq - E::kMidFreqMin) * 100 / (E::kMidFreqMax - E::kMidFreqMin);
+            break;
+        case 4: halves(eq.high); break;
+        case 5:
+            eq.highCut == 0 ? (void)strcpy(view.text, "Off") : frequency(99 - eq.highCut);
+            view.bar = 100 - eq.highCut * 100 / E::kHighCutMax;
+            break;
+        case 6:
+            snprintf(view.text, sizeof(view.text), "%d", instrument.volume);
+            view.bar = clamp<int>(instrument.volume, 0, 100);
+            break;
+        default: // the comparison is not something of the instrument, see SoundEqCompare
+            strcpy(view.text, "After");
+            view.bar = 100;
+            break;
+    }
+    return view;
+}
+
 View showQuick(const strInstrument& instrument, int column)
 {
     View view = {};
@@ -434,6 +518,10 @@ uint32_t change(strInstrument& instrument, int page, int column, int delta)
         return 0;
     }
     const int one = delta > 0 ? 1 : -1;
+    if (page == kEq)
+    {
+        return changeEq(instrument, column, delta);
+    }
     if (page == kQuickEdit)
     {
         return changeQuick(instrument, column, column == 0 ? one : delta);
@@ -543,6 +631,23 @@ uint32_t setDefault(strInstrument& instrument, int page, int column)
         resetChoice();
         return 0;
     }
+    if (page == kEq)
+    {
+        SoundEqParams eq = instrument.getSoundEq();
+        switch (column)
+        {
+            case 0: eq.lowCut = 0; break;
+            case 1: eq.low = 0; break;
+            case 2: eq.mid = 0; break;
+            case 3: eq.midFreq = 0; break;
+            case 4: eq.high = 0; break;
+            case 5: eq.highCut = 0; break;
+            case 6: instrument.volume = defaultInstrumentParams.volume; return VOLUME_MASK;
+            default: return 0;
+        }
+        instrument.setSoundEq(eq);
+        return SOUND_EQ_MASK;
+    }
     if (page == kQuickEdit)
     {
         // Attack, decay and release start from nothing, the rest is open.
@@ -621,6 +726,10 @@ uint32_t setDefault(strInstrument& instrument, int page, int column)
 
 View show(const strInstrument& instrument, int page, int column)
 {
+    if (page == kEq)
+    {
+        return showEq(instrument, column);
+    }
     if (page == kQuickEdit)
     {
         return showQuick(instrument, column);

@@ -3,7 +3,7 @@
 
 #include "mtStructs.h"
 
-// What the pages of a wavetable synth show and change, apart from the drawing.
+// What the pages of a wavetable synth and of the Sound EQ show and change, apart from the drawing.
 namespace SynthPages
 {
 enum Page
@@ -15,8 +15,11 @@ enum Page
     kEnvelope,
     kLfo,
     kTransient,
+    kSynthPageCount,
+    kEq = kSynthPageCount, // for all instruments with a sample
     kPageCount
 };
+constexpr int kCompareColumn = 7; // of kEq, see SoundEqCompare
 constexpr int kColumns = 8;
 
 const char* title(int page);

@@ -6,6 +6,7 @@
 #include "mtSequencer.h"
 
 #include "mtStructs.h"
+#include "synthPages.h"
 
 #undef MAX_SELECT_NODES
 #define MAX_SELECT_NODES 4
@@ -174,7 +175,17 @@ class cSamplePlayback : public ModuleBase
     void moveSynthSelection(int direction);
     void applySynthChange(uint32_t refresh);
     bool isSynthPageOpen() const { return synthPage != 0; }
+    bool hasSynthPage(int page) const;
+    bool isCompareColumn(int column) const
+    {
+        return synthPage == kEqPage && column == SynthPages::kCompareColumn;
+    }
+    void toggleEqCompare();
+    void stepInstrument(int direction);
 
+    static constexpr int kEqPage = SynthPages::kEq + 1;
+
+    bool isOnScreen = false;
     uint8_t synthPage = 0;
     uint8_t synthColumn = 0;
     strInstrument* synthInstrument = nullptr; // the presets chosen belong to this one

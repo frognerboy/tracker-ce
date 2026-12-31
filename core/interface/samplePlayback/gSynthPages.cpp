@@ -2,9 +2,10 @@
 #include "fileManager.h"
 #include "mtAudioEngine.h"
 #include "samplePlayback.h"
+#include "soundEqCompare.h"
 #include "synthPages.h"
 
-// The screens of a wavetable synth: eight bars, as in Master. What they mean is in synthPages.cpp.
+// The screens of a wavetable synth and the Sound EQ: eight bars, as in Master. What they mean is in synthPages.cpp.
 
 static cSamplePlayback* SP = &samplePlayback;
 
@@ -59,17 +60,30 @@ void cSamplePlayback::hideSynthControls()
     }
 }
 
+// Page 0 is the usual screen. A synth has all pages, another instrument only the Sound EQ.
+bool cSamplePlayback::hasSynthPage(int page) const
+{
+    if (mtProject.values.lastUsedInstrument >= kSampleInstrumentsCount || editorInstrument == nullptr)
+    {
+        return page == 0;
+    }
+    return page == 0 || page == kEqPage || editorInstrument->playMode == playModeWavetable;
+}
+
 void cSamplePlayback::nextSynthPage()
 {
-    if (mtProject.values.lastUsedInstrument >= kSampleInstrumentsCount ||
-        editorInstrument->playMode != playModeWavetable)
-    {
-        return;
-    }
     // Shift goes back.
     constexpr int kPages = SynthPages::kPageCount + 1;
     const int step = buttons->isButtonPressed(interfaceButtonShift) ? kPages - 1 : 1;
-    openSynthPage((synthPage + step) % kPages);
+    int page = synthPage;
+    do
+    {
+        page = (page + step) % kPages;
+    } while (!hasSynthPage(page));
+    if (page != synthPage)
+    {
+        openSynthPage(page);
+    }
 }
 
 void cSamplePlayback::openSynthPage(int page)
@@ -88,6 +102,14 @@ void cSamplePlayback::showSynthPage()
     {
         synthInstrument = editorInstrument;
         SynthPages::resetChoice();
+    }
+    if (synthPage != kEqPage)
+    {
+        soundEqCompare.close();
+    }
+    else if (!soundEqCompare.isOpenFor(mtProject.values.lastUsedInstrument))
+    {
+        soundEqCompare.open(mtProject.values.lastUsedInstrument);
     }
 
     titleBar->show(true);
@@ -120,7 +142,12 @@ void cSamplePlayback::showSynthPage()
 
 void cSamplePlayback::showSynthColumn(int column)
 {
-    const SynthPages::View view = SynthPages::show(*editorInstrument, synthPage - 1, column);
+    SynthPages::View view = SynthPages::show(*editorInstrument, synthPage - 1, column);
+    if (isCompareColumn(column))
+    {
+        strcpy(view.text, soundEqCompare.isBeforeHeard() ? "Before" : "After");
+        view.bar = soundEqCompare.isBeforeHeard() ? 0 : 100;
+    }
     strcpy(synthText[column], view.text);
     display.setControlText2(label[column], synthText[column]);
     display.refreshControl(label[column]);
@@ -150,8 +177,7 @@ void cSamplePlayback::applySynthChange(uint32_t refresh)
 // With a MIDI instrument chosen the keys of this screen can still be set.
 static bool hasSynth()
 {
-    return mtProject.values.lastUsedInstrument < kSampleInstrumentsCount && SP->isSynthPageOpen() &&
-           SP->editorInstrument != nullptr && SP->editorInstrument->playMode == playModeWavetable;
+    return SP->isSynthPageOpen() && SP->hasSynthPage(SP->synthPage) && SP->editorInstrument->isActive;
 }
 
 void cSamplePlayback::changeSynth(int delta)
@@ -161,6 +187,19 @@ void cSamplePlayback::changeSynth(int delta)
         return;
     }
     const int page = synthPage - 1;
+    if (synthPage == kEqPage)
+    {
+        if (isCompareColumn(synthColumn)) // the wheel to the left is before, to the right after
+        {
+            if (soundEqCompare.isBeforeHeard() != (delta < 0))
+            {
+                toggleEqCompare();
+            }
+            return;
+        }
+        soundEqCompare.showAfter(); // what is turned should be heard
+        showSynthColumn(SynthPages::kCompareColumn);
+    }
     const uint32_t refresh = SynthPages::change(*editorInstrument, page, synthColumn, delta);
     if (!SynthPages::isPreset(page, synthColumn)) // choosing one changes nothing yet
     {
@@ -169,10 +208,37 @@ void cSamplePlayback::changeSynth(int delta)
     showSynthColumn(synthColumn);
 }
 
+void cSamplePlayback::toggleEqCompare()
+{
+    soundEqCompare.toggle();
+    showSynthColumn(SynthPages::kCompareColumn);
+}
+
+// To the next sound without leaving the page
+void cSamplePlayback::stepInstrument(int direction)
+{
+    int index = mtProject.values.lastUsedInstrument;
+    do
+    {
+        index += direction;
+        if (index < 0 || index >= kSampleInstrumentsCount)
+        {
+            return;
+        }
+    } while (!mtProject.instrument[index].isActive);
+    mtProject.values.lastUsedInstrument = index;
+    start(0);
+}
+
 void cSamplePlayback::moveSynthSelection(int direction)
 {
     if (!hasSynth())
     {
+        return;
+    }
+    if (synthPage == kEqPage && buttons->isButtonPressed(interfaceButtonShift))
+    {
+        stepInstrument(direction);
         return;
     }
     const int column = synthColumn + direction;
@@ -181,7 +247,7 @@ void cSamplePlayback::moveSynthSelection(int direction)
         synthColumn = column;
         showSynthFrame();
     }
-    else if (column < 0 && synthPage > 1)
+    else if (column < 0 && synthPage > 1 && hasSynthPage(synthPage - 1))
     {
         synthColumn = 7;
         openSynthPage(synthPage - 1);
@@ -201,6 +267,10 @@ static void functSynthColumn(uint8_t button)
     }
     const int column = button - interfaceButton0;
     const int page = SP->synthPage - 1;
+    if (SP->isCompareColumn(column))
+    {
+        SP->toggleEqCompare(); // with one press: it is for the ears
+    }
     if (column == SP->synthColumn && SynthPages::isPreset(page, column))
     {
         SP->applySynthChange(SynthPages::loadPreset(*SP->editorInstrument, page, column));
@@ -216,6 +286,17 @@ static void functSynthDefault()
     if (!hasSynth())
     {
         return;
+    }
+    if (SP->isCompareColumn(SP->synthColumn))
+    {
+        soundEqCompare.revert();
+        SP->showSynthPage();
+        return;
+    }
+    if (SP->synthPage == cSamplePlayback::kEqPage)
+    {
+        soundEqCompare.showAfter();
+        SP->showSynthColumn(SynthPages::kCompareColumn);
     }
     SP->applySynthChange(
       SynthPages::setDefault(*SP->editorInstrument, SP->synthPage - 1, SP->synthColumn));
@@ -240,4 +321,8 @@ void cSamplePlayback::setSynthFunct()
     ip->setButtonObj(interfaceButtonDown, buttonPress, functSynthDown);
     ip->setButtonObj(interfaceButtonDelete, buttonPress, functSynthDefault);
     ip->setPotObj(interfacePot0, functSynthEncoder);
+    if (synthPage == kEqPage)
+    {
+        ip->clearButton(interfaceButtonInsert); // it would add a slice that cannot be seen
+    }
 }

@@ -5,6 +5,7 @@
 #include "mtPadBoard.h"
 #include "mtPadsBacklight.h"
 #include "samplePlayback/samplePlayback.h"
+#include "samplePlayback/soundEqCompare.h"
 
 #include "Platform.h"
 #include "core/graphicProcessing.h"
@@ -95,6 +96,7 @@ void cSamplePlayback::update()
         // Nothing of the waveform is on the screen.
         refreshSpectrum = refreshPoints = refreshSlicePoints = 0;
         refreshWavetablePosition = refreshSpectrumProgress = 0;
+        soundEqCompare.update();
         return;
     }
 
@@ -192,6 +194,14 @@ void cSamplePlayback::start(uint32_t options)
     moduleRefresh = 1;
 
     loadedInstrumentType = mtSampleTypeWaveFile;
+
+    // From any screen: Shift + Sample Playback
+    if (!isOnScreen && buttons->isButtonPressed(interfaceButtonShift))
+    {
+        synthPage = kEqPage;
+        synthColumn = 0;
+    }
+    isOnScreen = true;
 
     if (mtProject.values.lastUsedInstrument >= kSampleInstrumentsCount ||
         mtProject.values.lastUsedInstrument != displayedInstrument)
@@ -298,8 +308,7 @@ void cSamplePlayback::start(uint32_t options)
         processPoints();
     }
 
-    if (mtProject.values.lastUsedInstrument >= kSampleInstrumentsCount ||
-        editorInstrument->playMode != playModeWavetable)
+    if (!hasSynthPage(synthPage))
     {
         synthPage = 0;
     }
@@ -353,6 +362,13 @@ void cSamplePlayback::start(uint32_t options)
 
 void cSamplePlayback::stop()
 {
+    isOnScreen = false;
+    soundEqCompare.close();
+    if (synthPage == kEqPage)
+    {
+        synthPage = 0; // the next time without Shift it is the waveform
+    }
+
     mtPopups.hideInfoPopup();
 
     if (mtPopups.isNoteKeyboardPopupActive())

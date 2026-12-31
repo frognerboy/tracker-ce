@@ -30,12 +30,14 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
 	$(BUILD)/test_tracks
 	$(BUILD)/test_tape
+	$(BUILD)/test_soundeq
+	$(BUILD)/test_eqcompare
 	$(BUILD)/test_presets
 	$(BUILD)/test_wavetable
 	$(BUILD)/test_synthpages
@@ -96,6 +98,14 @@ $(BUILD)/test_presets: $(BUILD)/test_presets.o $(BUILD)/core/effector/ptfx_prese
 
 $(BUILD)/test_tape: $(BUILD)/test_tape.o $(BUILD)/core/libs/Audio/tape.o $(BUILD)/core/libs/Audio/tape_transport.o
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $^
+
+$(BUILD)/test_soundeq: $(BUILD)/test_soundeq.o $(BUILD)/core/libs/Audio/sound_eq.o
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $^
+
+EQ_COMPARE_SRCS := interface/samplePlayback/soundEqCompare libs/Audio/sound_eq libs/ElapsedMillis/elapsedMillis
+$(BUILD)/test_eqcompare: $(BUILD)/test_eqcompare.o $(patsubst %,$(BUILD)/core/%.o,$(EQ_COMPARE_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_eqcompare_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_eqcompare_stubs.S
 
 $(BUILD)/test_tracks: $(BUILD)/test_tracks.o $(patsubst %,$(BUILD)/core/%.o,$(SAVE_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_tracks_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
