@@ -148,6 +148,11 @@ bool FileSystemImpl::mkdir(uint8_t hidden, const char* path, bool pFlag)
     return SD.mkdir(hidden, path, pFlag);
 }
 
+bool FileSystemImpl::setHidden(const char* path, bool hidden)
+{
+    return f_chmod(path, hidden ? AM_HID : 0, AM_HID) == FR_OK;
+}
+
 bool FileSystemImpl::remove(const char* path)
 {
     return SD.remove(path);
