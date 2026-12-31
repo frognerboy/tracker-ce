@@ -1,5 +1,6 @@
 #include "Encoder.h"
 #include "config.h"
+#include "core_pins.h"
 #include "log.h"
 #include "mk20dx128.h"
 
@@ -55,69 +56,13 @@ void cEncoder::begin()
 //--------------------------------------------------------------------------
 int32_t cEncoder::read()
 {
-    int16_t resolution_step;
-    uint8_t direction;
-    int16_t diffrence = readCounter();
-
-    // clear global_diff when dir change
-    direction = 0;
-    if (diffrence > 0)
+    const int countsPerClick = ENCODER_PPR / encoder.resolution;
+    const uint16_t* table = nullptr;
+    if (encoder.speed > 0)
     {
-        direction = 1;
+        table = potAcc[(encoder.speed > accelSettingCount ? accelSettingCount : encoder.speed) - 1];
     }
-    else if (diffrence < 0)
-    {
-        direction = 2;
-    }
-    else
-    {
-        return 0;
-    }
-
-    if (direction != encoder.lastDirection)
-    {
-        encoder.globalDiff = 0;
-    }
-    encoder.lastDirection = direction;
-
-    // cacl step for current resolution
-    resolution_step = ENCODER_PPR / encoder.resolution;
-    encoder.globalDiff = encoder.globalDiff + diffrence;
-
-    if (encoder.globalDiff >= resolution_step || encoder.globalDiff <= resolution_step * (-1))
-    {
-        int16_t result = encoder.globalDiff / resolution_step;
-        encoder.globalDiff = encoder.globalDiff % resolution_step;
-
-        if (encoder.speed > 0)
-        {
-            if (encoder.speed > accelSettingCount)
-            {
-                encoder.speed = accelSettingCount;
-            }
-
-            if (result > 0)
-            {
-                if (result > 49)
-                {
-                    result = 49;
-                }
-                result = potAcc[encoder.speed - 1][result];
-            }
-            else if (result < 0)
-            {
-                if (result < -49)
-                {
-                    result = -49;
-                }
-                result = potAcc[encoder.speed - 1][-result] * (-1);
-            }
-        }
-
-        return result;
-    }
-
-    return 0;
+    return motion.update(readCounter(), countsPerClick, table, millis());
 }
 
 //--------------------------------------------------------------------------
@@ -180,5 +125,5 @@ void cEncoder::setAcceleration(uint8_t value)
 void cEncoder::setResolution(uint16_t value)
 {
     encoder.resolution = value;
-    encoder.globalDiff = 0;
+    motion.clear();
 }

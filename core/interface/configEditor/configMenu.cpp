@@ -100,6 +100,7 @@ const strItemTypeListText setupPadPreviewInPatternEdit{ &mtConfig.general.padPre
 const strItemTypeListText setupPatternArrangement{ &mtConfig.general.patternArrangement, 3, patternArrangementTexts };
 const strItemTypeListText setupPatternInfo{ &mtConfig.general.patternInfo, 3, patternInfoTexts };
 const strItemTypeListText setupNoteDisplayMode{ &mtConfig.general.noteDisplayMode, std::size(noteDisplayModeTexts), noteDisplayModeTexts };
+const strItemTypeListText setupPlayButtonMode{ &mtConfig.general.playButtonMode, std::size(playButtonModeTexts), playButtonModeTexts };
 const strItemTypeListText setupConfirmFileDelete{ &mtConfig.general.confirmFileDelete, std::size(fileManagerConfirmTexts), fileManagerConfirmTexts };
 
 #ifndef TRACKER_MINI
@@ -167,6 +168,11 @@ cMenuItem melNoteDisplayMode(menuGeneral,
                              noteDisplayModeDesc,
                              menuTypeItemListText,
                              &setupNoteDisplayMode);
+cMenuItem melPlayButtonMode(menuGeneral,
+                            "Play button",
+                            playButtonModeDesc,
+                            menuTypeItemListText,
+                            &setupPlayButtonMode);
 cMenuItem melConfirmFileDelete(menuGeneral,
                                "File Manager",
                                confirmFileDeleteDesc,

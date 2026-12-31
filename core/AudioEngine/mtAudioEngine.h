@@ -89,6 +89,7 @@ class audioEngine
     void setLimiterRelease(float release);
     void setLimiterThreshold(uint16_t threshold);
     void setLimiterSidechain(uint8_t sidechain);
+    void refreshTape(); // Tape and Wobble as they are in the project
 #ifdef FEATURE_SYNTH
     enum SynthValuesSource
     {
@@ -134,6 +135,8 @@ class audioEngine
 #endif
     void muteTrack(uint8_t channel, uint8_t state);
     void soloTrack(uint8_t channel, uint8_t state);
+    bool isDelaySendMuted(uint8_t channel) const;
+    bool isReverbSendMuted(uint8_t channel) const;
     void muteDelaySend(uint8_t channel, uint8_t state);
     void muteReverbSend(uint8_t channel, uint8_t state);
     void soloDelaySend(uint8_t state);
@@ -290,7 +293,7 @@ class playerEngine
     void slide(int8_t note, uint16_t time);
     void modPitch(float value);
     void modGlide(uint16_t value);
-    void modFineTune(int8_t value);
+    void modFineTune(int16_t value);
 
     void modPanning(int16_t value);
     void modVolume(float value);
@@ -534,6 +537,8 @@ class playerEngine
     void changeBitDepthPerformanceMode(int8_t value);
     void changeOverdrivePerformanceMode(int8_t value);
     void changeTunePerformanceMode(int8_t value);
+    void setVarispeed(float semitones);
+    void setTapeStop(float seconds);
     void changeDelaySendPerformanceMode(int8_t value);
     void changeReverbSendPerformanceMode(int8_t value);
     void changeStartPointPerformanceMode(int32_t value);
