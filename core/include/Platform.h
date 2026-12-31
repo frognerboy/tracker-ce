@@ -160,6 +160,8 @@ class Encoder
   public:
     virtual void setAcceleration(int acceleration) = 0;
     virtual void setResolution(int resolution) = 0;
+    // Steps in a tenth of a second when it moved last, 0 if it does not know
+    virtual int getSpeed() const { return 0; }
 };
 
 class Timer
