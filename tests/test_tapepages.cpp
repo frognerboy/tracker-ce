@@ -156,7 +156,13 @@ int main()
     CHECK(label(6).text == "Tape" && label(6).text2 == "33" && bar(6).value == 33);
     CHECK(label(7).text == "Wobble" && label(7).text2 == "20");
     press(interfaceButton6);
-    CHECK(title.find("Master 1") == 0 && m.selectedPlace == 6);
+    CHECK(title == "Master 1/3   Press Tape again for more" && m.selectedPlace == 6);
+    press(interfaceButtonRight);
+    CHECK(title == "Master 1/3   Press Wobble again for more");
+    press(interfaceButtonLeft);
+    press(interfaceButtonLeft);
+    CHECK(title == "Master 1/3");
+    press(interfaceButtonRight);
     turn(5);
     CHECK(values().getTape(kTapeDrive) == 38 && label(6).text2 == "38" && refreshes == 1);
 

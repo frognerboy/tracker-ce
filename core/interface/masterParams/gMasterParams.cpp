@@ -975,6 +975,14 @@ void cMasterParams::activateLabelsBorder()
     display.setControlValue(frameControl, selectedPlace);
     display.setControlShow(frameControl);
     display.refreshControl(frameControl);
+
+    if (displayType == displayMode::masterValues)
+    {
+        // The two knobs with a page of their own
+        titleBar->setTitle(selectedPlace == 6   ? "Master 1/3   Press Tape again for more"
+                           : selectedPlace == 7 ? "Master 1/3   Press Wobble again for more"
+                                                : "Master 1/3");
+    }
 }
 
 void cMasterParams::refreshDelayFrame()

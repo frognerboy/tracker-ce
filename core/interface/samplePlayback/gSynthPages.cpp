@@ -66,7 +66,10 @@ void cSamplePlayback::nextSynthPage()
     {
         return;
     }
-    openSynthPage(synthPage < SynthPages::kPageCount ? synthPage + 1 : 0);
+    // Shift goes back.
+    constexpr int kPages = SynthPages::kPageCount + 1;
+    const int step = buttons->isButtonPressed(interfaceButtonShift) ? kPages - 1 : 1;
+    openSynthPage((synthPage + step) % kPages);
 }
 
 void cSamplePlayback::openSynthPage(int page)
