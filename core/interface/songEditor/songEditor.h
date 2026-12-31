@@ -88,8 +88,12 @@ class cSongEditor : public ModuleBase
 
     //--------------------------------------------------------------
     // patterns
-    void refreshPatternsList();
+    void refreshPatternsList(const uint8_t* patterns = mtProject.song.playlist);
     void cleanPatternsListResources();
+
+    // For the song recorder: another list than the song, and the keys under the screen
+    void showList(const uint8_t* patterns, int count, int position);
+    void showRecorderLabels(const char* const top[8], const char* const bottom[8]);
 
     uint16_t songLength = 1;
     uint8_t selectedSongPosition = 0;

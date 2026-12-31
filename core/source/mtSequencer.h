@@ -374,6 +374,13 @@ class Sequencer
     // 0 steps: the track follows the pattern again.
     static void setOwnTrackLength(strPattern* pattern, int track, int steps);
 
+    enum LaunchAt : uint8_t // see launchPattern()
+    {
+        kLaunchNow, // with the next step
+        kLaunchNextBar,
+        kLaunchAtEnd // of the pattern
+    };
+
     struct strPlayer
     {
         bool songMode = 0;
@@ -388,6 +395,8 @@ class Sequencer
         volatile uint8_t midiProgramChange_pendingStoppedPattern = 0;
         bool sequencialSwitch_isArmed = 0;
         bool sequencialSwitch_loaded = 0;
+        volatile uint8_t launchPattern = 0;
+        LaunchAt launchAt = kLaunchNow;
         // Set by stop() in the audio callback, carried out by update().
         bool reloadPatternAfterStop = 0;
         int activePatternIdx = -1;
@@ -768,13 +777,29 @@ class Sequencer
     bool copyBufferToBufferPattern(uint8_t* srcBuff);
     bool copyCurrentPatternToBuff(uint8_t* srcBuff);
 
-    void switchRamPatternsNow();
+    void switchRamPatternsNow(bool isCancellingFxes = true);
     void switchPerformanceTrackNow(uint8_t trackToSwitch);
     void setTrackToLoadOnSwitch(uint8_t track, uint8_t sourcePattern);
     void setTrackToLoadNow(uint8_t track, uint8_t sourcePattern);
     void setPerformanceTrackLength(uint8_t track, uint8_t length);
 
     void setSynthMute(MuteState muteState);
+
+    // Goes on in another pattern while playing, exactly on a step and at the same place in the bar.
+    void launchPattern(uint8_t pattern, LaunchAt at); // the pattern that plays: stay in it
+    uint8_t getLaunchedPattern() const { return player.launchPattern; } // 0 = none is waiting
+
+    // Which patterns were heard, for the song recorder
+    struct PlayedEvent
+    {
+        uint8_t pattern;
+        uint8_t at;   // step at which it came in; 0 = the pattern began
+        uint8_t from; // its own step at that moment; at 0: how many steps the pass before had
+    };
+    void startPlayedLog(PlayedEvent* events, int capacity);
+    void stopPlayedLog() { played.isOn = false; }
+    int getPlayedCount() const { return played.count; }
+    int getPlayedSteps() const { return played.lastSteps; } // of the last pass, after a stop
 
     void sequencialSwitch_changeNextPattern(int8_t delta);
     void sequencialSwitch_queuePattern(uint8_t patternNumber);
@@ -1082,6 +1107,19 @@ class Sequencer
     void processPendingMidiProgramChange();
     void stopForMissingNextPattern();
     bool canReuseCurrentPattern(uint8_t patternNumber);
+
+    struct PlayedLog
+    {
+        PlayedEvent* events;
+        int capacity;
+        volatile int count;
+        volatile bool isOn;
+        int lastSteps;
+    };
+    PlayedLog played = {};
+    void logPlayed(uint8_t at, uint8_t from);
+    bool isLaunchReady();
+    void launchWithinPattern();
 
     strPattern* currentPattern;
     strPattern* bufferPattern;

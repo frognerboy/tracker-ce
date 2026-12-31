@@ -30,11 +30,12 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_console
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_console $(BUILD)/test_songtake
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
 	$(BUILD)/test_tracks
+	$(BUILD)/test_songtake
 	$(BUILD)/test_tape
 	$(BUILD)/test_console
 	$(BUILD)/test_soundeq
@@ -112,6 +113,11 @@ CONSOLE_SRCS := $(addprefix libs/Audio/,console_eq mixer tape tape_transport dsp
 $(BUILD)/test_console: $(BUILD)/test_console.o $(patsubst %,$(BUILD)/core/%.o,$(CONSOLE_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_console_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_console_stubs.S
+
+TAKE_SRCS := $(SAVE_SRCS) FileManager/songTake interface/songEditor/songRecorder
+$(BUILD)/test_songtake: $(BUILD)/test_songtake.o $(patsubst %,$(BUILD)/core/%.o,$(TAKE_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_songtake_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_songtake_stubs.S
 
 $(BUILD)/test_tracks: $(BUILD)/test_tracks.o $(patsubst %,$(BUILD)/core/%.o,$(SAVE_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_tracks_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)

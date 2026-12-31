@@ -1417,6 +1417,7 @@ AUDIO_CORE_RAM void Sequencer::play(uint8_t fromPos)
             applyRowCustomFx(trackIdx, fromPos);
         }
     }
+    logPlayed(0, 0);
 
     sendMidiStart();
 }
@@ -1668,6 +1669,13 @@ void Sequencer::stop(StopContext context)
     songTimer.stop();
     stopAllOpenNotes();
     cancelFxes();
+
+    if (played.isOn && player.isPlay)
+    {
+        played.lastSteps = player.track[kAllTracks - 1].actual_pos_absolute + 1;
+        played.isOn = false;
+    }
+    player.launchPattern = 0;
 
     player.isPlay = 0;
     player.isStop = 1;
@@ -1953,6 +1961,7 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
     }
 
     player.endOfPattern = false;
+    const uint8_t stepsPlayed = player.track[row].actual_pos_absolute + 1;
     switch (playMode)
     {
         case PLAYMODE_FORWARD:
@@ -2112,7 +2121,18 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
         bool patternSwitched = false;
         player.breakPattern = 0;
 
-        if (player.sequencialSwitch_isArmed && player.sequencialSwitch_loaded)
+        if (player.launchPattern != 0)
+        {
+            // Not loaded yet: this pattern once more.
+            if (isLaunchReady())
+            {
+                player.launchPattern = 0;
+                reset_actual_pos();
+                switchRamPatternsNow();
+                patternSwitched = true;
+            }
+        }
+        else if (player.sequencialSwitch_isArmed && player.sequencialSwitch_loaded)
         {
             uint8_t targetPattern = player.sequencialSwitch_pattern;
             bool reuseCurrent = canReuseCurrentPattern(targetPattern);
@@ -2175,6 +2195,17 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
             }
         }
 
+        if (played.isOn)
+        {
+            if (!patternSwitched)
+            {
+                // Begins as it will in the song, shorter tracks and tempo included
+                reset_actual_pos();
+                cancelFxes();
+            }
+            logPlayed(0, stepsPlayed);
+        }
+
         player.onPatternOrSelectionEnd();
         if (!isNextPatternAvailable)
             player.onSongEnd();
@@ -2187,6 +2218,10 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
             }
             PM->refreshTrackPattern = 1;
         }
+    }
+    else if (player.launchPattern != 0 && row == kAllTracks - 1)
+    {
+        launchWithinPattern();
     }
 }
 
@@ -3626,9 +3661,83 @@ AUDIO_CORE_RAM uint8_t Sequencer::getInstrumentMidiOffset(uint8_t instrument)
     return 0;
 }
 
-void Sequencer::switchRamPatternsNow()
+void Sequencer::launchPattern(uint8_t pattern, LaunchAt at)
 {
-    cancelFxes();
+    if (!player.isPlay || player.selectionMode || player.performanceMode)
+    {
+        return;
+    }
+    const bool isOther = pattern != mtProject.values.actualPattern;
+
+    DISABLE_GLOBAL_INTERRUPTS();
+    sequencialSwitch_Reset();
+    player.onGlobalStep = nullCallback;
+    player.songMode = 0;
+    player.launchPattern = isOther ? pattern : 0;
+    player.launchAt = at;
+    if (isOther)
+    {
+        newFileManager.loadWorkspacePattern(pattern);
+    }
+    ENABLE_GLOBAL_INTERRUPTS();
+}
+
+// It may take a step or two to get it from the card. Until then the pattern that plays goes on.
+AUDIO_CORE_FLASH bool Sequencer::isLaunchReady()
+{
+    return player.launchPattern != 0 && newFileManager.isPatternPreloaded(player.launchPattern);
+}
+
+// All tracks have moved on to their next step, and none of it has been played yet.
+AUDIO_CORE_FLASH void Sequencer::launchWithinPattern()
+{
+    const uint8_t at = player.track[kAllTracks - 1].actual_pos_absolute;
+    const int bar = getMetronomeNumerator() * getMetronomeDenominator();
+    if (player.launchAt == kLaunchAtEnd || (player.launchAt == kLaunchNextBar && at % bar != 0) ||
+        !isLaunchReady())
+    {
+        return;
+    }
+    player.launchPattern = 0;
+    // The tempo and the rolls go on, as they do in one pattern.
+    switchRamPatternsNow(false);
+
+    const uint8_t from = at % (currentPattern->track[0].length + 1);
+    for (int row = 0; row < kAllTracks; row++)
+    {
+        player.track[row].actual_pos = getTrackStartPos(row, from);
+        player.track[row].actual_pos_absolute = from;
+    }
+    player.globalPos = from;
+    logPlayed(at, from);
+}
+
+void Sequencer::startPlayedLog(PlayedEvent* events, int capacity)
+{
+    DISABLE_GLOBAL_INTERRUPTS();
+    played = { events, capacity, 0, true, 0 };
+    if (player.isPlay)
+    {
+        logPlayed(0, 0); // from the beginning of the pattern that plays
+    }
+    ENABLE_GLOBAL_INTERRUPTS();
+}
+
+AUDIO_CORE_FLASH void Sequencer::logPlayed(uint8_t at, uint8_t from)
+{
+    if (played.isOn && played.count < played.capacity)
+    {
+        played.events[played.count] = { mtProject.values.actualPattern, at, from };
+        played.count = played.count + 1;
+    }
+}
+
+void Sequencer::switchRamPatternsNow(bool isCancellingFxes)
+{
+    if (isCancellingFxes)
+    {
+        cancelFxes();
+    }
     std::swap(currentPattern, bufferPattern);
 
     int bufferPatternIdx = newFileManager.getLoadedPatternIndex();
@@ -3664,7 +3773,7 @@ int16_t Sequencer::findSlotWithPattern()
     // try the last used playlist position first
     for (slot_idx = current_song_pos; slot_idx < SONG_MAX; slot_idx++)
     {
-        slot_value = mtProject.song.playlist[slot_idx];
+        slot_value = newFileManager.getSongToPlay()[slot_idx];
         if (slot_value == current_pattern)
         {
             return slot_idx;
@@ -3677,7 +3786,7 @@ int16_t Sequencer::findSlotWithPattern()
 
     for (slot_idx = 0; slot_idx < SONG_MAX; slot_idx++)
     {
-        slot_value = mtProject.song.playlist[slot_idx];
+        slot_value = newFileManager.getSongToPlay()[slot_idx];
         if (slot_value == current_pattern)
         {
             return slot_idx;

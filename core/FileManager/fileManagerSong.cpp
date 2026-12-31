@@ -18,15 +18,14 @@ AUDIO_CORE_RAM uint8_t cFileManager::getNextSongPattern()
     // A song that fills the whole playlist has no empty slot after its last one.
     if (song->playlistPos >= SONG_MAX - 1)
     {
-        return song->playlist[0];
+        return getSongToPlay()[0];
     }
-    return song->playlist[song->playlistPos + 1] > 0 ? song->playlist[song->playlistPos + 1]
-                                                     : song->playlist[0];
+    return getSongToPlay()[song->playlistPos + 1] > 0 ? getSongToPlay()[song->playlistPos + 1]
+                                                     : getSongToPlay()[0];
 }
 uint8_t cFileManager::getSongPattern(uint8_t pos)
 {
-    strSong* song = &mtProject.song;
-    return song->playlist[pos];
+    return getSongToPlay()[pos];
 }
 
 std::optional<int> cFileManager::getPatternPosInSong(uint8_t patternToSearch)
@@ -37,7 +36,7 @@ std::optional<int> cFileManager::getPatternPosInSong(uint8_t patternToSearch)
     for (int tryIdx = 0; tryIdx < SONG_MAX; tryIdx++)
     {
         int songPosition = (startFromPos + tryIdx) % SONG_MAX;
-        if (song->playlist[songPosition] == patternToSearch)
+        if (getSongToPlay()[songPosition] == patternToSearch)
         {
             return songPosition;
         }
@@ -56,7 +55,7 @@ bool cFileManager::switchNextPatternInSong()
 {
     strSong* song = &mtProject.song;
     if (song->playlistPos < SONG_MAX - 1 &&
-        song->playlist[++(song->playlistPos)] != PLAYLIST_EMPTY_SLOT)
+        getSongToPlay()[++(song->playlistPos)] != PLAYLIST_EMPTY_SLOT)
     {
         return 1;
     }
@@ -67,6 +66,36 @@ bool cFileManager::switchNextPatternInSong()
     }
 
     return 0;
+}
+
+void cFileManager::readSongPattern(uint8_t index, Sequencer::strPattern* pattern)
+{
+    char path[PATCH_SIZE];
+    snprintf(path, sizeof(path), cWorkspacePatternFileFormat, index);
+    if (!fileSystem->exists(path) || !readPatternFile(path, pattern))
+    {
+        sequencer.clearPattern(pattern);
+    }
+}
+
+bool cFileManager::writeSongPattern(uint8_t index, Sequencer::strPattern* pattern)
+{
+    stopAutosave();
+    char path[PATCH_SIZE];
+    snprintf(path, sizeof(path), cWorkspacePatternFileFormat, index);
+    const bool isWritten = writePatternFile(path, pattern);
+    updatePatternBitmask(index, pattern);
+    mtProject.values.projectNotSavedFlag |= 1;
+    setProjectStructChanged();
+    return isWritten;
+}
+
+// An empty one takes its place, so that it does not come back from a saved project.
+void cFileManager::removeSongPattern(uint8_t index)
+{
+    Sequencer::strPattern* const empty = &songTrackCopy[1];
+    sequencer.clearPattern(empty);
+    writeSongPattern(index, empty);
 }
 
 void cFileManager::copySongTracks(char* currentProjectPath,

@@ -321,6 +321,17 @@ class cFileManager
 
     uint8_t getNextSongPattern();
     uint8_t getSongPattern(uint8_t pos);
+    // Another list of patterns to play as the song, of SONG_MAX slots. Null: that of the project
+    void setSongToPlay(const uint8_t* playlist) { songToPlay = playlist; }
+    const uint8_t* getSongToPlay() const
+    {
+        return songToPlay != nullptr ? songToPlay : mtProject.song.playlist;
+    }
+
+    // Directly in the workspace. Not for the pattern that is loaded.
+    void readSongPattern(uint8_t index, Sequencer::strPattern* pattern); // empty without a file
+    bool writeSongPattern(uint8_t index, Sequencer::strPattern* pattern);
+    void removeSongPattern(uint8_t index);
     std::optional<int> getPatternPosInSong(uint8_t patternToSearch);
     void setSongPos(uint8_t pos);
     bool switchNextPatternInSong();
@@ -494,6 +505,7 @@ class cFileManager
     SampleMemorySave sampleMemorySave;
     RecordingSave recordingSave;
     int currentPattern = -1; // -1 for asserts
+    const uint8_t* songToPlay = nullptr;
     int loadedPattern = -1;  // -1 for asserts
 
     PatternsMetadata patternsMetadata;
