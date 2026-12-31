@@ -355,7 +355,7 @@ static void functPlayAction()
 {
     if (sequencer.getSeqState() == Sequencer::SEQ_STATE_STOP)
     {
-        if (PE->buttons->isButtonPressed(interfaceButtonShift))
+        if (playButtonStartsSong(PE->buttons->isButtonPressed(interfaceButtonShift)))
         {
             sequencer.playSong();
         }
@@ -391,6 +391,12 @@ uint8_t cProjectEditor::loadProjectValues()
 
     if (mtProject.values.saturationType >= SaturationType::kSaturationTypeEnd)
     {
+        // Test build 5 had three tapes at the end of the list of saturation types.
+        const int tape = mtProject.values.saturationType - SaturationType::kSaturationTypeEnd + 1;
+        if (tape <= 3 && mtProject.values.getTape(kTapeDrive) == 0)
+        {
+            mtProject.values.setTape(kTapeDrive, tape * 33);
+        }
         mtProject.values.saturationType = SaturationType::kHardClip;
     }
 
@@ -413,8 +419,20 @@ uint8_t cProjectEditor::loadProjectValues()
     engine.setInterpolationEnable(mtProject.values.antialiasingEnable);
 
     masterEnhancer.fiveBandsEq.change(mtProject.values.eqBandAdjustment);
-    masterEnhancer.changeBassBoost(mtProject.values.bassBoost);
-    masterEnhancer.changeStereoBoost(mtProject.values.stereoBoost);
+    // Tape and Wobble took their places on the Master screen. The values stay in the file.
+    masterEnhancer.changeBassBoost(0);
+    masterEnhancer.changeStereoBoost(0);
+    for (int i = 1; i <= (kTapeParametersCount - 1) / 7; i++)
+    {
+        auto& storage = mtProject.values.midiInstrument[i];
+        if (storage.channel > 16)
+        {
+            // Very old projects can have anything at all here.
+            memset(storage.reserved, 0, sizeof(storage.reserved));
+        }
+    }
+    engine.refreshTape();
+    engine.refreshConsole();
     engine.refreshDelayVolume();
     engine.refreshReverbVolume();
     engine.refreshTrackVolume();

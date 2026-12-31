@@ -79,6 +79,19 @@ class audioEngine
     void setDelayFeedback(uint8_t value);
     void setDelayTime(uint16_t value);
     int getDelayTime();
+
+    struct EqAudition
+    {
+        bool isOn;
+        uint8_t instrument;
+        SoundEqParams params;
+        float gain;
+    };
+    EqAudition eqAudition = {};
+    void setEqAudition(bool isOn,
+                       uint8_t instrument = 0,
+                       const SoundEqParams& params = {},
+                       float gain = 1.0f);
     void setDelayFilterFrequency(uint16_t value);
     void setReverbSize(float value);
     void setReverbDamp(float value);
@@ -89,6 +102,9 @@ class audioEngine
     void setLimiterRelease(float release);
     void setLimiterThreshold(uint16_t threshold);
     void setLimiterSidechain(uint8_t sidechain);
+    void refreshTape(); // Tape and Wobble as they are in the project
+    // And the console equaliser. isExact: without the small differences between left and right
+    void refreshConsole(bool isExact = false);
 #ifdef FEATURE_SYNTH
     enum SynthValuesSource
     {
@@ -134,6 +150,8 @@ class audioEngine
 #endif
     void muteTrack(uint8_t channel, uint8_t state);
     void soloTrack(uint8_t channel, uint8_t state);
+    bool isDelaySendMuted(uint8_t channel) const;
+    bool isReverbSendMuted(uint8_t channel) const;
     void muteDelaySend(uint8_t channel, uint8_t state);
     void muteReverbSend(uint8_t channel, uint8_t state);
     void soloDelaySend(uint8_t state);
@@ -290,7 +308,7 @@ class playerEngine
     void slide(int8_t note, uint16_t time);
     void modPitch(float value);
     void modGlide(uint16_t value);
-    void modFineTune(int8_t value);
+    void modFineTune(int16_t value);
 
     void modPanning(int16_t value);
     void modVolume(float value);
@@ -300,6 +318,9 @@ class playerEngine
     void modCutoff(float value);
     void modResonance(float value);
     void modOverdrive(uint8_t value);
+    void modSoundEq(bool isNewNote);
+    // Null when this voice does not play the instrument now
+    const SoundEq* getEqOf(uint8_t instrument);
     void modBitDepth(uint8_t value);
 
     void modSeqPoints(uint32_t sp, uint32_t ep, uint8_t fx_n);
@@ -534,6 +555,8 @@ class playerEngine
     void changeBitDepthPerformanceMode(int8_t value);
     void changeOverdrivePerformanceMode(int8_t value);
     void changeTunePerformanceMode(int8_t value);
+    void setVarispeed(float semitones);
+    void setTapeStop(float seconds);
     void changeDelaySendPerformanceMode(int8_t value);
     void changeReverbSendPerformanceMode(int8_t value);
     void changeStartPointPerformanceMode(int32_t value);
@@ -587,7 +610,7 @@ class playerEngine
     std::vector<AudioAmplifier*> panningAmplifierPtr;
     bool voiceIsStereo = false;
     std::vector<AudioPlayMemory*> playMemPtr;
-    std::vector<AudioAmplifier*> ampPtr;
+    std::vector<VoiceAmplifier*> ampPtr;
     std::vector<AudioFilterStateVariable*> filterPtr;
     std::vector<AudioBitDepth*> bitDepthPtr;
     std::vector<AudioAnalyzeRMS*> rmsPtr;
@@ -679,6 +702,7 @@ class playerEngine
     void handleUpdateRefreshDelay();
     void handleUpdateRefreshReverb();
     inline void handleUpdateRefreshOverdrive();
+    inline void handleUpdateRefreshSoundEq();
     inline void handleUpdateRefreshBitDepth();
     inline void handleUpdateRefreshWtPos();
     inline void handleUpdateRefreshGranPos();

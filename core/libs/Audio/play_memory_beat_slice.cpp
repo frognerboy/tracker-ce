@@ -43,7 +43,7 @@ AUDIO_CORE_FLASH void AudioPlayMemory::playBeatSlice(uint8_t instrIdx, int8_t no
         startSlice = (mtProject.instrument[instrIdx].sliceNumber > 0)
                        ? mtProject.instrument[instrIdx].slices[forcedSlice]
                        : 0;
-        endSlice = (!mtProject.instrument[instrIdx].slicePlayThru &&
+        endSlice = (!mtProject.instrument[instrIdx].isSlicePlayThru() &&
                     (mtProject.instrument[instrIdx].sliceNumber > 1) &&
                     ((mtProject.instrument[instrIdx].sliceNumber - 1) != forcedSlice))
                      ? mtProject.instrument[instrIdx].slices[forcedSlice + 1]
@@ -54,7 +54,7 @@ AUDIO_CORE_FLASH void AudioPlayMemory::playBeatSlice(uint8_t instrIdx, int8_t no
         startSlice = (mtProject.instrument[instrIdx].sliceNumber > 0)
                        ? mtProject.instrument[instrIdx].slices[localSlice]
                        : 0;
-        endSlice = (!mtProject.instrument[instrIdx].slicePlayThru &&
+        endSlice = (!mtProject.instrument[instrIdx].isSlicePlayThru() &&
                     (mtProject.instrument[instrIdx].sliceNumber > 1) &&
                     ((mtProject.instrument[instrIdx].sliceNumber - 1) != localSlice))
                      ? mtProject.instrument[instrIdx].slices[localSlice + 1]
