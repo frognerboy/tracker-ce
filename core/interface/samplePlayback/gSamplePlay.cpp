@@ -131,6 +131,8 @@ void cSamplePlayback::initDisplayControls()
     prop.h = 2;
     prop.data = &wtPosition;
     wtPositionCursor = display.createControl<cWtProgress>(&prop);
+
+    createSynthControls();
 }
 
 void cSamplePlayback::showTitleBar()
@@ -142,6 +144,14 @@ void cSamplePlayback::showTitleBar()
 
 void cSamplePlayback::showDefaultScreen()
 {
+    if (isSynthPageOpen())
+    {
+        hideUselessControls();
+        showSynthPage();
+        return;
+    }
+    hideSynthControls();
+    display.setControlSize(label[7], 800 / 8 - 6, 55);
     showTitleBar();
     resizeWaveforms();
     showPlayModeList();
@@ -307,7 +317,8 @@ void cSamplePlayback::showDefaultScreen()
         display.setControlText(label[2], "Window");
         display.setControlText(label[3], "Smooth");
         display.setControlText(label[4], "Osc 2");
-        display.setControlText(label[5], "");
+        display.setControlText(label[5], "Synth");
+        display.setControlText2(label[5], editorInstrument->isSynth() ? "On" : "Off");
 
         display.setControlValue(label[0], 0);
 
@@ -348,6 +359,7 @@ void cSamplePlayback::showDefaultScreen()
 //==============================================================================================================
 void cSamplePlayback::hideUselessControls()
 {
+    hideSynthControls();
     display.setControlHide(pointsControl);
     display.setControlHide(frameControl);
     display.setControlHide(playModeListControl);
@@ -414,6 +426,10 @@ void cSamplePlayback::activateLabelsBorder()
 //==============================================================================================================
 void cSamplePlayback::showWavetablePosition()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     if (refreshWavetablePosition)
         sprintf(wavetablePositionText, "%d", (int)currentEnvelopeWtPos);
     else
@@ -426,6 +442,10 @@ void cSamplePlayback::showWavetablePosition()
 
 void cSamplePlayback::showWavetableWindowSize()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     sprintf(wavetableWindowSizeText, "%d", editorInstrument->sample.wavetable_window_size);
 
     display.setControlText2(label[2], wavetableWindowSizeText);
@@ -435,6 +455,10 @@ void cSamplePlayback::showWavetableWindowSize()
 
 void cSamplePlayback::showWaveSmooth()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     display.setControlText2(label[3], editorInstrument->isWaveSmooth() ? "On" : "Off");
     display.setControlShow(label[3]);
     display.refreshControl(label[3]);
@@ -442,6 +466,10 @@ void cSamplePlayback::showWaveSmooth()
 
 void cSamplePlayback::showWaveOsc2()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     const uint8_t value = editorInstrument->getWaveOsc2();
     switch (value)
     {
@@ -641,6 +669,10 @@ void cSamplePlayback::showLoopPoints()
 
 void cSamplePlayback::showWavetablePositionCursor()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     display.setControlData(wtPositionCursor, &wtPosition);
     display.setControlShow(wtPositionCursor);
     display.refreshControl(wtPositionCursor);

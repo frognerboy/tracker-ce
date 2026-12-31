@@ -64,6 +64,7 @@ static void functMenu(uint8_t state);
 static void functEncoder(int16_t value);
 
 static void functSwitchModule(uint8_t button);
+static void functNextSynthPage() { SP->nextSynthPage(); }
 static void functStepNote(uint8_t value);
 
 static void modSliceSelect(int16_t value, bool set = false);
@@ -88,6 +89,14 @@ constexpr uint32_t PLAY_REFRESH_US = 5000;
 void cSamplePlayback::update()
 {
     refreshLiveParams();
+
+    if (isSynthPageOpen())
+    {
+        // Nothing of the waveform is on the screen.
+        refreshSpectrum = refreshPoints = refreshSlicePoints = 0;
+        refreshWavetablePosition = refreshSpectrumProgress = 0;
+        return;
+    }
 
     // A MIDI or synth instrument has no waveform; the request waits for a sample instrument.
     if (refreshSpectrum && mtProject.values.lastUsedInstrument < kSampleInstrumentsCount)
@@ -289,6 +298,12 @@ void cSamplePlayback::start(uint32_t options)
         processPoints();
     }
 
+    if (mtProject.values.lastUsedInstrument >= kSampleInstrumentsCount ||
+        editorInstrument->playMode != playModeWavetable)
+    {
+        synthPage = 0;
+    }
+
     if (loadedInstrumentType == mtSampleTypeWaveFile)
     {
         selectCorrectPoints();
@@ -302,7 +317,7 @@ void cSamplePlayback::start(uint32_t options)
     ip->setButtonObj(interfaceButtonFile, buttonPress, functSwitchModule);
     ip->setButtonObj(interfaceButtonConfig, buttonPress, functSwitchModule);
     ip->setButtonObj(interfaceButtonMaster, buttonPress, functSwitchModule);
-    ip->setButtonObj(interfaceButtonSamplePlay, buttonPress, functSwitchModule);
+    ip->setButtonObj(interfaceButtonSamplePlay, buttonPress, functNextSynthPage);
     ip->setButtonObj(interfaceButtonSampleEdit, buttonPress, functSwitchModule);
     ip->setButtonObj(interfaceButtonSampleRec, buttonPress, functSwitchModule);
     ip->setButtonObj(interfaceButtonSampleLoad, buttonPress, functSwitchModule);
@@ -326,7 +341,10 @@ void cSamplePlayback::start(uint32_t options)
     showDefaultScreen();
     setDefaultScreenFunct();
 
-    activateLabelsBorder();
+    if (!isSynthPageOpen())
+    {
+        activateLabelsBorder();
+    }
 
     sequencer.setMidiInVoiceMode(Sequencer::midiInVoiceMode_SamplePlayback);
 
@@ -386,6 +404,11 @@ void cSamplePlayback::setDefaultScreenFunct()
     ip->setPotObj(interfacePot0, functEncoder);
 
     ip->setPadsGlobal(functPads);
+
+    if (isSynthPageOpen())
+    {
+        setSynthFunct();
+    }
 }
 
 void cSamplePlayback::setAutoSlicePopupFunct()
@@ -1180,6 +1203,7 @@ static void functButton5()
 {
     if (SP->editorInstrument->playMode == playModeWavetable)
     {
+        SP->openSynthPage(1);
         return;
     }
     if (SP->editorInstrument->playMode == playModeGranular)

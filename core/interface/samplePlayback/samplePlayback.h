@@ -161,6 +161,30 @@ class cSamplePlayback : public ModuleBase
     uint8_t selectedPlace = 6;
 
     //----------------------------------
+    // The pages of a wavetable synth: press Sample Playback again to turn them
+    void createSynthControls();
+    void openSynthPage(int page); // 0 = the usual screen, 1 is the first of SynthPages
+    void nextSynthPage();
+    void showSynthPage();
+    void showSynthColumn(int column);
+    void showSynthFrame();
+    void hideSynthControls();
+    void setSynthFunct();
+    void changeSynth(int delta);
+    void moveSynthSelection(int direction);
+    void applySynthChange(uint32_t refresh);
+    bool isSynthPageOpen() const { return synthPage != 0; }
+
+    uint8_t synthPage = 0;
+    uint8_t synthColumn = 0;
+    strInstrument* synthInstrument = nullptr; // the presets chosen belong to this one
+    hControl synthBar[8];
+    strBarData synthBarData[8];
+    hControl synthFrame = -1;
+    strFrameData synthFrameData;
+    char synthText[8][12];
+
+    //----------------------------------
     // spectrum + points
 
     enum enOverwriteSliceSource
