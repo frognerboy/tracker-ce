@@ -1,7 +1,9 @@
 #ifndef MT_STRUCTS_H
 #define MT_STRUCTS_H
 
+#include "soundEqParams.h"
 #include "waveSynthParams.h"
+#include <cstddef>
 #include "config.h"
 #include "mtEnvelopeGenerator.h"
 #include <stdint.h>
@@ -248,6 +250,7 @@ constexpr uint32_t LFO_FINETUNE_SEND_MASK = 0b00000000000010000000000000000000;
 constexpr uint32_t REVERB_SEND_MASK = 0b00000000000100000000000000000000;
 constexpr uint32_t OVERDRIVE_MASK = 0b00000000001000000000000000000000;
 constexpr uint32_t BIT_DEPTH_MASK = 0b00000000010000000000000000000000;
+constexpr uint32_t SOUND_EQ_MASK = 0b00000000100000000000000000000000;
 
 const uint8_t MIN_NOTE_OFFSET = 0;
 const uint8_t MAX_NOTE_OFFSET = 13;
@@ -601,6 +604,9 @@ enum SaturationType
 struct strInstrument
 {
     uint8_t isActive;
+    // The equaliser lies in bytes that were not used, so that the file stays the same. Use
+    // getSoundEq() and setSoundEq().
+    uint8_t eqLow[3];
 
     struct strSampleBankSlot
     {
@@ -622,10 +628,12 @@ struct strInstrument
     void setStreamPreferred(bool streamed) { name[3] = streamed ? kStreamPrefMagic : 0; }
 
     uint8_t playMode;
+    uint8_t eqCheck;
     uint16_t startPoint;
     uint16_t loopPoint1;
     uint16_t loopPoint2;
     uint16_t endPoint;
+    uint8_t eqHigh[2];
 
     uint32_t wavetableCurrentWindow;
     //    uint16_t wavetableSync;
@@ -672,6 +680,7 @@ struct strInstrument
     int8_t fineTune;
 
     uint8_t volume;
+    uint8_t eqCut;
 
     uint16_t glide;
     int16_t panning; // = 50;
@@ -745,6 +754,23 @@ struct strInstrument
         playbackFlags = on ? (playbackFlags | bit) : (playbackFlags & ~bit);
     }
 
+    SoundEqParams getSoundEq() const
+    {
+        const SoundEqParams eq = { eqLow[0], (int8_t)eqLow[1], (int8_t)eqLow[2],
+                                   (int8_t)eqHigh[0], (int8_t)eqHigh[1], eqCut };
+        return eq.isValid() && eq.check() == eqCheck ? eq : SoundEqParams{};
+    }
+    void setSoundEq(const SoundEqParams& eq)
+    {
+        eqLow[0] = eq.lowCut;
+        eqLow[1] = eq.low;
+        eqLow[2] = eq.mid;
+        eqHigh[0] = eq.midFreq;
+        eqHigh[1] = eq.high;
+        eqCut = eq.highCut;
+        eqCheck = eq.check();
+    }
+
     static constexpr uint8_t kEnvEnableWtPosBit = 0x01;
     static constexpr uint8_t kEnvEnableGranLenBit = 0x02;
 
@@ -799,6 +825,9 @@ struct strInstrument
     }
 };
 static_assert(sizeof(strInstrument) == 372, "strInstrument size must remain 372 bytes");
+static_assert(offsetof(strInstrument, sample) == 4 && offsetof(strInstrument, startPoint) == 62 &&
+              offsetof(strInstrument, wavetableCurrentWindow) == 72 &&
+              offsetof(strInstrument, glide) == 258);
 
 //----------------------------------------------------------------------------------
 const strInstrument defaultInstrumentParams = {

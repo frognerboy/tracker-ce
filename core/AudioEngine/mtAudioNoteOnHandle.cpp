@@ -32,6 +32,8 @@ uint8_t playerEngine ::noteOn(uint8_t instr_idx, int8_t note, int8_t _velocity)
 
     handleNoteOnFilter();
 
+    modSoundEq(true);
+
     handleNoteOnGain();
 
     handleNoteOnPanning();
@@ -107,6 +109,8 @@ AUDIO_CORE_RAM uint8_t playerEngine ::noteOn(uint8_t instr_idx,
     handleInitFxNoteOnAllEnvelopes();
 
     handleFxNoteOnFilter();
+
+    modSoundEq(true);
 
     handleFxNoteOnGain();
 

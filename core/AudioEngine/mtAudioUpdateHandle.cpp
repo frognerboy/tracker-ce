@@ -58,6 +58,8 @@ AUDIO_CORE_RAM void playerEngine::update()
         handleUpdateRefreshDelay();
         handleUpdateRefreshReverb();
         handleUpdateRefreshOverdrive();
+
+        handleUpdateRefreshSoundEq();
         handleUpdateRefreshBitDepth();
         handleUpdateRefreshGranLen();
         handleUpdateRefreshGranWave();
@@ -520,6 +522,15 @@ inline void playerEngine::handleUpdateRefreshOverdrive()
         }
 
         modOverdrive(overdrive);
+    }
+}
+
+inline void playerEngine::handleUpdateRefreshSoundEq()
+{
+    if (refreshRegister & SOUND_EQ_MASK)
+    {
+        refreshRegister &= (~SOUND_EQ_MASK);
+        modSoundEq(false);
     }
 }
 

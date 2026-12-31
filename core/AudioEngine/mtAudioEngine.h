@@ -79,6 +79,19 @@ class audioEngine
     void setDelayFeedback(uint8_t value);
     void setDelayTime(uint16_t value);
     int getDelayTime();
+
+    struct EqAudition
+    {
+        bool isOn;
+        uint8_t instrument;
+        SoundEqParams params;
+        float gain;
+    };
+    EqAudition eqAudition = {};
+    void setEqAudition(bool isOn,
+                       uint8_t instrument = 0,
+                       const SoundEqParams& params = {},
+                       float gain = 1.0f);
     void setDelayFilterFrequency(uint16_t value);
     void setReverbSize(float value);
     void setReverbDamp(float value);
@@ -303,6 +316,9 @@ class playerEngine
     void modCutoff(float value);
     void modResonance(float value);
     void modOverdrive(uint8_t value);
+    void modSoundEq(bool isNewNote);
+    // Null when this voice does not play the instrument now
+    const SoundEq* getEqOf(uint8_t instrument);
     void modBitDepth(uint8_t value);
 
     void modSeqPoints(uint32_t sp, uint32_t ep, uint8_t fx_n);
@@ -684,6 +700,7 @@ class playerEngine
     void handleUpdateRefreshDelay();
     void handleUpdateRefreshReverb();
     inline void handleUpdateRefreshOverdrive();
+    inline void handleUpdateRefreshSoundEq();
     inline void handleUpdateRefreshBitDepth();
     inline void handleUpdateRefreshWtPos();
     inline void handleUpdateRefreshGranPos();

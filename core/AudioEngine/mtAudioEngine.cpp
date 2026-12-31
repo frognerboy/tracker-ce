@@ -993,6 +993,18 @@ void audioEngine::setDelayTime(uint16_t value)
     delay->setTime(value);
 }
 
+// Lets an instrument be heard with another equaliser than its own, or with its own again.
+void audioEngine::setEqAudition(bool isOn, uint8_t instrument, const SoundEqParams& params, float gain)
+{
+    AudioNoInterrupts();
+    eqAudition = { isOn, instrument, params, gain };
+    AudioInterrupts();
+    for (int i = 0; i < kVoices; i++)
+    {
+        instrumentPlayer[i].setRefreshBit(SOUND_EQ_MASK);
+    }
+}
+
 int audioEngine::getDelayTime()
 {
     return delay->getTime();
@@ -1773,6 +1785,24 @@ AUDIO_CORE_RAM void playerEngine ::modOverdrive(uint8_t value)
     }
 }
 
+AUDIO_CORE_RAM void playerEngine::modSoundEq(bool isNewNote)
+{
+    const audioEngine::EqAudition& audition = engine.eqAudition;
+    const bool isOther = audition.isOn && audition.instrument == currentInstrument_idx;
+    const SoundEqParams params =
+      isOther ? audition.params : mtProject.instrument[currentInstrument_idx].getSoundEq();
+    for (int channel = 0; channel < (int)ampPtr.size(); channel++)
+    {
+        ampPtr[channel]->getEq().set(params, isNewNote, isOther ? audition.gain : 1.0f);
+    }
+}
+
+const SoundEq* playerEngine::getEqOf(uint8_t instrument)
+{
+    return currentInstrument_idx == instrument && playMemPtr[0]->isPlaying() ? &ampPtr[0]->getEq()
+                                                                             : nullptr;
+}
+
 AUDIO_CORE_RAM void playerEngine ::modBitDepth(uint8_t value)
 {
     for (int channel = 0; channel < (int)bitDepthPtr.size(); channel++)
@@ -2115,6 +2145,10 @@ uint8_t playerEngine ::noteOnWithoutInstrument(std::vector<int16_t*> addr,
     modReverbSend(AMP_MUTED);
     modBitDepth(BIT_DEPTH_MAX);
     modOverdrive(OVERDRIVE_DISABLED);
+    for (AudioAmplifier* amplifier : ampPtr)
+    {
+        amplifier->getEq().set({}, true);
+    }
 
     engine.setLimiterAttack(300);
     engine.setLimiterRelease(10);
