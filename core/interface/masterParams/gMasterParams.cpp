@@ -870,8 +870,8 @@ void cMasterParams::showEqualizerScreen()
     display.setControlText(label[4], "9900 Hz");
     display.setControlText(label[5], " ");
     display.setControlText2(label[5], " ");
-    display.setControlText(label[6], " ");
-    display.setControlText2(label[6], " ");
+    display.setControlText(label[6], "Console");
+    display.setControlText2(label[6], getConsoleName());
     display.setControlText(label[7], "Back");
     display.setControlText2(label[7], " ");
 

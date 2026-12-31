@@ -96,7 +96,11 @@ Tape::Machine Tape::makeMachine(const Settings& settings)
 
     // -12 dB to +10 dB, 0 at 50
     const float recorded = (knob < 50 ? 0.24f : 0.2f) * (knob - 50);
-    const float drive = recorded + speed.headroom;
+    // A modern tape, as BASF SM 900, takes 3 dB more before it bends. With less bias than it should
+    // have, a tape is brighter and bends earlier; with more it is darker and cleaner.
+    const bool isModern = settings.type == k900;
+    const float bias = clamp<int>(settings.bias, -5, 5);
+    const float drive = recorded + speed.headroom - (isModern ? 3.0f : 0.0f) - 0.5f * bias;
 
     Machine m;
     m.isOn = settings.drive > 0;
@@ -114,7 +118,8 @@ Tape::Machine Tape::makeMachine(const Settings& settings)
     m.wet = mix;
     m.dry = (1.0f - mix) / ratio(loss - 1.5f);
     m.topA = 1.0f + mix * (speed.topA - 1.0f);
-    m.topB = mix * speed.topB;
+    // At 10 kHz about half a dB for each step
+    m.topB = mix * (speed.topB + (bias < 0.0f ? 0.062f : 0.036f) * bias);
 
     // From level to like the machine, and from there on only more of the bump
     const float amount = std::min(bump, 1.0f);
@@ -134,7 +139,7 @@ Tape::Machine Tape::makeMachine(const Settings& settings)
     if (settings.hiss > 0)
     {
         // On a tape that is recorded louder there is less of it.
-        const float dB = speed.hiss + (std::min<uint8_t>(settings.hiss, 100) - 50) * 0.36f - recorded;
+        const float dB = speed.hiss + (isModern ? 0.5f : 0.0f) + (std::min<uint8_t>(settings.hiss, 100) - 50) * 0.36f - recorded;
         m.hiss = 32768.0f * 1.38f * ratio(dB) * output * mix;
     }
     return m;

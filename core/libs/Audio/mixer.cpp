@@ -47,11 +47,83 @@ static void finishMix(int16_t* out, int32_t* mix, SaturationType saturationType,
 }
 
 #ifdef AUDIO_NULL_IS_SILENCE
+AUDIO_CORE_RAM void AudioMixerBase::finishAndTransmit(
+  AudioMixerBase* mixer, int32_t* mix, bool hasSound, SaturationType saturationType, Tape* tape)
+{
+    if (!hasSound && (tape == nullptr || !tape->isRinging()))
+    {
+        return;
+    }
+    audio_block_t* out = allocate();
+    if (out == nullptr)
+    {
+        return;
+    }
+    finishMix(out->data, mix, saturationType, tape);
+    mixer->transmit(out);
+    release(out);
+}
+
+AUDIO_CORE_RAM void AudioMixerBase::mixWithConsole(audio_block_t** in,
+                                                   int size,
+                                                   int32_t* multiplier,
+                                                   int32_t* previousMultiplier,
+                                                   SaturationType saturationType,
+                                                   Tape* tape,
+                                                   ConsoleLink& link,
+                                                   bool isLeft)
+{
+    int32_t right[AUDIO_BLOCK_SAMPLES];
+    int32_t* const sum = isLeft ? link.left : right;
+    bool hasSound = false;
+    for (int channel = 0; channel < size; channel++)
+    {
+        if (in[channel] == nullptr)
+        {
+            continue;
+        }
+        if (hasSound)
+        {
+            applyGainThenAdd(
+              sum, in[channel]->data, multiplier[channel], previousMultiplier[channel]);
+        }
+        else
+        {
+            applyGainAndCopy(
+              sum, in[channel]->data, multiplier[channel], previousMultiplier[channel]);
+        }
+        hasSound = true;
+        release(in[channel]);
+    }
+    if (!hasSound)
+    {
+        memset(sum, 0, AUDIO_BLOCK_SAMPLES * sizeof(int32_t));
+    }
+    if (isLeft)
+    {
+        link.hasLeft = hasSound;
+        link.leftMixer = this;
+        link.leftSaturation = saturationType;
+        link.leftTape = tape;
+        return;
+    }
+
+    const bool hasAny = hasSound || link.hasLeft || link.console.isRinging();
+    if (hasAny)
+    {
+        link.console.process(link.left, right);
+    }
+    finishAndTransmit(link.leftMixer, link.left, hasAny, link.leftSaturation, link.leftTape);
+    finishAndTransmit(this, right, hasAny, saturationType, tape);
+}
+
 AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
                                         int32_t* multiplier,
                                         int32_t* previousMultiplier,
                                         SaturationType saturationType,
-                                        Tape* tape)
+                                        Tape* tape,
+                                        ConsoleLink* link,
+                                        bool isLeft)
 {
     constexpr int kMaxMixerInputs = 21;
     audio_block_t* in[kMaxMixerInputs];
@@ -77,6 +149,19 @@ AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
             contributors++;
         }
         in[channel] = block;
+    }
+    if (link != nullptr)
+    {
+        if (isLeft)
+        {
+            link->isUsed = link->console.isOn();
+        }
+        if (link->isUsed)
+        {
+            mixWithConsole(
+              in, size, multiplier, previousMultiplier, saturationType, tape, *link, isLeft);
+            return;
+        }
     }
     if (contributors == 0)
     {
@@ -158,7 +243,8 @@ AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
         TapeTransport::nextBlock();
     }
     static_assert(mixerSize <= 21, "AudioMixerBase::mix has room for 21 inputs");
-    this->mix(mixerSize, multiplier, previousMultiplier, saturationType, tape);
+    this->mix(
+      mixerSize, multiplier, previousMultiplier, saturationType, tape, link, isLeft);
 }
 #else
 template<int mixerSize>

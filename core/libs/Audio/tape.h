@@ -20,8 +20,12 @@ class Tape
   public:
     enum Speed : uint8_t { k30ips, k15ips, k7ips, kCassette, kSpeedsCount };
 
+    enum Type : uint8_t { k456, k900 };
+
     struct Settings
     {
+        uint8_t type = k456;
+        int8_t bias = 0;     // -5 to 5 dB away from what the tape asks for
         uint8_t drive = 0;   // 0-100, 0 = no tape at all, 50 = as in the manual
         uint8_t speed = k15ips;
         uint8_t bump = 50;   // 0-100, 0 = level, 50 = like the machine

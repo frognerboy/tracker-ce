@@ -949,7 +949,21 @@ enum MaxTracksMode : uint8_t
     kMaxTracksModeDefault = kMaxTracks16,
 };
 
-// Tape and Wobble on the master
+// Tape, Wobble and the console equaliser on the master. Projects hold them in this order.
+enum ConsoleChannelParameter : uint8_t
+{
+    kConsoleLowCut,
+    kConsoleLow,
+    kConsoleMid,
+    kConsoleMid2,
+    kConsoleHigh,
+    kConsoleDrive,
+    kConsoleLowFreq,
+    kConsoleMidFreq,
+    kConsoleMid2Freq,
+    kConsoleHighFreq,
+    kConsoleChannelParametersCount
+};
 enum TapeParameter : uint8_t
 {
     kTapeDrive,
@@ -964,7 +978,22 @@ enum TapeParameter : uint8_t
     kTapeWowSpeed,
     kTapeFlutter,
     kTapeDrift,
-    kTapeParametersCount
+    kTapeType,
+    kTapeBias,
+
+    kConsoleType,
+    kConsoleColour,
+    kConsoleOutput,
+    kConsoleSplit, // see ConsoleSplit
+    kConsoleChannel,                                              // both, or the middle
+    kConsoleSide = kConsoleChannel + kConsoleChannelParametersCount, // the same again
+    kTapeParametersCount = kConsoleSide + kConsoleChannelParametersCount
+};
+enum ConsoleSplit : uint8_t
+{
+    kConsoleStereo,
+    kConsoleMidSide,
+    kConsoleStereoAgain // the settings of the sides are kept
 };
 struct TapeRange
 {
@@ -983,6 +1012,35 @@ inline constexpr TapeRange kTapeRanges[kTapeParametersCount] = {
     { 0, 100, 50 },  // speed of the wow
     { 0, 100, 50 },  // flutter
     { 0, 100, 50 },  // drift
+    { 0, 1, 0 },     // 456, 900
+    { -5, 5, 0 },    // bias, dB
+
+    { 0, 2, 0 },     // off, N, S
+    { 0, 100, 50 },  // colour
+    { -24, 24, 0 },  // output, half dB
+    { 0, 2, 0 },     // ConsoleSplit
+
+    { 0, 4, 0 },     // low cut, 0 = off
+    { -32, 32, 0 },  // low, half dB
+    { -32, 32, 0 },  // mid
+    { -32, 32, 0 },  // mid 2
+    { -32, 32, 0 },  // high
+    { 0, 100, 0 },   // drive, 0 = off
+    { 0, 3, 2 },     // the frequencies of these
+    { 0, 5, 1 },
+    { 0, 5, 3 },
+    { 0, 2, 1 },
+
+    { 0, 4, 0 },     // and the same for the sides
+    { -32, 32, 0 },
+    { -32, 32, 0 },
+    { -32, 32, 0 },
+    { -32, 32, 0 },
+    { 0, 100, 0 },
+    { 0, 3, 2 },
+    { 0, 5, 1 },
+    { 0, 5, 3 },
+    { 0, 2, 1 },
 };
 
 struct strMtValues
@@ -1098,6 +1156,7 @@ struct strMtValues
         uint8_t offset = 0;
         uint8_t reserved[7] = { 0, 0, 0, 0, 0, 0, 0 };
     } midiInstrument[kMidiInstrumentsCount];
+    static_assert(kTapeParametersCount <= kMidiInstrumentsCount * 7);
 
     // Master effects that are newer than the file format live in spare bytes, as the distance from
     // their defaults. Projects without them hold zeros here.

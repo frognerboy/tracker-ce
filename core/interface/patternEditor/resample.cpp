@@ -239,6 +239,18 @@ void Resample::setMaster(bool isRecording)
     }
     Tape::restart();
 
+    ConsoleEq* const console = engine.getMixerAndFx()->getConsole();
+    if (hasLimiter) // everything on Master
+    {
+        // A mono sound stays mono, and takes half the memory.
+        engine.refreshConsole(isRecording);
+    }
+    else
+    {
+        console->set({});
+    }
+    console->restart();
+
     engine.resetLimiter();
     engine.setLimiterThreshold(hasLimiter ? mtProject.values.limiterThreshold : LIMITER_THRESHOLD_MAX);
     engine.setLimiterSidechain(hasLimiter ? mtProject.values.limiterSidechain : 0);
@@ -465,7 +477,11 @@ void Resample::keep()
     newFileManager.setActualPatternStructChanged();
     mtProject.values.lastUsedInstrument = slot;
 
-    if ((sound == kTape || sound == kAll) && mtProject.values.getTape(kTapeDrive) > 0)
+    if (sound == kAll && mtProject.values.getTape(kConsoleType) != ConsoleEq::kOff)
+    {
+        mtPopups.show(0, "Master is in the sample now.", "Its console and tape still add their own.", 4);
+    }
+    else if ((sound == kTape || sound == kAll) && mtProject.values.getTape(kTapeDrive) > 0)
     {
         mtPopups.show(0, "The tape is in the sample now.", "Tape on Master still adds its own.", 4);
     }

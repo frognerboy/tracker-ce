@@ -42,6 +42,7 @@ class MixerAndFxs
     AudioMixer<kTrackAndSendsMixerInputs>* getTracksAndSendsMixer(MixerAndFxChannelType channel);
     AudioEffectShortDelay* getDelay();
     Tape* getTape(MixerAndFxChannelType channel) { return &masterTape[(int)channel]; }
+    ConsoleEq* getConsole();
     AudioEffectPolyverb* getPolyverb();
     AudioAnalyzeRMS* getDelayRMS(MixerAndFxChannelType channel);
     AudioAnalyzeRMS* getPolyverbRMS(MixerAndFxChannelType channel);

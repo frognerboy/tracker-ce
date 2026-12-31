@@ -422,13 +422,17 @@ uint8_t cProjectEditor::loadProjectValues()
     // Tape and Wobble took their places on the Master screen. The values stay in the file.
     masterEnhancer.changeBassBoost(0);
     masterEnhancer.changeStereoBoost(0);
-    auto& tapeStorage = mtProject.values.midiInstrument[1];
-    if (tapeStorage.channel > 16)
+    for (int i = 1; i <= (kTapeParametersCount - 1) / 7; i++)
     {
-        // Very old projects can have anything at all here.
-        memset(tapeStorage.reserved, 0, sizeof(tapeStorage.reserved));
+        auto& storage = mtProject.values.midiInstrument[i];
+        if (storage.channel > 16)
+        {
+            // Very old projects can have anything at all here.
+            memset(storage.reserved, 0, sizeof(storage.reserved));
+        }
     }
     engine.refreshTape();
+    engine.refreshConsole();
     engine.refreshDelayVolume();
     engine.refreshReverbVolume();
     engine.refreshTrackVolume();

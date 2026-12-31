@@ -232,6 +232,7 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
 
     setSaturationType((SaturationType)mtProject.values.saturationType);
     refreshTape();
+    refreshConsole();
 
     codec->setMasterVolume(mtConfig.audioCodecConfig.volume / 100.0f);
     setPreviewVolume(mtConfig.general.previewVolume);
@@ -1572,6 +1573,8 @@ void audioEngine::refreshTape()
     const auto value = [](TapeParameter parameter) { return mtProject.values.getTape(parameter); };
 
     Tape::Settings tape;
+    tape.type = value(kTapeType);
+    tape.bias = value(kTapeBias);
     tape.drive = value(kTapeDrive);
     tape.speed = value(kTapeSpeed);
     tape.bump = value(kTapeBump);
@@ -1588,6 +1591,35 @@ void audioEngine::refreshTape()
     wobble.flutter = value(kTapeFlutter);
     wobble.drift = value(kTapeDrift);
     TapeTransport::setWobble(wobble);
+}
+
+void audioEngine::refreshConsole(bool isExact)
+{
+    const auto value = [](int parameter)
+    { return mtProject.values.getTape((TapeParameter)parameter); };
+
+    ConsoleEq::Settings settings;
+    settings.type = value(kConsoleType);
+    settings.colour = value(kConsoleColour);
+    settings.output = value(kConsoleOutput);
+    settings.isMidSide = value(kConsoleSplit) == kConsoleMidSide;
+    settings.isExact = isExact;
+    int first = kConsoleChannel;
+    for (ConsoleEq::Channel& channel : settings.channel)
+    {
+        channel.lowCut = value(first + kConsoleLowCut);
+        channel.low = value(first + kConsoleLow);
+        channel.mid = value(first + kConsoleMid);
+        channel.mid2 = value(first + kConsoleMid2);
+        channel.high = value(first + kConsoleHigh);
+        channel.drive = value(first + kConsoleDrive);
+        channel.lowFreq = value(first + kConsoleLowFreq);
+        channel.midFreq = value(first + kConsoleMidFreq);
+        channel.mid2Freq = value(first + kConsoleMid2Freq);
+        channel.highFreq = value(first + kConsoleHighFreq);
+        first = kConsoleSide;
+    }
+    getMixerAndFx()->getConsole()->set(settings);
 }
 
 void audioEngine::setSaturationType(SaturationType type)

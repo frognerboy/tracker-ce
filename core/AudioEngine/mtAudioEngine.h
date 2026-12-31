@@ -103,6 +103,8 @@ class audioEngine
     void setLimiterThreshold(uint16_t threshold);
     void setLimiterSidechain(uint8_t sidechain);
     void refreshTape(); // Tape and Wobble as they are in the project
+    // And the console equaliser. isExact: without the small differences between left and right
+    void refreshConsole(bool isExact = false);
 #ifdef FEATURE_SYNTH
     enum SynthValuesSource
     {

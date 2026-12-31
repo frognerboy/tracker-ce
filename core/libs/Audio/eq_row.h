@@ -165,6 +165,18 @@ class Row
         isLastOfGlide = blocksToGlide == 0;
         return part;
     }
+    // Left and right become middle and side, or the other way round, in what they remember.
+    static void swapMidSide(Row& a, Row& b, bool isToMidSide)
+    {
+        const float scale = isToMidSide ? 0.5f : 1.0f;
+        for (int i = 0; i <= kBands; i++)
+        {
+            const Memory one = a.memory[i], other = b.memory[i];
+            a.memory[i] = { (one.last + other.last) * scale, (one.before + other.before) * scale };
+            b.memory[i] = { (one.last - other.last) * scale, (one.before - other.before) * scale };
+        }
+    }
+
     bool isGliding() const { return blocksToGlide != 0; }
     bool hasBands() const { return bandsOn != 0; }
 

@@ -85,6 +85,8 @@ float playerEngine::getRMSValue() { return -1; }
 
 static int refreshes = 0;
 void audioEngine::refreshTape() { refreshes++; }
+static int consoleRefreshes = 0;
+void audioEngine::refreshConsole(bool) { consoleRefreshes++; }
 
 static strMtValues& values() { return mtProject.values; }
 static Control& label(int i) { return controls[masterParams.label[i]]; }
@@ -168,11 +170,11 @@ int main()
 
     printf("Tape page: the same key again\n");
     press(interfaceButton6);
-    CHECK(title == "Master Tape" && frame() == 0);
+    CHECK(title == "Master Tape 1/2" && frame() == 0);
     for (int i = 0; i < 8; i++)
         printf("  %s: %s, bar %d%s\n", label(i).text.c_str(), label(i).text2.c_str(), bar(i).value, bar(i).isShown ? "" : " hidden");
     CHECK(label(0).text2 == "38" && label(1).text2 == "15 ips" && label(2).text2 == "50" && label(3).text2 == "0");
-    CHECK(label(4).text2 == "100%" && label(5).text2 == "0 dB" && label(6).text2 == "Off" && label(7).text == "Back");
+    CHECK(label(4).text2 == "100%" && label(5).text2 == "0 dB" && label(6).text2 == "Off" && label(7).text == "More");
     CHECK(bar(3).value == 50 && bar(5).value == 50 && !bar(1).isShown && !bar(7).isShown);
     Control& list = controls[m.delaySyncEnableList];
     CHECK(list.isShown && ((strList*)list.data)->length == 4 && list.value == 1);
@@ -198,9 +200,13 @@ int main()
     CHECK(label(1).text2 == "Cassette");
     press(interfaceButtonDelete);
     CHECK(label(1).text2 == "15 ips");
-    for (int i = 0; i < 12; i++)
+    for (int i = 0; i < 5; i++)
         press(interfaceButtonRight);
-    CHECK(frame() == 6);
+    CHECK(frame() == 6 && title == "Master Tape 1/2");
+    press(interfaceButtonRight);
+    CHECK(frame() == 0 && title == "Master Tape 2/2");
+    press(interfaceButtonLeft);
+    CHECK(frame() == 6 && title == "Master Tape 1/2");
     press(interfaceButtonUp);
     CHECK(label(6).text2 == "1" && values().getTape(kTapeHiss) == 1);
     press(interfaceButtonLeft);
@@ -216,6 +222,8 @@ int main()
 
     printf("Back, and the lists of the other pages are as they were\n");
     press(interfaceButton7);
+    CHECK(title == "Master Tape 2/2");
+    press(interfaceButton7);
     CHECK(title.find("Master 1") == 0 && m.tapeScreen == 0 && label(6).text2 == "50" && !list.isShown && m.selectedPlace == 6);
     m.switchToDelayScreen();
     CHECK(list.data == &m.syncEnableData && list.isShown);
@@ -224,30 +232,113 @@ int main()
     printf("Wobble page\n");
     press(interfaceButton7);
     press(interfaceButton7);
-    CHECK(title == "Master Wobble");
+    CHECK(title == "Master Tape 2/2");
     for (int i = 0; i < 8; i++)
         printf("  %s: %s, bar %d%s\n", label(i).text.c_str(), label(i).text2.c_str(), bar(i).value, bar(i).isShown ? "" : " hidden");
-    CHECK(label(0).text2 == "20" && label(1).text2 == "50" && label(2).text2 == "0.55 Hz" && label(5).text == " ");
-    CHECK(!list.isShown && bar(1).isShown && !bar(5).isShown && controls[m.blankSpaceCover[0]].x == 502);
-    CHECK(!press(interfaceButton5) && !press(interfaceButton6));
-    press(interfaceButton2);
+    CHECK(label(0).text2 == "456" && label(1).text2 == "0 dB" && label(2).text2 == "20" && label(3).text2 == "50" &&
+          label(4).text2 == "0.55 Hz" && label(7).text == "Back");
+    CHECK(!list.isShown && bar(1).isShown && !bar(7).isShown && controls[m.blankSpaceCover[0]].x == 702);
+    press(interfaceButton4);
     turn(100);
-    CHECK(label(2).text2 == "4.40 Hz");
+    CHECK(label(4).text2 == "4.40 Hz");
     turn(-100);
-    CHECK(label(2).text2 == "0.07 Hz");
+    CHECK(label(4).text2 == "0.07 Hz");
+    press(interfaceButton0);
+    CHECK(label(0).text2 == "456");
+    press(interfaceButton0);
+    CHECK(label(0).text2 == "900" && values().getTape(kTapeType) == 1);
+    press(interfaceButton1);
+    turn(-9);
+    CHECK(label(1).text2 == "-5 dB");
+    press(interfaceButtonDelete);
+    CHECK(label(1).text2 == "0 dB");
+    press(interfaceButton4);
 
     printf("The Master key goes on to the mixer and comes back here\n");
     m.switchScreen();
     CHECK(m.displayType == cMasterParams::displayMode::mixer);
     m.switchScreen();
     m.switchScreen();
-    CHECK(title == "Master Wobble" && frame() == 2);
+    CHECK(title == "Master Tape 2/2" && frame() == 4);
+
+    printf("Console\n");
+    {
+        m.switchToMaster();
+        press(interfaceButton4);
+        CHECK(title == "Master EQ" && label(6).text == "Console" && label(6).text2 == "Off");
+        press(interfaceButton6);
+        CHECK(title == "Console EQ 1/2" && !m.isEqualizerScreen && frame() == 0 && label(0).text2 == "Off");
+        const int tapes = refreshes;
+        turn(7); // one at a time
+        CHECK(label(0).text2 == "N Type" && consoleRefreshes == 1 && refreshes == tapes);
+        press(interfaceButton1);
+        turn(1);
+        CHECK(label(1).text2 == "45 Hz");
+        press(interfaceButton2);
+        turn(5);
+        CHECK(label(2).text2 == "+2.5 dB");
+        CHECK(values().getTape((TapeParameter)(kConsoleChannel + kConsoleLow)) == 5);
+        press(interfaceButton6);
+        turn(40);
+        press(interfaceButton7);
+        CHECK(title == "Console EQ 2/2" && label(0).text2 == "Stereo" && label(7).text == "Back");
+        for (int i = 0; i < 8; i++)
+            printf("  %s: %s, bar %d\n", label(i).text.c_str(), label(i).text2.c_str(), bar(i).value);
+        CHECK(label(1).text2 == "110 Hz" && label(2).text2 == "700 Hz" && label(3).text2 == "3.2 kHz" && label(4).text2 == "12 kHz");
+        press(interfaceButton4);
+        turn(1);
+        CHECK(label(4).text2 == "16 kHz");
+
+        // Apart: the sides start as the middle
+        press(interfaceButton0);
+        press(interfaceButton0);
+        CHECK(title == "Console EQ 2/2   Middle" && values().getTape(kConsoleSplit) == kConsoleMidSide);
+        bool isSame = true;
+        for (int i = 0; i < kConsoleChannelParametersCount; i++)
+            isSame = isSame && values().getTape((TapeParameter)(kConsoleSide + i)) == values().getTape((TapeParameter)(kConsoleChannel + i));
+        CHECK(isSame);
+        press(interfaceButton0);
+        CHECK(title == "Console EQ 2/2   Sides");
+        press(interfaceButtonLeft);
+        CHECK(title == "Console EQ 1/2   Sides" && frame() == 6 && label(6).text2 == "40");
+        turn(-10);
+        press(interfaceButton2);
+        turn(-15);
+        CHECK(label(2).text2 == "-5.0 dB" && values().getTape((TapeParameter)(kConsoleSide + kConsoleLow)) == -10 &&
+              values().getTape((TapeParameter)(kConsoleChannel + kConsoleLow)) == 5 &&
+              values().getTape((TapeParameter)(kConsoleSide + kConsoleDrive)) == 30);
+        // Together and apart again: nothing is lost
+        press(interfaceButton7);
+        press(interfaceButton0);
+        CHECK(title == "Console EQ 2/2" && values().getTape(kConsoleSplit) == kConsoleStereoAgain);
+        press(interfaceButton0);
+        press(interfaceButton0);
+        CHECK(title == "Console EQ 2/2   Sides" && values().getTape((TapeParameter)(kConsoleSide + kConsoleLow)) == -10);
+        press(interfaceButtonDelete);
+        CHECK(title == "Console EQ 2/2");
+
+        // The other console has other frequencies
+        press(interfaceButtonLeft);
+        press(interfaceButton0);
+        press(interfaceButton0);
+        CHECK(label(0).text2 == "S Type" && label(1).text2 == "30 Hz");
+        m.switchScreen();
+        m.switchScreen();
+        m.switchScreen();
+        CHECK(title == "Console EQ 1/2");
+        press(interfaceButton7);
+        press(interfaceButton7);
+        CHECK(title.find("Master 1") == 0);
+        press(interfaceButton4);
+        CHECK(label(6).text2 == "S Type");
+    }
 
     printf("Every knob on both pages, up and down, and back to its default\n");
     {
         bool isRight = true;
         size_t longest = 0;
-        for (int screen : { cMasterParams::kTapeScreen, cMasterParams::kWobbleScreen })
+        for (int screen : { cMasterParams::kTapeScreen, cMasterParams::kWobbleScreen, cMasterParams::kConsoleScreen,
+                             cMasterParams::kConsoleMoreScreen })
         {
             m.switchToMaster();
             m.switchToTapeScreen(screen);
@@ -264,7 +355,7 @@ int main()
             }
         }
         for (int i = 0; i < kTapeParametersCount; i++)
-            isRight = isRight && values().getTape((TapeParameter)i) == kTapeRanges[i].standard;
+            isRight = isRight && (values().getTape((TapeParameter)i) == kTapeRanges[i].standard || i >= kConsoleSide || i == kConsoleSplit);
         printf("  the longest text has %d letters\n", (int)longest);
         CHECK(isRight && longest <= 10);
     }

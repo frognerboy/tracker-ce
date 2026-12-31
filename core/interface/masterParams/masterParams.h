@@ -128,15 +128,23 @@ class cMasterParams : public ModuleBase
     {
         kNoTapeScreen,
         kTapeScreen,
-        kWobbleScreen,
+        kWobbleScreen, // with the type and the bias of the tape
+        kConsoleScreen,
+        kConsoleMoreScreen,
         kTapeScreensCount
     };
     uint8_t tapeScreen = kNoTapeScreen;
     uint8_t tapeScreenBeforeMasterPress = kNoTapeScreen;
-    uint8_t selectedPlaceTape[kTapeScreensCount] = {};
+    uint8_t selectedPlaceTape[kTapeScreensCount] = { 0, 0, 2 }; // by TapeScreen
     void switchToTapeScreen(uint8_t screen);
     void showTapeScreen();
+    const char* getConsoleName() const;
+    void showTapeTitle();
     void showTapeValue(int column);
+    void showAllTapeValues();
+    void showChangedTapeValue(int column);
+    void moveTapeColumn(int direction);
+    char tapeTitle[32];
     void refreshTapeFrame();
     int getTapeColumns() const;
     // Turns the selected knob, or puts it back to its default

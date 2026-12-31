@@ -28,10 +28,26 @@
 #define audio_mixer_h_
 
 #include "AudioStream.h"
+#include "console_eq.h"
 #include "dspApplyGain.h"
 #include "tape.h"
 #include "tape_transport.h"
 #include "util_math.h"
+
+class AudioMixerBase;
+
+// The console equaliser between the two mixers of the master. It needs both channels at once, so the
+// left mixer leaves its sum here, and the right one, which comes next, finishes both.
+struct ConsoleLink
+{
+    ConsoleEq console;
+    AudioMixerBase* leftMixer = nullptr;
+    SaturationType leftSaturation = SaturationType::kHardClip;
+    Tape* leftTape = nullptr;
+    int32_t left[AUDIO_BLOCK_SAMPLES];
+    bool isUsed = false; // in this block
+    bool hasLeft = false;
+};
 
 #ifdef AUDIO_NULL_IS_SILENCE
 class AudioMixerBase : public AudioStream
@@ -45,7 +61,21 @@ class AudioMixerBase : public AudioStream
              int32_t* multiplier,
              int32_t* previousMultiplier,
              SaturationType saturationType,
-             Tape* tape);
+             Tape* tape,
+             ConsoleLink* link,
+             bool isLeft);
+
+  private:
+    void mixWithConsole(audio_block_t** in,
+                        int size,
+                        int32_t* multiplier,
+                        int32_t* previousMultiplier,
+                        SaturationType saturationType,
+                        Tape* tape,
+                        ConsoleLink& link,
+                        bool isLeft);
+    static void finishAndTransmit(
+      AudioMixerBase* mixer, int32_t* mix, bool hasSound, SaturationType saturationType, Tape* tape);
 
   public:
     virtual bool isInputSilenced(unsigned int channel) const
@@ -94,6 +124,13 @@ class AudioMixer : public AUDIO_MIXER_PARENT
 
     void setSaturationType(SaturationType type) { saturationType = type; }
 
+    // For the end of the mix, on both sides. Left has to be the one that is updated first.
+    void setConsole(ConsoleLink* newLink, bool isLeftOne)
+    {
+        link = newLink;
+        isLeft = isLeftOne;
+    }
+
     // For the end of the mix. isLeader: also moves the tape on for the voices, once a block
     void setTape(Tape* newTape, bool isLeader)
     {
@@ -112,6 +149,8 @@ class AudioMixer : public AUDIO_MIXER_PARENT
     SaturationType saturationType = SaturationType::kHardClip;
     Tape* tape = nullptr;
     bool isTapeLeader = false;
+    ConsoleLink* link = nullptr;
+    bool isLeft = false;
     int32_t multiplier[mixerSize];
     int32_t previousMultiplier[mixerSize];
     audio_block_t* inputQueueArray[mixerSize];

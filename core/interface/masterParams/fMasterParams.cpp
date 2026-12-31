@@ -639,9 +639,7 @@ static void functLeft()
     }
     else if (MP->tapeScreen)
     {
-        if (MP->selectedPlaceTape[MP->tapeScreen] > 0)
-            MP->selectedPlaceTape[MP->tapeScreen]--;
-        MP->refreshTapeFrame();
+        MP->moveTapeColumn(-1);
     }
     else
     {
@@ -709,9 +707,7 @@ static void functRight()
     }
     else if (MP->tapeScreen)
     {
-        if (MP->selectedPlaceTape[MP->tapeScreen] < MP->getTapeColumns() - 1)
-            MP->selectedPlaceTape[MP->tapeScreen]++;
-        MP->refreshTapeFrame();
+        MP->moveTapeColumn(1);
     }
     else
     {
@@ -1143,6 +1139,11 @@ static void functSelectSaturation()
     }
 }
 
+static void functConsole()
+{
+    MP->switchToTapeScreen(cMasterParams::kConsoleScreen);
+}
+
 static void functSelectTape()
 {
     if (MP->selectedPlace == 6)
@@ -1395,6 +1396,7 @@ void cMasterParams::switchToEqualizerScreen()
     ip->setButtonObj(interfaceButton3, functSelectEqualizerBand);
     ip->setButtonObj(interfaceButton4, functSelectEqualizerBand);
 
+    ip->setButtonObj(interfaceButton6, buttonPress, functConsole);
     ip->setButtonObj(interfaceButton7, buttonPress, functEqualizerCancel);
 
     keyboardManager.deactivateKeyboard();
