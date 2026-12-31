@@ -84,23 +84,9 @@ const PtfxHeader& PtfxManager::getActiveHeader()
     return s_activeHeader;
 }
 
-bool PtfxManager::loadPluginFromPath(const char* filepath, mtEffectModular& modularEffect)
+void PtfxManager::setActiveEntry(const char* filepath, const PtfxHeader& header)
 {
-    if (!filepath || filepath[0] == '\0')
-        return false;
-
-    PtfxHeader           tempHeader{};
-    PtfxInitFunc         initFunc         = nullptr;
-    PtfxSetParamFunc     setParamFunc     = nullptr;
-    PtfxProcessBlockFunc processBlockFunc = nullptr;
-
-    bool loaded = PtfxLoader::loadPlugin(
-      filepath, tempHeader, initFunc, setParamFunc, processBlockFunc);
-
-    if (!loaded)
-        return false;
-
-    memcpy(&s_activeHeader, &tempHeader, sizeof(PtfxHeader));
+    memcpy(&s_activeHeader, &header, sizeof(PtfxHeader));
 
     strncpy(s_activeEntry.filepath, filepath, sizeof(s_activeEntry.filepath) - 1);
     s_activeEntry.filepath[sizeof(s_activeEntry.filepath) - 1] = '\0';
@@ -130,6 +116,42 @@ bool PtfxManager::loadPluginFromPath(const char* filepath, mtEffectModular& modu
     s_hasLoadedPlugin = true;
     s_initialized = true;
     rebuildEffectDisplayNames();
+}
+
+bool PtfxManager::listPlugin(const char* filepath)
+{
+    PtfxHeader header{};
+    if (!filepath || filepath[0] == '\0' || !PtfxLoader::readHeader(filepath, header))
+    {
+        return false;
+    }
+#ifndef PLATFORM_IMX
+    if (header.flags & PTFX_FLAG_IMX_ONLY)
+    {
+        return false;
+    }
+#endif
+    setActiveEntry(filepath, header);
+    return true;
+}
+
+bool PtfxManager::loadPluginFromPath(const char* filepath, mtEffectModular& modularEffect)
+{
+    if (!filepath || filepath[0] == '\0')
+        return false;
+
+    PtfxHeader tempHeader{};
+    PtfxInitFunc initFunc = nullptr;
+    PtfxSetParamFunc setParamFunc = nullptr;
+    PtfxProcessBlockFunc processBlockFunc = nullptr;
+
+    bool loaded =
+      PtfxLoader::loadPlugin(filepath, tempHeader, initFunc, setParamFunc, processBlockFunc);
+
+    if (!loaded)
+        return false;
+
+    setActiveEntry(filepath, tempHeader);
 
     modularEffect.configurePlugin(s_activeHeader,
                                   PtfxLoader::getScratchBuffer(),
@@ -147,7 +169,23 @@ bool PtfxManager::reloadActivePlugin(mtEffectModular& modularEffect)
     if (!s_hasLoadedPlugin || s_activeEntry.filepath[0] == '\0')
         return false;
 
-    return loadPluginFromPath(s_activeEntry.filepath, modularEffect);
+    // loadPluginFromPath writes to the entry it is given
+    char filepath[sizeof(s_activeEntry.filepath)];
+    memcpy(filepath, s_activeEntry.filepath, sizeof(filepath));
+    if (!loadPluginFromPath(filepath, modularEffect))
+        return false;
+
+    // Its .wav file is in the same scratch memory as the code. Whatever used that memory in
+    // the meantime has overwritten both.
+    for (uint8_t i = 0; i < s_activeHeader.num_params && i < 12; i++)
+    {
+        const char* path = PtfxLoader::getSelectedFilePath(i);
+        if (s_activeHeader.params[i].display_type == PARAM_FILE && hasFileExtension(path, "wav"))
+        {
+            PtfxLoader::loadSecondaryWavFile(path);
+        }
+    }
+    return true;
 }
 
 char** PtfxManager::getEffectListNames()

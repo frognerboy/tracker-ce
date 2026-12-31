@@ -157,7 +157,28 @@ class FakeFileSystem : public FileSystem
     }
     int countContainedFiles(const char*) override { return 0; }
     int createFilesList(const char*, uint8_t, char**, uint8_t, uint16_t, enListFileFilter) override { return 0; }
-    void listDirContents(const char*, DirContentType, std::function<bool(const char*)>, char*, int, int, int& n, char**) override { n = 0; }
+    void listDirContents(const char* dir, DirContentType type, std::function<bool(const char*)> filter, char* names,
+                         int size, int, int& n, char** list) override
+    {
+        const std::string prefix = std::string(dir) + "/";
+        std::map<std::string, bool> found; // name -> is a folder
+        for (auto& [p, d] : files)
+            if (p.rfind(prefix, 0) == 0)
+                found[p.substr(prefix.size(), p.find('/', prefix.size()) - prefix.size())] |=
+                  p.find('/', prefix.size()) != std::string::npos;
+        const int most = n;
+        n = 0;
+        for (auto it = found.rbegin(); it != found.rend() && n < most; ++it) // a card has no order
+        {
+            if (it->second != (type == kFolders) || (filter && !filter(it->first.c_str())))
+                continue;
+            if ((int)it->first.size() + 1 > size)
+                break;
+            list[n++] = strcpy(names, it->first.c_str());
+            names += it->first.size() + 1;
+            size -= it->first.size() + 1;
+        }
+    }
     int readNbFiles(const char*) override { return 0; }
     bool nesDir_open(const char*) override { return false; }
     bool nesDir_readItem(char*, uint8_t*, uint8_t*, uint32_t*) override { return false; }
