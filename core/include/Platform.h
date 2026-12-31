@@ -160,6 +160,8 @@ class Encoder
   public:
     virtual void setAcceleration(int acceleration) = 0;
     virtual void setResolution(int resolution) = 0;
+    // Steps in a tenth of a second when it moved last, 0 if it does not know
+    virtual int getSpeed() const { return 0; }
 };
 
 class Timer
@@ -358,6 +360,7 @@ class FileSystem
     virtual bool exists(const char* path) = 0;
     virtual bool rename(const char* oldPath, const char* newPath) = 0;
     virtual bool mkdir(uint8_t hidden, const char* path, bool pFlag = true) = 0;
+    virtual bool setHidden(const char* path, bool hidden) = 0;
     virtual bool remove(const char* path) = 0;
     virtual bool removeDirWithFiles(const char* path) = 0;
     virtual bool removeOnlyDirFiles(const char* path) = 0;

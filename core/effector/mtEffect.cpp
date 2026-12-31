@@ -1,5 +1,6 @@
 #include "mtEffect.h"
 #include "VoiceStreamManager.h"
+#include "fileManager.h"
 #include "mtDataCopyier.h"
 #include "mtStructs.h"
 #include "string.h"
@@ -33,6 +34,12 @@ void mtEffect::switchToThisEffect(mtEffect* lastEffect)
 }
 //***********LOAD
 
+void mtEffect::markWorkAreaOverwritten()
+{
+    newFileManager.markSampleMemoryOverwritten(externalRamEffectsBuff,
+                                               kChannels * EDIT_BUFF_SIZE);
+}
+
 void mtEffect::setBaseSampleLength(uint32_t val)
 {
     for (uint32_t idx = 0; idx < kChannels; idx++)
@@ -52,6 +59,7 @@ mtEffect::LoadingResult mtEffect::startLoad(uint8_t instr_idx)
         return LoadingResult::loadingBusy;
 
     operationType = OperationType::operationTypeLoading;
+    markWorkAreaOverwritten();
 
     for (uint32_t idx = 0; idx < kChannels; idx++)
     {
@@ -118,6 +126,8 @@ mtEffect::LoadingResult mtEffect::startLoad(uint8_t instr_idx)
                 bufferWithoutOverlapWithEditorAreas[idx] =
                   externalRamSampleMemoryBegin + EDIT_BUFF_SIZE * idx;
 
+                newFileManager.markSampleMemoryOverwritten(
+                  bufferWithoutOverlapWithEditorAreas[idx], len);
                 memmove(
                   bufferWithoutOverlapWithEditorAreas[idx],
                   src,
@@ -287,6 +297,8 @@ bool mtEffect::processSelection()
                                                                        confirmed[idx].selection.length);
         }
     }
+    markWorkAreaOverwritten(); // a generator starts without loading anything
+
     processing.processParams.currentProgressValue = 0;
     processing.processParams.maxProgressValue = expectedSelectLen;
     processing.processParams.state = true;
