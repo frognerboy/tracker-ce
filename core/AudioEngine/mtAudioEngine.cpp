@@ -291,7 +291,8 @@ AUDIO_CORE_RAM void audioEngine::update()
             currentTempo = currentAveTempo;
         }
 
-        if (abs(currentTempo - lastDelayRefreshTempo) > 1.0f)
+        // 1 BPM is a large step at slow tempos.
+        if (abs(currentTempo - lastDelayRefreshTempo) > std::min(1.0f, currentTempo * 0.02f))
         {
             lastDelayRefreshTempo = currentTempo;
             setDelayParams(mtProject.values.delayParams);

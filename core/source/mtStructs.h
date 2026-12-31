@@ -590,6 +590,9 @@ enum SaturationType
     kSaturate,
     kOverdrive,
     kOverdrive2,
+    kTapeLight,
+    kTapeMedium,
+    kTapeHeavy,
     kSaturationTypeEnd
 };
 
@@ -1030,6 +1033,15 @@ enum NumberingMode
     kNumberingModeDefault = kDecimalWithStepsFrom1,
 };
 
+enum PlayButtonMode
+{
+    kPlayButtonByScreen,
+    kPlayButtonSong,
+
+    kPlayButtonModeCount,
+    kPlayButtonModeDefault = kPlayButtonByScreen,
+};
+
 enum NoteDisplayMode
 {
     kNoteDisplayOriginal,
@@ -1146,6 +1158,7 @@ struct strMtConfig
         uint8_t recThreshold;
         uint8_t noteDisplayMode;
         uint8_t confirmFileDelete;
+        uint8_t playButtonMode;
     } general;
 
     struct strInterfaceState
@@ -1210,6 +1223,13 @@ struct strRecentFile
 
 extern strMtProject mtProject;
 extern strMtConfig mtConfig;
+
+// For the screens where Play means the pattern and Shift + Play the song, unless Config says
+// that Play means the song everywhere.
+inline bool playButtonStartsSong(bool shiftPressed)
+{
+    return shiftPressed != (mtConfig.general.playButtonMode == kPlayButtonSong);
+}
 
 inline uint8_t getProjectMaxTracks()
 {

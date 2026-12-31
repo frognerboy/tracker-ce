@@ -1798,7 +1798,7 @@ static void functPlayAction()
             instrumentPlayer[i].noteOff(Sequencer::STEP_NOTE_OFF_CUT); // POTRZEBNE TO TU? xxx
         }
 
-        if (SP->buttons->isButtonPressed(interfaceButtonShift))
+        if (playButtonStartsSong(SP->buttons->isButtonPressed(interfaceButtonShift)))
         {
             sequencer.playSong();
         }

@@ -19,6 +19,7 @@ class FileSystemImpl final : public FileSystem
     virtual bool rename(const char* oldPath, const char* newPath) override;
     // todo: hidden to bool
     virtual bool mkdir(uint8_t hidden, const char* path, bool pFlag = true) override;
+    virtual bool setHidden(const char* path, bool hidden) override;
     virtual bool remove(const char* path) override;
     virtual bool removeDirWithFiles(const char* path) override;
     virtual bool removeOnlyDirFiles(const char* path) override;

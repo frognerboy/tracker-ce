@@ -938,7 +938,7 @@ static void functPlayAction()
 {
     if (sequencer.getSeqState() == Sequencer::SEQ_STATE_STOP)
     {
-        if (IE->buttons->isButtonPressed(interfaceButtonShift))
+        if (playButtonStartsSong(IE->buttons->isButtonPressed(interfaceButtonShift)))
         {
             sequencer.playSong();
         }

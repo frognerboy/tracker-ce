@@ -282,6 +282,10 @@ bool cFileManager::saveWorkspacePatternNow(uint8_t index)
         }
         else
         {
+            // Still only in memory: autosave tries again, and callers that are about to load
+            // another pattern over it can tell from this flag that they must not.
+            changesFlags.pattern[index] = 1;
+            reportFailedOperation(fmSaveWorkspaceProject, fmSaveError);
             report(" save pattern now - failed ", mtProject.values.actualPattern);
         }
     }
@@ -395,6 +399,10 @@ static void limitTrackLengths(Sequencer::strPattern* pattern)
         {
             track.length = Sequencer::MAXSTEP;
         }
+    }
+    if (pattern->firstTrackLastStep > Sequencer::MAXSTEP)
+    {
+        pattern->firstTrackLastStep = Sequencer::MAXSTEP;
     }
 }
 
@@ -674,7 +682,10 @@ bool cFileManager::loadPerformanceTrackToBuffer(uint8_t pattIndex, uint8_t track
     patternTo->track[trackIndex] = patternFrom->track[trackIndex];
 
     // lengthy tracka na potrzeby performance przepisuje do konretnego tracka
-    patternTo->track[trackIndex].length = patternFrom->track[0].length;
+    // (the first track carries the length of the pattern)
+    patternTo->track[trackIndex].length = trackIndex == 0
+                                            ? patternFrom->track[0].length
+                                            : Sequencer::getTrackLastStep(patternFrom, trackIndex);
 
     mtProject.perfTracksPatterns[trackIndex] = pattIndex;
     if (trackIndex < kSampleTracks)
