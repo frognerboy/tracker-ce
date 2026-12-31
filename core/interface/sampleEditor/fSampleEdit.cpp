@@ -458,7 +458,7 @@ void cSampleEditor::update()
     if (fileManagerStatus == fmImportSampleFromSampleEditorEnd)
     {
         newFileManager.clearStatus();
-        newFileManager.reloadSamplesFromWorkspace();
+        newFileManager.reloadEditedSamples();
     }
     else if (fileManagerStatus == fmImportSamplesEnd)
     {
@@ -1861,6 +1861,13 @@ void cSampleEditor::cancelGlobalPopups()
                 SE->ip->blockAllInputs();
             }
         }
+        else if (newFileManager.isSampleMemoryOverwritten() &&
+                 newFileManager.reloadOverwrittenSamples())
+        {
+            // A preview may have used the memory of the sample that is shown next.
+            reloadOnEndSaving = true;
+            SE->ip->blockAllInputs();
+        }
         else
         {
             start(0);
@@ -1901,6 +1908,15 @@ static void functSwitchModule(uint8_t button)
             //			SE->showPopupSaveChangesWindow();
             //			SE->setSaveChangesFunctions();
             //			SE->moduleToChange = button;
+        }
+        else if (newFileManager.isSampleMemoryOverwritten())
+        {
+            // Nothing was applied, but a preview used the memory of other samples.
+            SE->moduleToChange = button;
+            if (newFileManager.reloadOverwrittenSamples())
+            {
+                SE->ip->blockAllInputs();
+            }
         }
         else
             SE->eventFunct(eventSwitchModule, SE, &button, 0);
@@ -2209,6 +2225,7 @@ static void functExportWav()
                 sampleLen = SE->editorInstrument->sample.length;
                 int16_t* dstLeft = externalRamEffectsBuff;
                 int16_t* dstRight = isStereo ? (externalRamEffectsBuff + EDIT_BUFF_SIZE) : dstLeft;
+                mtEffect::markWorkAreaOverwritten();
                 bool ok = voiceStreamManager.readInstrumentFramesBlocking(
                   instrIdx, mtEffect::Channel::kLeft, 0, sampleLen, dstLeft);
                 if (ok && isStereo)

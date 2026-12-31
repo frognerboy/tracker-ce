@@ -30,7 +30,7 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
@@ -40,6 +40,8 @@ test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tr
 	$(BUILD)/test_wavetable
 	$(BUILD)/test_synthpages
 	$(BUILD)/test_tapepages
+	$(BUILD)/test_wheel
+	$(BUILD)/test_reload
 
 $(BUILD)/core/%.o: $(CORE)/%.cpp host.h dspinst_host.h
 	@mkdir -p $(dir $@)
@@ -65,6 +67,15 @@ WAVE_SRCS := $(addprefix libs/Audio/,play_memory play_memory_wavetable filter_va
 $(BUILD)/test_wavetable: $(BUILD)/test_wavetable.o $(patsubst %,$(BUILD)/core/%.o,$(WAVE_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_wavetable_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_wavetable_stubs.S
+
+$(BUILD)/test_wheel: test_wheel.cpp $(ROOT)/platforms/mk66/3rdparty/Encoder/WheelMotion.h
+	@mkdir -p $(BUILD)
+	$(CXX) -m32 -std=gnu++20 -O1 -Wall -o $@ $<
+
+RELOAD_SRCS := $(SAVE_SRCS) FileManager/SampleMemoryReload FileManager/SampleMemorySave FileManager/fileManagerSamples AudioEngine/VoiceStreamManager
+$(BUILD)/test_reload: $(BUILD)/test_reload.o $(patsubst %,$(BUILD)/core/%.o,$(RELOAD_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_reload_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_reload_stubs.S
 
 $(BUILD)/test_synthpages: $(BUILD)/test_synthpages.o $(BUILD)/core/interface/samplePlayback/synthPages.o $(BUILD)/core/libs/Audio/wave_synth.o
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $^

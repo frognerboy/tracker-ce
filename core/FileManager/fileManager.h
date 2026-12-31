@@ -291,6 +291,15 @@ class cFileManager
 
     bool reloadSamplesFromWorkspace();
 
+    // The Sample Editor works in the upper part of sample memory, where samples can be. The ones it
+    // writes over are marked here and loaded again when it is left.
+    void markSampleMemoryOverwritten(const int16_t* begin, uint32_t samples);
+    bool isSampleMemoryOverwritten() const { return overwrittenSlots != 0; }
+    // After importSampleFromSampleEditor(): the edited sample and the ones written over
+    bool reloadEditedSamples();
+    // The ones written over
+    bool reloadOverwrittenSamples();
+
     bool drawSampleWaveform(const char* filePath,
                             std::vector<int8_t*>& lower,
                             std::vector<int8_t*>& upper);
@@ -478,6 +487,7 @@ class cFileManager
     InstrumentCopy instrumentCopy;
     InstrumentDelete instrumentDelete;
     SampleMemoryReload sampleMemoryReload;
+    uint64_t overwrittenSlots = 0;
     SampleMemorySave sampleMemorySave;
     RecordingSave recordingSave;
     int currentPattern = -1; // -1 for asserts

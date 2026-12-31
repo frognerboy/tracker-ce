@@ -28,6 +28,7 @@ cFileManager newFileManager;
 FileSystem::FileHandle wavfile = nullptr;
 
 elapsedMillis autoSaveTimer;
+static elapsedMillis saveRequestTimer;
 
 #ifdef FILEMANAGER_DEBUGLOG
 static char errorText[100];
@@ -410,14 +411,58 @@ bool cFileManager::reloadSamplesFromWorkspace()
 {
     stopAutosave();
 
-    return sampleMemoryReload.reload();
+    if (!sampleMemoryReload.reload())
+    {
+        return false;
+    }
+    overwrittenSlots = 0;
+    return true;
+}
+
+void cFileManager::markSampleMemoryOverwritten(const int16_t* begin, uint32_t samples)
+{
+    for (int slot = 0; slot < kSampleInstrumentsCount; slot++)
+    {
+        const uint32_t size = getSampleMemorySize(slot, slot);
+        const int16_t* const address = mtProject.instrument[slot].sample.address;
+        if (size > 0 && address < begin + samples && begin < address + size / sizeof(int16_t))
+        {
+            overwrittenSlots |= 1ull << slot;
+        }
+    }
+}
+
+bool cFileManager::reloadEditedSamples()
+{
+    stopAutosave();
+
+    if (!sampleMemoryReload.reload(overwrittenSlots, sampleMemorySave.getLastSave()))
+    {
+        return false;
+    }
+    overwrittenSlots = 0;
+    return true;
+}
+
+bool cFileManager::reloadOverwrittenSamples()
+{
+    stopAutosave();
+
+    if (!sampleMemoryReload.reload(overwrittenSlots, {}))
+    {
+        return false;
+    }
+    overwrittenSlots = 0;
+    return true;
 }
 
 //=================================================================================================
 //=================================================================================================
 void cFileManager::autoSaveProjectToWorkspace()
 {
-    if (autoSaveTimer > 10000 || changesFlags.save_asap)
+    // A screen asks for this when it is left. The next one is drawn first.
+    constexpr uint32_t kSaveDelayMs = 300;
+    if (autoSaveTimer > 10000 || (changesFlags.save_asap && saveRequestTimer > kSaveDelayMs))
     {
         autoSaveTimer = 0;
         saveProjectToWorkspace();
@@ -571,6 +616,7 @@ void cFileManager::setAllChangeFlags()
 void cFileManager::autosaveProjectStruct_ASAP()
 {
     changesFlags.save_asap = 1;
+    saveRequestTimer = 0;
 }
 
 void cFileManager::setActualPatternStructChanged()
