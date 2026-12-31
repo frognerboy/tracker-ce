@@ -8,10 +8,17 @@
 class TapeTransport
 {
   public:
-    static constexpr uint8_t kMaxWobble = 100;
-
-    // Wow and flutter, the same for all voices
-    static void setWobble(uint8_t amount);
+    // Wow and flutter, the same for all voices. 0-100 each, 50 = as in a tape recorder.
+    struct Wobble
+    {
+        uint8_t amount = 0; // of all of it: 25 = a studio machine, 50 = a cassette deck
+        uint8_t wow = 50;
+        uint8_t wowSpeed = 50;
+        uint8_t flutter = 50;
+        uint8_t drift = 50; // slow and never the same, also in the wow and the flutter
+    };
+    static void setWobble(const Wobble& settings);
+    static float getWowHz(uint8_t speed);
     static void nextBlock();
     static float getWobble() { return wobble; }
 
@@ -26,9 +33,19 @@ class TapeTransport
     float getGain() const { return run < 0.25f ? run * 4.0f : 1.0f; }
 
   private:
-    static volatile float depth;
+    // One set is in use while the main loop writes the other.
+    struct Depths
+    {
+        float wow = 0.0f, wowHz = 0.55f, flutter = 0.0f, drift = 0.0f, uneven = 0.0f;
+        bool isOn = false;
+    };
+    static Depths goals[2];
+    static volatile uint8_t current;
+    static Depths now;
+
     static float wobble;
-    static float wow, flutter1, flutter2, drift;
+    static float wowPhase, flutterPhase1, flutterPhase2;
+    static float random[2][2];
     static uint32_t seed;
 
     float speed = 1.0f;

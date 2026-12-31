@@ -393,9 +393,9 @@ uint8_t cProjectEditor::loadProjectValues()
     {
         // Test build 5 had three tapes at the end of the list of saturation types.
         const int tape = mtProject.values.saturationType - SaturationType::kSaturationTypeEnd + 1;
-        if (tape <= 3 && mtProject.values.getTapeAmount() == 0)
+        if (tape <= 3 && mtProject.values.getTape(kTapeDrive) == 0)
         {
-            mtProject.values.setTapeAmount(tape * 33);
+            mtProject.values.setTape(kTapeDrive, tape * 33);
         }
         mtProject.values.saturationType = SaturationType::kHardClip;
     }
@@ -422,8 +422,13 @@ uint8_t cProjectEditor::loadProjectValues()
     // Tape and Wobble took their places on the Master screen. The values stay in the file.
     masterEnhancer.changeBassBoost(0);
     masterEnhancer.changeStereoBoost(0);
-    engine.setTapeAmount(mtProject.values.getTapeAmount());
-    TapeTransport::setWobble(mtProject.values.getWobble());
+    auto& tapeStorage = mtProject.values.midiInstrument[1];
+    if (tapeStorage.channel > 16)
+    {
+        // Very old projects can have anything at all here.
+        memset(tapeStorage.reserved, 0, sizeof(tapeStorage.reserved));
+    }
+    engine.refreshTape();
     engine.refreshDelayVolume();
     engine.refreshReverbVolume();
     engine.refreshTrackVolume();

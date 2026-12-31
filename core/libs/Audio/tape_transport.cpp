@@ -19,37 +19,74 @@ void advance(float& phase, float hz)
 }
 } // namespace
 
-volatile float TapeTransport::depth = 0.0f;
+TapeTransport::Depths TapeTransport::goals[2];
+volatile uint8_t TapeTransport::current = 0;
+TapeTransport::Depths TapeTransport::now;
 float TapeTransport::wobble = 1.0f;
-float TapeTransport::wow = 0.0f;
-float TapeTransport::flutter1 = 0.0f;
-float TapeTransport::flutter2 = 0.0f;
-float TapeTransport::drift = 0.0f;
+float TapeTransport::wowPhase = 0.0f;
+float TapeTransport::flutterPhase1 = 0.0f;
+float TapeTransport::flutterPhase2 = 0.0f;
+float TapeTransport::random[2][2] = {};
 uint32_t TapeTransport::seed = 1;
 
-void TapeTransport::setWobble(uint8_t amount)
+float TapeTransport::getWowHz(uint8_t speed)
 {
-    const float x = (amount < kMaxWobble ? amount : kMaxWobble) / (float)kMaxWobble;
-    depth = x * x; // fine at the bottom, seasick at the top
+    // 0.07 Hz to 4.4 Hz, 0.55 Hz in the middle
+    return 0.55f * powf(8.0f, ((speed < 100 ? speed : 100) - 50) * 0.02f);
+}
+
+void TapeTransport::setWobble(const Wobble& settings)
+{
+    const auto part = [](uint8_t value) { return (value < 100 ? value : 100) * 0.01f; };
+    const float x = part(settings.amount);
+    const float amount = x * x; // fine at the bottom, seasick at the top
+
+    Depths& next = goals[current ^ 1];
+    next.wow = amount * 0.014f * part(settings.wow); // 0.7 % each way in the middle
+    next.wowHz = getWowHz(settings.wowSpeed);
+    next.flutter = amount * 0.003f * part(settings.flutter);
+    next.drift = amount * 0.0025f * part(settings.drift);
+    next.uneven = 0.6f * part(settings.drift);
+    next.isOn = amount > 0.0f;
+    asm volatile("" ::: "memory");
+    current = current ^ 1;
 }
 
 AUDIO_CORE_RAM void TapeTransport::nextBlock()
 {
-    const float amount = depth;
-    if (amount == 0.0f)
+    const Depths& goal = goals[current];
+    if (!goal.isOn && now.wow + now.flutter + now.drift < 1e-6f)
     {
+        now = Depths();
         wobble = 1.0f;
         return;
     }
-    advance(wow, 0.55f);
-    advance(flutter1, 6.1f);
-    advance(flutter2, 9.7f);
-    seed = seed * 1664525u + 1013904223u;
-    drift += 0.01f * ((float)(int32_t)seed * (1.0f / 2147483648.0f) - drift);
+    const auto approach = [](float& x, float to) { x += 0.05f * (to - x); };
+    approach(now.wow, goal.wow);
+    approach(now.wowHz, goal.wowHz);
+    approach(now.flutter, goal.flutter);
+    approach(now.drift, goal.drift);
+    approach(now.uneven, goal.uneven);
 
-    // At most some 20 cents each way
-    wobble = 1.0f + amount * (0.007f * sinf(wow) + 0.0015f * sinf(flutter1) +
-                              0.0008f * sinf(flutter2) + 0.03f * drift);
+    // Two slow random curves of about 1 on average, below 1 Hz
+    float curves[2];
+    for (int i = 0; i < 2; i++)
+    {
+        seed = seed * 1664525u + 1013904223u;
+        const float noise = (float)(int32_t)seed * (1.0f / 2147483648.0f);
+        random[i][0] += 0.01f * (noise - random[i][0]);
+        random[i][1] += 0.02f * (random[i][0] - random[i][1]);
+        const float curve = 30.0f * random[i][1];
+        curves[i] = curve > 2.0f ? 2.0f : curve < -2.0f ? -2.0f : curve;
+    }
+
+    advance(wowPhase, now.wowHz * (1.0f + 0.5f * now.uneven * curves[1]));
+    advance(flutterPhase1, 6.1f);
+    advance(flutterPhase2, 9.7f);
+    const float wow = now.wow * sinf(wowPhase);
+    const float flutter = now.flutter * (1.0f + 0.5f * now.uneven * curves[0]) *
+                          (sinf(flutterPhase1) + 0.53f * sinf(flutterPhase2));
+    wobble = 1.0f + wow + flutter + now.drift * curves[0];
 }
 
 void TapeTransport::setVarispeed(float semitones)

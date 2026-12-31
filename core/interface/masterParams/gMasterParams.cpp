@@ -439,6 +439,7 @@ void cMasterParams::showReverbScreen()
 
 void cMasterParams::showDelayScreen()
 {
+    display.setControlData(delaySyncEnableList, &syncEnableData); // the Tape page borrows it
     display.setControlShow(delayPingpongEnableList);
     display.setControlShow(delaySyncEnableList);
     display.setControlShow(delaySyncRateList);
@@ -1247,23 +1248,25 @@ void cMasterParams::showSaturationType()
 
 void cMasterParams::showTape()
 {
-    sprintf(tapeVal, "%d", mtProject.values.getTapeAmount());
+    const int drive = mtProject.values.getTape(kTapeDrive);
+    sprintf(tapeVal[6], "%d", drive);
 
-    display.setControlValue(barControl[6], mtProject.values.getTapeAmount());
+    display.setControlValue(barControl[6], drive);
     display.refreshControl(barControl[6]);
 
-    display.setControlText2(label[6], tapeVal);
+    display.setControlText2(label[6], tapeVal[6]);
     display.refreshControl(label[6]);
 }
 
 void cMasterParams::showWobble()
 {
-    sprintf(wobbleVal, "%d", mtProject.values.getWobble());
+    const int wobble = mtProject.values.getTape(kTapeWobble);
+    sprintf(tapeVal[7], "%d", wobble);
 
-    display.setControlValue(barControl[7], mtProject.values.getWobble());
+    display.setControlValue(barControl[7], wobble);
     display.refreshControl(barControl[7]);
 
-    display.setControlText2(label[7], wobbleVal);
+    display.setControlText2(label[7], tapeVal[7]);
     display.refreshControl(label[7]);
 }
 

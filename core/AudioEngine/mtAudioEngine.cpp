@@ -231,8 +231,7 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
     AudioPlayMemory::enableSnapToZero((bool)mtProject.values.isSnapToZeroEnabled);
 
     setSaturationType((SaturationType)mtProject.values.saturationType);
-    setTapeAmount(mtProject.values.getTapeAmount());
-    TapeTransport::setWobble(mtProject.values.getWobble());
+    refreshTape();
 
     codec->setMasterVolume(mtConfig.audioCodecConfig.volume / 100.0f);
     setPreviewVolume(mtConfig.general.previewVolume);
@@ -1556,10 +1555,27 @@ void audioEngine::setSnapToZeroEnable(bool enabled)
     AudioPlayMemory::enableSnapToZero(enabled);
 }
 
-void audioEngine::setTapeAmount(uint8_t amount)
+void audioEngine::refreshTape()
 {
-    getMixerAndFx()->getTape(MixerAndFxChannelType::kLeft)->setAmount(amount);
-    getMixerAndFx()->getTape(MixerAndFxChannelType::kRight)->setAmount(amount);
+    const auto value = [](TapeParameter parameter) { return mtProject.values.getTape(parameter); };
+
+    Tape::Settings tape;
+    tape.drive = value(kTapeDrive);
+    tape.speed = value(kTapeSpeed);
+    tape.bump = value(kTapeBump);
+    tape.tone = value(kTapeTone);
+    tape.mix = value(kTapeMix);
+    tape.output = value(kTapeOutput);
+    tape.hiss = value(kTapeHiss);
+    Tape::set(tape);
+
+    TapeTransport::Wobble wobble;
+    wobble.amount = value(kTapeWobble);
+    wobble.wow = value(kTapeWow);
+    wobble.wowSpeed = value(kTapeWowSpeed);
+    wobble.flutter = value(kTapeFlutter);
+    wobble.drift = value(kTapeDrift);
+    TapeTransport::setWobble(wobble);
 }
 
 void audioEngine::setSaturationType(SaturationType type)

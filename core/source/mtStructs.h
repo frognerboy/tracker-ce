@@ -920,6 +920,42 @@ enum MaxTracksMode : uint8_t
     kMaxTracksModeDefault = kMaxTracks16,
 };
 
+// Tape and Wobble on the master
+enum TapeParameter : uint8_t
+{
+    kTapeDrive,
+    kTapeWobble,
+    kTapeSpeed,
+    kTapeBump,
+    kTapeTone,
+    kTapeMix,
+    kTapeOutput,
+    kTapeHiss,
+    kTapeWow,
+    kTapeWowSpeed,
+    kTapeFlutter,
+    kTapeDrift,
+    kTapeParametersCount
+};
+struct TapeRange
+{
+    int8_t min, max, standard;
+};
+inline constexpr TapeRange kTapeRanges[kTapeParametersCount] = {
+    { 0, 100, 0 },   // drive, 0 = off
+    { 0, 100, 0 },   // wobble, 0 = off
+    { 0, 3, 1 },     // 30, 15, 7.5 ips, cassette
+    { 0, 100, 50 },  // bump
+    { -50, 50, 0 },  // tone
+    { 0, 100, 100 }, // mix
+    { -12, 12, 0 },  // output
+    { 0, 100, 0 },   // hiss, 0 = off
+    { 0, 100, 50 },  // wow
+    { 0, 100, 50 },  // speed of the wow
+    { 0, 100, 50 },  // flutter
+    { 0, 100, 50 },  // drift
+};
+
 struct strMtValues
 {
     uint8_t lastUsedNote = 0;
@@ -1034,11 +1070,24 @@ struct strMtValues
         uint8_t reserved[7] = { 0, 0, 0, 0, 0, 0, 0 };
     } midiInstrument[kMidiInstrumentsCount];
 
-    // Master effects that are newer than the file format. Projects without them hold zeros here.
-    uint8_t getTapeAmount() const { return std::min<uint8_t>(midiInstrument[0].reserved[0], 100); }
-    void setTapeAmount(uint8_t value) { midiInstrument[0].reserved[0] = value; }
-    uint8_t getWobble() const { return std::min<uint8_t>(midiInstrument[0].reserved[1], 100); }
-    void setWobble(uint8_t value) { midiInstrument[0].reserved[1] = value; }
+    // Master effects that are newer than the file format live in spare bytes, as the distance from
+    // their defaults. Projects without them hold zeros here.
+    int getTape(TapeParameter parameter) const
+    {
+        constexpr int kBytes = sizeof(strMidiInstr::reserved);
+        const TapeRange& range = kTapeRanges[parameter];
+        const uint8_t stored = midiInstrument[parameter / kBytes].reserved[parameter % kBytes];
+        const int value = range.standard + (int8_t)stored;
+        return value < range.min ? range.min : value > range.max ? range.max : value;
+    }
+    void setTape(TapeParameter parameter, int value)
+    {
+        constexpr int kBytes = sizeof(strMidiInstr::reserved);
+        const TapeRange& range = kTapeRanges[parameter];
+        value = value < range.min ? range.min : value > range.max ? range.max : value;
+        midiInstrument[parameter / kBytes].reserved[parameter % kBytes] =
+          (uint8_t)(value - range.standard);
+    }
 
     uint16_t delayFilterFrequency;
     uint8_t isHeadroomEnabled;

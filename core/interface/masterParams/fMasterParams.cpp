@@ -332,6 +332,8 @@ void cMasterParams::start(uint32_t options)
             switchToLimiterScreen();
         else if (isEqualizerScreen)
             switchToEqualizerScreen();
+        else if (tapeScreen)
+            switchToTapeScreen(tapeScreen);
         else
             switchToMaster();
     }
@@ -345,6 +347,7 @@ void cMasterParams::start(uint32_t options)
     isReverbScreenBeforeMasterPress = isReverbScreen;
     isLimiterScreenBeforeMasterPress = isLimiterScreen;
     isEqualizerScreenBeforeMasterPress = isEqualizerScreen;
+    tapeScreenBeforeMasterPress = tapeScreen;
     selectedPlaceBeforeMasterPress = selectedPlace;
     showMasterVolumeOnHold = true;
     resetMixerLevels();
@@ -574,6 +577,10 @@ static void functEncoder(int16_t value)
     {
         MP->changeEqualizerBandAdjust(MP->selectedPlaceEqualizer, value);
     }
+    else if (MP->tapeScreen)
+    {
+        MP->changeTapeValue(value, true);
+    }
     else
     {
         switch (MP->selectedPlace)
@@ -629,6 +636,12 @@ static void functLeft()
         if (MP->selectedPlaceEqualizer > 0)
             MP->selectedPlaceEqualizer--;
         MP->refreshEqualizerFrame();
+    }
+    else if (MP->tapeScreen)
+    {
+        if (MP->selectedPlaceTape[MP->tapeScreen] > 0)
+            MP->selectedPlaceTape[MP->tapeScreen]--;
+        MP->refreshTapeFrame();
     }
     else
     {
@@ -693,6 +706,12 @@ static void functRight()
         if (MP->selectedPlaceEqualizer < MP->frameData.placesCount - 1)
             MP->selectedPlaceEqualizer++;
         MP->refreshEqualizerFrame();
+    }
+    else if (MP->tapeScreen)
+    {
+        if (MP->selectedPlaceTape[MP->tapeScreen] < MP->getTapeColumns() - 1)
+            MP->selectedPlaceTape[MP->tapeScreen]++;
+        MP->refreshTapeFrame();
     }
     else
     {
@@ -808,6 +827,10 @@ static void functUp()
     {
         MP->changeEqualizerBandAdjust(MP->selectedPlaceEqualizer, 1);
     }
+    else if (MP->tapeScreen)
+    {
+        MP->changeTapeValue(1, false);
+    }
     else
     {
         switch (MP->selectedPlace)
@@ -912,6 +935,10 @@ static void functDown()
     else if (MP->isEqualizerScreen)
     {
         MP->changeEqualizerBandAdjust(MP->selectedPlaceEqualizer, -1);
+    }
+    else if (MP->tapeScreen)
+    {
+        MP->changeTapeValue(-1, false);
     }
     else
     {
@@ -1019,6 +1046,10 @@ static void functDelete()
     {
         MP->setDefaultEqualizerBandAdjust(MP->selectedPlaceEqualizer);
     }
+    else if (MP->tapeScreen)
+    {
+        MP->setDefaultTapeValue();
+    }
     else
     {
         switch (MP->selectedPlace)
@@ -1114,12 +1145,22 @@ static void functSelectSaturation()
 
 static void functSelectTape()
 {
+    if (MP->selectedPlace == 6)
+    {
+        MP->switchToTapeScreen(cMasterParams::kTapeScreen);
+        return;
+    }
     MP->selectedPlace = 6;
     MP->activateLabelsBorder();
 }
 
 static void functSelectWobble()
 {
+    if (MP->selectedPlace == 7)
+    {
+        MP->switchToTapeScreen(cMasterParams::kWobbleScreen);
+        return;
+    }
     MP->selectedPlace = 7;
     MP->activateLabelsBorder();
 }
@@ -1161,6 +1202,8 @@ void cMasterParams::switchScreen()
             switchToLimiterScreen();
         else if (isEqualizerScreen)
             switchToEqualizerScreen();
+        else if (tapeScreen)
+            switchToTapeScreen(tapeScreen);
         else
             switchToMaster();
     }
@@ -1188,6 +1231,8 @@ void cMasterParams::returnToScreen()
             MP->switchToLimiterScreen();
         else if (isEqualizerScreenBeforeMasterPress)
             MP->switchToEqualizerScreen();
+        else if (tapeScreenBeforeMasterPress)
+            MP->switchToTapeScreen(tapeScreenBeforeMasterPress);
         else
             switchToMaster();
     }
@@ -1217,6 +1262,7 @@ void cMasterParams::switchToMaster()
     isReverbScreen = false;
     isLimiterScreen = false;
     isEqualizerScreen = false;
+    tapeScreen = kNoTapeScreen;
 
     showMasterScreen();
 }
@@ -2182,6 +2228,7 @@ static void functSwitchModeMaster(uint8_t state)
         MP->isReverbScreenBeforeMasterPress = MP->isReverbScreen;
         MP->isLimiterScreenBeforeMasterPress = MP->isLimiterScreen;
         MP->isEqualizerScreenBeforeMasterPress = MP->isEqualizerScreen;
+        MP->tapeScreenBeforeMasterPress = MP->tapeScreen;
         MP->selectedPlaceBeforeMasterPress = MP->selectedPlace;
 
         MP->sourceModuleButton = interfaceButtonMaster;
@@ -2220,6 +2267,7 @@ static void functSwitchModeMaster(uint8_t state)
                 MP->isReverbScreen = MP->isReverbScreenBeforeMasterPress;
                 MP->isLimiterScreen = MP->isLimiterScreenBeforeMasterPress;
                 MP->isEqualizerScreen = MP->isEqualizerScreenBeforeMasterPress;
+                MP->tapeScreen = MP->tapeScreenBeforeMasterPress;
                 MP->selectedPlace = MP->selectedPlaceBeforeMasterPress;
 
                 if (MP->sourceModuleButton == interfaceButtonSampleRec)
@@ -2354,28 +2402,28 @@ void changeSaturationType(int16_t value)
 
 static void setTape(int value)
 {
-    mtProject.values.setTapeAmount(clamp<int>(value, 0, Tape::kMaxAmount));
-    engine.setTapeAmount(mtProject.values.getTapeAmount());
+    mtProject.values.setTape(kTapeDrive, value);
+    engine.refreshTape();
     newFileManager.setProjectStructChanged();
     MP->showTape();
 }
 
 static void setWobble(int value)
 {
-    mtProject.values.setWobble(clamp<int>(value, 0, TapeTransport::kMaxWobble));
-    TapeTransport::setWobble(mtProject.values.getWobble());
+    mtProject.values.setTape(kTapeWobble, value);
+    engine.refreshTape();
     newFileManager.setProjectStructChanged();
     MP->showWobble();
 }
 
 void changeTape(int16_t value)
 {
-    setTape(mtProject.values.getTapeAmount() + value);
+    setTape(mtProject.values.getTape(kTapeDrive) + value);
 }
 
 void changeWobble(int16_t value)
 {
-    setWobble(mtProject.values.getWobble() + value);
+    setWobble(mtProject.values.getTape(kTapeWobble) + value);
 }
 
 void setDefaultMasterVolume()

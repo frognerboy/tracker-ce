@@ -89,7 +89,7 @@ class audioEngine
     void setLimiterRelease(float release);
     void setLimiterThreshold(uint16_t threshold);
     void setLimiterSidechain(uint8_t sidechain);
-    void setTapeAmount(uint8_t amount);
+    void refreshTape(); // Tape and Wobble as they are in the project
 #ifdef FEATURE_SYNTH
     enum SynthValuesSource
     {
