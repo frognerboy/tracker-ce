@@ -343,12 +343,89 @@ int main()
             CHECK((all - harmonic) / harmonic < 0.003);
         }
 
+        // A transient first, then the wave
+        {
+            static std::vector<int16_t> hit(8000);
+            for (int i = 0; i < 8000; i++)
+                hit[i] = lround(12000 * sin(2 * M_PI * i / 100));
+            strInstrument& other = mtProject.instrument[4];
+            other = defaultInstrumentParams;
+            other.isActive = 1;
+            other.sample.length = 8000;
+            mtProject.sampleMemory[4].address[0] = hit.data();
+            const auto run = [&](int blocks)
+            {
+                std::vector<double> y;
+                for (int b = 0; b < blocks; b++)
+                {
+                    v.updateWavetable();
+                    y.insert(y.end(), block.data, block.data + 128);
+                }
+                return y;
+            };
+            const auto loud = [](const std::vector<double>& y, int from, int count)
+            {
+                double sum = 0;
+                for (int i = from; i < from + count; i++)
+                    sum += y[i] * y[i];
+                return sqrt(sum / count);
+            };
+            // C5, so at its own speed; the wave is off
+            synthVoice();
+            v.pitchControl = 256 * 523.2511 / 44100;
+            s.level1 = 0, s.transient = 5, s.transientLevel = 100;
+            auto y = run(80);
+            double off = 0;
+            for (int i = 0; i < 7990; i++)
+                off = fmax(off, fabs(y[i] - hit[i]));
+            printf("  transient alone: biggest error %.0f\n", off);
+            CHECK(off < 40 && loud(y, 8100, 1000) == 0 && !v.transient.isOn());
+            // An octave up it is twice as short
+            synthVoice();
+            v.pitchControl = 2 * 256 * 523.2511 / 44100;
+            s.level1 = 0, s.transient = 5;
+            y = run(80);
+            CHECK(loud(y, 3500, 400) > 1000 && loud(y, 4100, 1000) == 0);
+            // Fades out while the wave comes in
+            synthVoice();
+            v.pitchControl = 256 * 110. / 44100;
+            s.transient = 5, s.transientLevel = 100, s.transientLength = 20, s.transientFade = 25, s.waveFadeIn = 45;
+            y = run(200);
+            int biggest = 0;
+            for (size_t i = 1; i < y.size(); i++)
+                biggest = std::max(biggest, (int)fabs(y[i] - y[i - 1]));
+            printf("  start %.0f, end %.0f, biggest step %d\n", loud(y, 0, 1000), loud(y, 20000, 5000), biggest);
+            CHECK(loud(y, 0, 1000) > 5000 && fabs(loud(y, 20000, 5000) - 14142) < 200 && biggest < 700);
+            // The other instrument disappears or gets shorter in the middle of it
+            synthVoice();
+            s.transient = 5;
+            run(3);
+            other.isActive = 0;
+            run(3);
+            CHECK(!v.transient.isOn());
+            other.isActive = 1;
+            synthVoice();
+            s.transient = 5;
+            run(5);
+            other.sample.length = 20;
+            run(3);
+            CHECK(!v.transient.isOn());
+            for (int number : { 1, 6, 49, 255 }) // itself, an empty one, and none at all
+            {
+                synthVoice();
+                s.transient = number;
+                run(2);
+                CHECK(!v.transient.isOn());
+            }
+            other.sample.length = 8000;
+        }
+
         // Everything at once, wild settings, never outside the table
         srand(1);
         for (int run = 0; run < 400; run++)
         {
             synthVoice();
-            for (int i = 2; i < 40; i++)
+            for (int i = 2; i < 48; i++)
                 ((uint8_t*)&s)[i] = rand();
             s.limit();
             ins.setWaveOsc2(rand() % 54);

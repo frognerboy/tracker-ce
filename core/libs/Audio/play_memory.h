@@ -36,6 +36,10 @@
 
 class Timer;
 
+// For a handful of instructions that a new note must not come between
+static inline void holdInterrupts() { asm volatile("cpsid i" ::: "memory"); }
+static inline void allowInterrupts() { asm volatile("cpsie i" ::: "memory"); }
+
 class AudioPlayMemory : public AudioStream
 {
   public:
@@ -451,6 +455,8 @@ class AudioPlayMemory : public AudioStream
     audio_block_t* renderBent(float ratio);
     // Wave synth
     WaveSynthMotion motion;
+    WaveSynthTransient transient;
+    WaveSynthTransient::Source getTransientSource(int number) const;
     bool isSynthVoice = false;
     uint32_t synthPhase1 = 0, synthPhase2 = 0;
     float wavePosition2 = -1.0f;

@@ -13,9 +13,10 @@ namespace
 constexpr int kStages = WaveSynthParams::kStages;
 constexpr float kTimeStep = 1.0867f; // one setting of a stage of the wave envelope
 
-const char* const kTitles[kPageCount] = { "Synth 1/6 Quick Edit",    "Synth 2/6 Waves",
-                                          "Synth 3/6 Wave Levels",   "Synth 4/6 Wave Times",
-                                          "Synth 5/6 Wave Envelope", "Synth 6/6 LFO" };
+const char* const kTitles[kPageCount] = { "Synth 1/7 Quick Edit",    "Synth 2/7 Waves",
+                                          "Synth 3/7 Wave Levels",   "Synth 4/7 Wave Times",
+                                          "Synth 5/7 Wave Envelope", "Synth 6/7 LFO",
+                                          "Synth 7/7 Transient" };
 
 const char* const kLabels[kPageCount][kColumns] = {
     { "Sound", "Attack", "Decay", "Sustain", "Release", "Cutoff", "Resonance", "Filter Env" },
@@ -23,7 +24,8 @@ const char* const kLabels[kPageCount][kColumns] = {
     { "Level 1", "Level 2", "Level 3", "Level 4", "Level 5", "Level 6", "Level 7", "Level 8" },
     { "Time 1", "Time 2", "Time 3", "Time 4", "Time 5", "Time 6", "Time 7", "Time 8" },
     { "Shape", "Key Off", "Loop", "Amount 1", "Amount 2", "Speed", "Smooth", "Reso Dip" },
-    { "Rate", "Shape", "Symmetry", "Humanize", "Fade In", "Pitch", "Wave", "Osc 2 Dip" }
+    { "Rate", "Shape", "Symmetry", "Humanize", "Fade In", "Pitch", "Wave", "Osc 2 Dip" },
+    { "Sample", "Level", "Length", "Fade Out", "Wave In", "Start", "Tune", "" }
 };
 
 struct EnvelopeShape
@@ -196,6 +198,18 @@ View showWave(uint8_t shape, int position, int count)
 
 constexpr uint32_t kAll = WT_POS_SEND_MASK | CUTOFF_MASK | RESONANCE_MASK;
 
+// A sound does not say which sample comes first, so that choice stays.
+void keepTransient(WaveSynthParams& synth, const WaveSynthParams& before)
+{
+    synth.transient = before.transient;
+    synth.transientLevel = before.transientLevel;
+    synth.transientLength = before.transientLength;
+    synth.transientFade = before.transientFade;
+    synth.waveFadeIn = before.waveFadeIn;
+    synth.transientStart = before.transientStart;
+    synth.transientTune = before.transientTune;
+}
+
 uint32_t loadSound(strInstrument& instrument, int index)
 {
     if (index == 0)
@@ -205,9 +219,9 @@ uint32_t loadSound(strInstrument& instrument, int index)
     }
     const Sound& sound = kSounds[index - 1];
     WaveSynthParams& synth = prepare(instrument);
-    const uint8_t wave2 = synth.wave2;
+    const WaveSynthParams before = synth;
     synth.setDefault();
-    synth.wave2 = wave2;
+    synth.wave2 = before.wave2;
     synth.level1 = sound.level1;
     synth.level2 = sound.level2;
     synth.shape1 = sound.shape1;
@@ -220,6 +234,7 @@ uint32_t loadSound(strInstrument& instrument, int index)
     synth.lfoWave = sound.lfoWave;
     synth.osc2Dip = sound.osc2Dip;
     synth.resonanceDip = sound.dip;
+    keepTransient(synth, before);
     const EnvelopeShape& shape = kShapes[sound.envelope];
     memcpy(synth.time, shape.time, sizeof(synth.time));
     memcpy(synth.level, shape.level, sizeof(synth.level));
@@ -414,7 +429,7 @@ uint32_t loadPreset(strInstrument& instrument, int page, int column)
 
 uint32_t change(strInstrument& instrument, int page, int column, int delta)
 {
-    if (delta == 0)
+    if (delta == 0 || kLabels[page][column][0] == 0)
     {
         return 0;
     }
@@ -487,6 +502,19 @@ uint32_t change(strInstrument& instrument, int page, int column, int delta)
                 default: change(synth.resonanceDip, delta, 0, 100); return CUTOFF_MASK | RESONANCE_MASK;
             }
             break;
+        case kTransient:
+            switch (column)
+            {
+                case 0: change(synth.transient, one, 0, kSampleInstrumentsCount); break;
+                case 1: change(synth.transientLevel, delta, 0, 100); break;
+                case 2: change(synth.transientLength, delta, 0, 100); break;
+                case 3: change(synth.transientFade, delta, 0, 100); break;
+                case 4: change(synth.waveFadeIn, delta, 0, 100); break;
+                case 5: change(synth.transientStart, delta, 0, 99); break;
+                case 6: synth.transientTune = clamp<int>(synth.transientTune + one, -24, 24); break;
+                default: break;
+            }
+            break;
         default:
             switch (column)
             {
@@ -506,6 +534,10 @@ uint32_t change(strInstrument& instrument, int page, int column, int delta)
 
 uint32_t setDefault(strInstrument& instrument, int page, int column)
 {
+    if (kLabels[page][column][0] == 0)
+    {
+        return 0;
+    }
     if (isPreset(page, column))
     {
         resetChoice();
@@ -555,6 +587,19 @@ uint32_t setDefault(strInstrument& instrument, int page, int column)
                 case 4: synth.amount2 = 0; break;
                 case 5: break; // no normal speed
                 default: synth.resonanceDip = 0; return CUTOFF_MASK | RESONANCE_MASK;
+            }
+            break;
+        case kTransient:
+            switch (column)
+            {
+                case 0: synth.transient = 0; break;
+                case 1: synth.transientLevel = plain.transientLevel; break;
+                case 2: synth.transientLength = 0; break;
+                case 3: synth.transientFade = plain.transientFade; break;
+                case 4: synth.waveFadeIn = 0; break;
+                case 5: synth.transientStart = 0; break;
+                case 6: synth.transientTune = 0; break;
+                default: break;
             }
             break;
         default:
@@ -672,6 +717,32 @@ View show(const strInstrument& instrument, int page, int column)
                     view.bar = instrument.isWaveSmooth() ? 100 : 0;
                     break;
                 default: number(synth.resonanceDip); break;
+            }
+            break;
+        case kTransient:
+            switch (column)
+            {
+                case 0:
+                    if (synth.transient == 0) text("Off");
+                    else snprintf(view.text, sizeof(view.text), "Instr %d", synth.transient);
+                    view.bar = synth.transient * 100 / kSampleInstrumentsCount;
+                    break;
+                case 1: number(synth.transientLevel); break;
+                case 2:
+                    time(synth.transientLength);
+                    if (synth.transientLength == 0) text("Full");
+                    break;
+                case 3: time(synth.transientFade); break;
+                case 4: time(synth.waveFadeIn); break;
+                case 5:
+                    view.bar = synth.transientStart;
+                    snprintf(view.text, sizeof(view.text), "%d%%", synth.transientStart);
+                    break;
+                case 6:
+                    view.bar = (synth.transientTune + 24) * 100 / 48;
+                    snprintf(view.text, sizeof(view.text), "%+d", synth.transientTune);
+                    break;
+                default: break;
             }
             break;
         default:

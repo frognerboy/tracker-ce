@@ -14,6 +14,7 @@ enum Page
     kTimes,
     kEnvelope,
     kLfo,
+    kTransient,
     kPageCount
 };
 constexpr int kColumns = 8;

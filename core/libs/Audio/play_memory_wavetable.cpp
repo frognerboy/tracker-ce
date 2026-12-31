@@ -249,6 +249,22 @@ AUDIO_CORE_FLASH void AudioPlayMemory::startSynth()
     }
 }
 
+AUDIO_CORE_FLASH WaveSynthTransient::Source AudioPlayMemory::getTransientSource(int number) const
+{
+    const int index = number - 1;
+    if (index < 0 || index >= kSampleInstrumentsCount || index == currentInstrIdx ||
+        !mtProject.instrument[index].isActive)
+    {
+        return { nullptr, 0 };
+    }
+    const strSampleMemory& memory = mtProject.sampleMemory[index];
+    // Only the beginning of a streamed one is in memory.
+    const uint32_t frames =
+      memory.isStreamed ? memory.preCacheFrames : mtProject.instrument[index].sample.length;
+    const int side = channel < strSampleMemory::kCount && memory.address[channel] ? channel : 0;
+    return { memory.address[side], frames };
+}
+
 AUDIO_CORE_FLASH void AudioPlayMemory::renderSynth(int16_t* out)
 {
     const strInstrument& instrument = mtProject.instrument[currentInstrIdx];
@@ -265,9 +281,11 @@ AUDIO_CORE_FLASH void AudioPlayMemory::renderSynth(int16_t* out)
         synthPhase1 = place(synth.start1);
         synthPhase2 = place(synth.start2);
         wavePosition = wavePosition2 = -1.0f;
+        transient.start(synth, getTransientSource(synth.transient).length);
     }
 
     // A glide moves on by the block here.
+    holdInterrupts();
     const uint32_t glideEnd = constrainsInSamples.pitchSmoothing;
     if (glideEnd != 0 && pitchSmoothingControlCounter <= glideEnd)
     {
@@ -278,9 +296,11 @@ AUDIO_CORE_FLASH void AudioPlayMemory::renderSynth(int16_t* out)
                                     wt_notes[MAX_NOTE - 1]);
         pitchSmoothingControlCounter += steps;
     }
+    const float notePitch = pitchControl;
+    allowInterrupts();
 
     const float lfo = motion.getLfo();
-    float cycles = pitchControl / windowSize; // of the wave in one sample
+    float cycles = notePitch / windowSize; // of the wave in one sample
     if (synth.lfoPitch != 0)
     {
         const float depth = synth.lfoPitch * 0.01f;
@@ -361,6 +381,29 @@ AUDIO_CORE_FLASH void AudioPlayMemory::renderSynth(int16_t* out)
             }
             out[i] = saturate16(sum);
         }
+    }
+
+    int32_t waveFrom, waveTo;
+    transient.nextWaveGain(synth, waveFrom, waveTo);
+    if (waveFrom != 32768)
+    {
+        const int32_t gainStep = (waveTo - waveFrom) / AUDIO_BLOCK_SAMPLES;
+        for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++, waveFrom += gainStep)
+        {
+            out[i] = (out[i] * waveFrom) >> 15;
+        }
+    }
+    if (transient.isOn())
+    {
+        // C5 plays a sample at its own speed, and it is tuned as its instrument is.
+        const WaveSynthTransient::Source source = getTransientSource(synth.transient);
+        float speed = notePitch / windowSize * (44100.0f / 523.2511f);
+        if (source.data != nullptr)
+        {
+            const strInstrument& other = mtProject.instrument[synth.transient - 1];
+            speed *= exp2f((other.tune + other.tuneResample + other.fineTune * 0.01f + synth.transientTune) / 12.0f);
+        }
+        transient.addTo(out, synth, source, speed);
     }
     waveTablePosition = windowSize * (uint32_t)target1;
 }

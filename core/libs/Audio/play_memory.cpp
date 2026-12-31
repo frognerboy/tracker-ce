@@ -146,9 +146,6 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::renderBlock()
     }
 }
 
-static inline void holdInterrupts() { asm volatile("cpsid i" ::: "memory"); }
-static inline void allowInterrupts() { asm volatile("cpsie i" ::: "memory"); }
-
 // Another speed for this block only: the note itself keeps its pitch. The sequencer can start a new
 // note while this runs, which must then be left alone.
 AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::renderBent(float ratio)
@@ -182,6 +179,7 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::renderBent(float ratio)
             pitchControl += steps * pitchSmoothingControl;
             pitchSmoothingControlCounter = glidePosition + steps;
         }
+        pitchControl = clamp<float>(pitchControl, 0.0f, 4096.0f);
     }
     allowInterrupts();
     return block;
@@ -313,6 +311,7 @@ uint8_t AudioPlayMemory::playForPrev(int16_t* addr, uint32_t len, uint8_t type)
     uint32_t startPoint, endPoint;
     int8_t note = 60;
     playing = 0;
+    isSynthVoice = false;
     loopBackwardFlag = 0;
     iPitchCounter = 0;
     fPitchCounter = 0;
@@ -427,6 +426,7 @@ uint8_t AudioPlayMemory::playForPrev(int16_t* addr, uint32_t len, uint8_t n, uin
     uint32_t startPoint, endPoint;
     int8_t note = n;
     playing = 0;
+    isSynthVoice = false;
     loopBackwardFlag = 0;
     iPitchCounter = 0;
     fPitchCounter = 0;
@@ -1183,6 +1183,7 @@ void AudioPlayMemory::refreshStartParameters()
     if (playing == 1)
         needSmoothingFlag = 1;
     playing = 0;
+    isSynthVoice = false;
     loopBackwardFlag = 0;
     iPitchCounter = 0;
     fPitchCounter = 0;

@@ -144,8 +144,19 @@ void cSamplePlayback::applySynthChange(uint32_t refresh)
     newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
 }
 
+// With a MIDI instrument chosen the keys of this screen can still be set.
+static bool hasSynth()
+{
+    return mtProject.values.lastUsedInstrument < kSampleInstrumentsCount && SP->isSynthPageOpen() &&
+           SP->editorInstrument != nullptr && SP->editorInstrument->playMode == playModeWavetable;
+}
+
 void cSamplePlayback::changeSynth(int delta)
 {
+    if (!hasSynth())
+    {
+        return;
+    }
     const int page = synthPage - 1;
     const uint32_t refresh = SynthPages::change(*editorInstrument, page, synthColumn, delta);
     if (!SynthPages::isPreset(page, synthColumn)) // choosing one changes nothing yet
@@ -157,6 +168,10 @@ void cSamplePlayback::changeSynth(int delta)
 
 void cSamplePlayback::moveSynthSelection(int direction)
 {
+    if (!hasSynth())
+    {
+        return;
+    }
     const int column = synthColumn + direction;
     if (column >= 0 && column < 8)
     {
@@ -177,6 +192,10 @@ void cSamplePlayback::moveSynthSelection(int direction)
 
 static void functSynthColumn(uint8_t button)
 {
+    if (!hasSynth())
+    {
+        return;
+    }
     const int column = button - interfaceButton0;
     const int page = SP->synthPage - 1;
     if (column == SP->synthColumn && SynthPages::isPreset(page, column))
@@ -191,6 +210,10 @@ static void functSynthColumn(uint8_t button)
 
 static void functSynthDefault()
 {
+    if (!hasSynth())
+    {
+        return;
+    }
     SP->applySynthChange(
       SynthPages::setDefault(*SP->editorInstrument, SP->synthPage - 1, SP->synthColumn));
     SP->showSynthColumn(SP->synthColumn);

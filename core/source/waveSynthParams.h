@@ -43,7 +43,14 @@ struct WaveSynthParams
     uint8_t lfoHumanize, lfoFade, lfoPitch;
     int8_t lfoWave;
     int8_t osc2Dip; // -100-100: where the pitch of oscillator 2 starts
-    uint8_t reserved[9];
+    // Another instrument that is heard first, as the attack of the sound
+    uint8_t transient;      // 0 = none, or the number of the instrument from 1
+    uint8_t transientLevel; // 0-100
+    uint8_t transientLength, transientFade; // as the times above; length 0 = to the end
+    uint8_t waveFadeIn;     // time
+    uint8_t transientStart; // 0-99 % of the sample
+    int8_t transientTune;   // -24-24
+    uint8_t reserved[2];
 
     bool isOn() const { return magic[0] == kMagic0 && magic[1] == kMagic1; }
     void setOff() { magic[0] = magic[1] = 0; }
@@ -64,6 +71,8 @@ struct WaveSynthParams
         level[1] = 50;
         keyOff = 2;
         lfoRate = 77; // 5 Hz
+        transientLevel = 80;
+        transientFade = 30;
     }
 
     // A file can hold anything.
@@ -98,6 +107,12 @@ struct WaveSynthParams
         top(lfoPitch, 100);
         both(lfoWave);
         both(osc2Dip);
+        top(transientLevel, 100);
+        top(transientLength, 100);
+        top(transientFade, 100);
+        top(waveFadeIn, 100);
+        top(transientStart, 99);
+        transientTune = transientTune > 24 ? 24 : transientTune < -24 ? -24 : transientTune;
     }
 };
 static_assert(sizeof(WaveSynthParams) == 48);

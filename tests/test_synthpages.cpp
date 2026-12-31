@@ -47,7 +47,7 @@ int main()
             for (int c = 0; c < kColumns; c++)
             {
                 const View v = show(i, p, c);
-                CHECK(v.bar >= 0 && v.bar <= 100 && v.text[0] != 0);
+                CHECK(v.bar >= 0 && v.bar <= 100 && (v.text[0] != 0) == (label(p, c)[0] != 0));
                 longest = std::max(longest, strlen(label(p, c)));
             }
         CHECK(memcmp(&i, &before, sizeof i) == 0 && longest <= 10);
@@ -129,6 +129,19 @@ int main()
         CHECK(!strcmp(show(i, kQuickEdit, 0).text, "Off"));
         loadPreset(i, kQuickEdit, 0);
         CHECK(!i.isSynth());
+    }
+
+    printf("The transient stays when another sound is loaded\n");
+    {
+        strInstrument i = fresh();
+        change(i, kTransient, 0, 20);
+        change(i, kTransient, 0, 1);
+        change(i, kTransient, 2, 40);
+        CHECK(!strcmp(show(i, kTransient, 0).text, "Instr 2"));
+        resetChoice();
+        change(i, kQuickEdit, 0, 1);
+        loadPreset(i, kQuickEdit, 0);
+        CHECK(i.synthStorage().transient == 2 && i.synthStorage().transientLength == 40);
     }
 
     printf("Anything can be turned\n");

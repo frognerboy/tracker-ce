@@ -1,6 +1,9 @@
 #include "wave_synth.h"
 #include "AudioStream.h"
 
+#include "util_math.h"
+
+#include <algorithm>
 #include <cmath>
 
 namespace
@@ -175,6 +178,86 @@ bool WaveSynthMotion::nextBlock(const WaveSynthParams& params)
         default: lfo = lfoFrom; break;
     }
     return isNew;
+}
+
+void WaveSynthTransient::start(const WaveSynthParams& params, uint32_t length)
+{
+    position = (uint32_t)((uint64_t)length * params.transientStart / 100);
+    fraction = 0;
+    gain = 1.0f;
+    blocksToFade = params.transientLength == 0
+                     ? -1
+                     : (int)(waveSynthSeconds(params.transientLength) / kBlockSeconds + 0.5f);
+    waveGain = params.waveFadeIn == 0 ? 1.0f : 0.0f;
+    isPlaying = length > 1;
+    if (!isPlaying)
+    {
+        waveGain = 1.0f; // nothing to wait for
+    }
+}
+
+void WaveSynthTransient::nextWaveGain(const WaveSynthParams& params, int32_t& from, int32_t& to)
+{
+    from = (int32_t)(waveGain * 32768.0f);
+    if (waveGain < 1.0f)
+    {
+        const float seconds = waveSynthSeconds(params.waveFadeIn);
+        waveGain = seconds > 0.0f ? std::min(1.0f, waveGain + kBlockSeconds / seconds) : 1.0f;
+    }
+    to = (int32_t)(waveGain * 32768.0f);
+}
+
+void WaveSynthTransient::addTo(int16_t* sound,
+                               const WaveSynthParams& params,
+                               Source source,
+                               float step)
+{
+    if (!isPlaying)
+    {
+        return;
+    }
+    // The other instrument can be changed or removed at any time.
+    if (source.data == nullptr || source.length < 2 || position >= source.length - 1)
+    {
+        isPlaying = false;
+        return;
+    }
+
+    const float before = gain;
+    if (blocksToFade > 0)
+    {
+        blocksToFade--;
+    }
+    else if (blocksToFade == 0)
+    {
+        const float seconds = waveSynthSeconds(params.transientFade);
+        gain = seconds > kBlockSeconds ? gain - kBlockSeconds / seconds : 0.0f;
+        gain = gain > 0.0f ? gain : 0.0f;
+    }
+
+    const float level = params.transientLevel * 0.01f * 32768.0f;
+    int32_t scale = (int32_t)(before * level);
+    const int32_t scaleStep = ((int32_t)(gain * level) - scale) / AUDIO_BLOCK_SAMPLES;
+    step = clamp<float>(step, 0.0f, 32.0f);
+    const uint32_t whole = (uint32_t)step;
+    const uint32_t part = (uint32_t)((step - whole) * 4294967040.0f);
+    const uint32_t last = source.length - 1; // the one after it is read as well
+    const int16_t* const data = source.data;
+
+    for (int i = 0; i < AUDIO_BLOCK_SAMPLES && position < last; i++)
+    {
+        const int32_t a = data[position];
+        const int32_t value = a + (((data[position + 1] - a) * (int32_t)(fraction >> 17)) >> 15);
+        sound[i] = clamp<int32_t>(sound[i] + ((value * scale) >> 15), INT16_MIN, INT16_MAX);
+        scale += scaleStep;
+        const uint32_t next = fraction + part;
+        position += whole + (next < fraction ? 1 : 0);
+        fraction = next;
+    }
+    if (gain == 0.0f || position >= last)
+    {
+        isPlaying = false;
+    }
 }
 
 void renderBasicWave(int16_t* out, WaveSynthParams::Shape shape, uint32_t& phase, uint32_t step)
