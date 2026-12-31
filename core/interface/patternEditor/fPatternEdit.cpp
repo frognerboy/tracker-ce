@@ -3167,11 +3167,12 @@ static uint8_t getSelectedElement()
     }
     else if (PTE->buttons->isButtonPressed(interfaceButtonFx1))
     {
-        return PTE->isMicVolView ? Sequencer::ELEMENTS_MICROMOVE : Sequencer::ELEMENTS_FX1;
+        // Fx1 is the key of the second column.
+        return PTE->isMicVolView ? Sequencer::ELEMENTS_VOLUME : Sequencer::ELEMENTS_FX1;
     }
     else if (PTE->buttons->isButtonPressed(interfaceButtonFx2))
     {
-        return PTE->isMicVolView ? Sequencer::ELEMENTS_VOLUME : Sequencer::ELEMENTS_FX2;
+        return PTE->isMicVolView ? Sequencer::ELEMENTS_MICROMOVE : Sequencer::ELEMENTS_FX2;
     }
     else if (PTE->buttons->isButtonPressed(interfaceButtonPattern))
     {
@@ -3210,6 +3211,10 @@ static void functCopyPaste(uint8_t state)
             PTE->moveCursorByStep(sequencer.getCopySelectionHeight() - 1);
 
             newFileManager.setActualPatternStructChanged();
+        }
+        else
+        {
+            mtPopups.show(0, "Press Rec first to paste", 2);
         }
 
         PTE->refreshPattern();
