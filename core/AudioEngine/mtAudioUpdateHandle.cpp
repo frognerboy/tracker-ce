@@ -254,6 +254,11 @@ inline void playerEngine::handleUpdateRefreshFinetune()
 
         int32_t localFinetuneMod =
           currentEnvelopeModification[envFinetune] * MAX_INSTRUMENT_FINETUNE;
+        const strInstrument& instrument = mtProject.instrument[currentInstrument_idx];
+        const int32_t range = (instrument.envelope[envFinetune].loop == 1)
+                                ? instrument.lfo[envFinetune].getPitchRange()
+                                : 1;
+        localFinetuneMod *= range;
 
         int16_t localFinetune = 0;
 
@@ -267,12 +272,9 @@ inline void playerEngine::handleUpdateRefreshFinetune()
             localFinetune = mtProject.instrument[currentInstrument_idx].fineTune;
         }
 
-        if ((int)(localFinetune + localFinetuneMod) < MIN_INSTRUMENT_FINETUNE)
-            localFinetune = MIN_INSTRUMENT_FINETUNE;
-        else if ((int)(localFinetune + localFinetuneMod) >= MAX_INSTRUMENT_FINETUNE)
-            localFinetune = MAX_INSTRUMENT_FINETUNE;
-        else
-            localFinetune += localFinetuneMod;
+        localFinetune = clamp<int>(localFinetune + localFinetuneMod,
+                                   MIN_INSTRUMENT_FINETUNE * range,
+                                   MAX_INSTRUMENT_FINETUNE * range);
 
         for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
         {

@@ -993,7 +993,7 @@ static void functButton3(uint8_t state)
             {
                 if (state == buttonPress && SP->selectedPlace == 3)
                 {
-                    SP->modSlicePlayThru(SP->editorInstrument->slicePlayThru ? -1 : 1);
+                    SP->modSlicePlayThru(SP->editorInstrument->isSlicePlayThru() ? -1 : 1);
                 }
                 SP->selectedPlace = 3;
                 SP->activateLabelsBorder();
@@ -1015,7 +1015,11 @@ static void functButton3(uint8_t state)
     }
     else if (SP->editorInstrument->playMode == playModeWavetable)
     {
-        return;
+        if (state == buttonPress && SP->selectedPlace == 3)
+        {
+            SP->modWaveSmooth(SP->editorInstrument->isWaveSmooth() ? -1 : 1);
+        }
+        SP->selectedPlace = 3;
     }
     else if (SP->editorInstrument->playMode == playModeSingleShot)
     {
@@ -1114,7 +1118,7 @@ static void functButton4(uint8_t state)
     }
     else if (SP->editorInstrument->playMode == playModeWavetable)
     {
-        return;
+        SP->selectedPlace = 4;
     }
     else
     {
@@ -1300,7 +1304,9 @@ static void functEncoder(int16_t value)
                     SP->modSlicePlayThru(value);
                     return;
                 }
-                if (SP->editorInstrument->playMode != playModeGranular)
+                if (SP->editorInstrument->playMode == playModeWavetable)
+                    SP->modWaveSmooth(value);
+                else if (SP->editorInstrument->playMode != playModeGranular)
                     modLoopPoint2(value);
                 else
                     modGranularShape((value > 0) ? 1 : -1);
@@ -1316,6 +1322,10 @@ static void functEncoder(int16_t value)
                 else if (SP->editorInstrument->playMode == playModeGranular)
                 {
                     modGranularLoopType((value > 0) ? 1 : -1);
+                }
+                else if (SP->editorInstrument->playMode == playModeWavetable)
+                {
+                    SP->modWaveOsc2(value);
                 }
                 else
                 {
@@ -1654,6 +1664,8 @@ static void functUp()
                     SP->modSlicePlayThru(1);
                 else if (SP->editorInstrument->playMode == playModeGranular)
                     modGranularShape(1);
+                else if (SP->editorInstrument->playMode == playModeWavetable)
+                    SP->modWaveSmooth(1);
                 else
                     modLoopPoint2(1);
                 break;
@@ -1671,6 +1683,10 @@ static void functUp()
                 else if (SP->editorInstrument->playMode == playModeGranular)
                 {
                     modGranularLoopType(1);
+                }
+                else if (SP->editorInstrument->playMode == playModeWavetable)
+                {
+                    SP->modWaveOsc2(1);
                 }
                 else
                 {
@@ -1758,6 +1774,8 @@ static void functDown()
                     SP->modSlicePlayThru(-1);
                 else if (SP->editorInstrument->playMode == playModeGranular)
                     modGranularShape(-1);
+                else if (SP->editorInstrument->playMode == playModeWavetable)
+                    SP->modWaveSmooth(-1);
                 else
                     modLoopPoint2(-1);
                 break;
@@ -1775,6 +1793,10 @@ static void functDown()
                 else if (SP->editorInstrument->playMode == playModeGranular)
                 {
                     modGranularLoopType(-1);
+                }
+                else if (SP->editorInstrument->playMode == playModeWavetable)
+                {
+                    SP->modWaveOsc2(-1);
                 }
                 else
                 {
@@ -1798,7 +1820,7 @@ static void functPlayAction()
             instrumentPlayer[i].noteOff(Sequencer::STEP_NOTE_OFF_CUT); // POTRZEBNE TO TU? xxx
         }
 
-        if (SP->buttons->isButtonPressed(interfaceButtonShift))
+        if (playButtonStartsSong(SP->buttons->isButtonPressed(interfaceButtonShift)))
         {
             sequencer.playSong();
         }
@@ -2675,15 +2697,30 @@ void cSamplePlayback::modSlicePlayThru(int16_t val)
 {
     if (val > 0)
     {
-        editorInstrument->slicePlayThru = 1;
+        editorInstrument->setSlicePlayThru(true);
     }
     else if (val < 0)
     {
-        editorInstrument->slicePlayThru = 0;
+        editorInstrument->setSlicePlayThru(false);
     }
 
     showSlicesPlayThruValue();
 
+    newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
+}
+
+void cSamplePlayback::modWaveSmooth(int16_t val)
+{
+    editorInstrument->setWaveSmooth(val > 0);
+    showWaveSmooth();
+    newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
+}
+
+void cSamplePlayback::modWaveOsc2(int16_t val)
+{
+    editorInstrument->setWaveOsc2(
+      clamp<int>(editorInstrument->getWaveOsc2() + val, 0, strInstrument::kWaveOsc2Max));
+    showWaveOsc2();
     newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
 }
 
@@ -2741,7 +2778,9 @@ void cSamplePlayback::setDefault(uint8_t pos)
             }
             break;
         case 3:
-            if (editorInstrument->playMode != playModeGranular)
+            if (editorInstrument->playMode == playModeWavetable)
+                modWaveSmooth(-1);
+            else if (editorInstrument->playMode != playModeGranular)
                 setDefaultLoopPoint2();
             else
                 setDefaultGranularShape();
@@ -2756,6 +2795,10 @@ void cSamplePlayback::setDefault(uint8_t pos)
             else if (SP->editorInstrument->playMode == playModeGranular)
             {
                 setDefaultGranularLoop();
+            }
+            else if (editorInstrument->playMode == playModeWavetable)
+            {
+                modWaveOsc2(-strInstrument::kWaveOsc2Max);
             }
             else
             {
