@@ -455,6 +455,14 @@ void cFileManager::stopOperationWithError(uint8_t error)
     debugLog.forceRefresh();
 #endif
 
+    if (currentOperation == fmSaveWorkspaceProject || currentOperation == fmCopyWorkspaceToProjects)
+    {
+        // The save cleared this flag before it wrote anything. Without it New and Open would
+        // not ask to save, and would remove the only complete copy, the one in Workspace.
+        mtProject.values.projectNotSavedFlag |= 1;
+        setProjectStructChanged();
+    }
+
     currentInstrument = 0;
     currentPattern = 1;
 
@@ -465,9 +473,36 @@ void cFileManager::stopOperationWithError(uint8_t error)
         error = fmError;
     }
 
+    const bool isAutosave =
+      currentOperation == fmSaveWorkspaceProject && status == fmSavingProjectToWorkspace;
+    // The waveform is only drawn for the file under the cursor while browsing.
+    if (currentOperation != fmDrawSampleWaveform && (!isAutosave || !isAutosaveFailureReported))
+    {
+        reportFailedOperation(currentOperation, error);
+    }
+    isAutosaveFailureReported |= isAutosave;
+
     status = error;
     currentOperationStep = 0;
     currentOperation = fmNoOperation;
+}
+
+void cFileManager::reportFailedOperation(uint8_t operation, uint8_t error)
+{
+    failedOperation = operation;
+    failedOperationError = error;
+}
+
+bool cFileManager::takeFailedOperation(uint8_t& operation, uint8_t& error)
+{
+    if (failedOperationError == 0)
+    {
+        return false;
+    }
+    operation = failedOperation;
+    error = failedOperationError;
+    failedOperationError = 0;
+    return true;
 }
 
 //-----------------------------------------------------------------------------------------------------

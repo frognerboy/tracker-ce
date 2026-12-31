@@ -122,6 +122,8 @@ void WorkspaceProjectSave::saveProjectToWorkspaceFinish()
     newFileManager.getSynth()->saveDirtyWorkspacePatches();
 #endif
 
+    newFileManager.clearAutosaveFailure();
+
     if (newFileManager.getStatus() == fmSavingProjectToProjects) // przejdz do kopiowania projektu
     {
         newFileManager.setCurrentOperation(fmCopyWorkspaceToProjects);

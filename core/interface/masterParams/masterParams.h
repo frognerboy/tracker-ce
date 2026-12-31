@@ -46,8 +46,8 @@ class cMasterParams : public ModuleBase
     void shiftHandler();
     // master
     void showVolume();
-    void showBassBoost();
-    void showStereoBoost();
+    void showTape();
+    void showWobble();
     void showSaturationType();
     // delay
     void showDelayScreen();
@@ -409,8 +409,8 @@ class cMasterParams : public ModuleBase
     char delayFeedbackVal[4];
     char delayTimeVal[9];
     char delayFilterFreqVal[9];
-    char bassBoostVal[4];
-    char stereoBoostVal[4];
+    char tapeVal[4];
+    char wobbleVal[4];
 
     char reverbSizeVal[4];
     char reverbDampVal[4];

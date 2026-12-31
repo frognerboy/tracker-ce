@@ -29,6 +29,8 @@
 
 #include "AudioStream.h"
 #include "dspApplyGain.h"
+#include "tape.h"
+#include "tape_transport.h"
 #include "util_math.h"
 
 #ifdef AUDIO_NULL_IS_SILENCE
@@ -39,7 +41,11 @@ class AudioMixerBase : public AudioStream
       : AudioStream(inputs, queue)
     {
     }
-    void mix(int size, int32_t* multiplier, int32_t* previousMultiplier, SaturationType saturationType);
+    void mix(int size,
+             int32_t* multiplier,
+             int32_t* previousMultiplier,
+             SaturationType saturationType,
+             Tape* tape);
 
   public:
     virtual bool isInputSilenced(unsigned int channel) const
@@ -88,6 +94,13 @@ class AudioMixer : public AUDIO_MIXER_PARENT
 
     void setSaturationType(SaturationType type) { saturationType = type; }
 
+    // For the end of the mix. isLeader: also moves the tape on for the voices, once a block
+    void setTape(Tape* newTape, bool isLeader)
+    {
+        tape = newTape;
+        isTapeLeader = isLeader;
+    }
+
 #ifdef AUDIO_NULL_IS_SILENCE
     bool isInputSilenced(unsigned int channel) const override
     {
@@ -96,7 +109,9 @@ class AudioMixer : public AUDIO_MIXER_PARENT
 #endif
 
   private:
-    SaturationType saturationType;
+    SaturationType saturationType = SaturationType::kHardClip;
+    Tape* tape = nullptr;
+    bool isTapeLeader = false;
     int32_t multiplier[mixerSize];
     int32_t previousMultiplier[mixerSize];
     audio_block_t* inputQueueArray[mixerSize];

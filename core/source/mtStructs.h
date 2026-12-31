@@ -410,6 +410,7 @@ enum filterType
     lowPass,
     highPass,
     bandPass,
+    lowPass24,
 
     filterTypeMax
 };
@@ -639,6 +640,24 @@ struct strInstrument
         uint8_t wtBend; // = 0; Packed WarpX (high nibble) and WarpY (low nibble)
         uint8_t wtSust; // = 0; Sustain point % along wavetable (0 = one-shot, 1..99 = freeze point)
         float amount;  // = 1.0;
+
+        // An LFO has no sustain point, so wtSust holds what only the pitch LFO offers: its range
+        // and a speed that does not follow the tempo. The top bit tells the two uses apart.
+        static constexpr uint8_t kPitchOptions = 0x80;
+        static constexpr uint8_t kFreeSpeed = 0x10;
+        static constexpr uint8_t kMaxPitchRange = 12;
+
+        uint8_t getSustainPoint() const { return (wtSust & kPitchOptions) ? 0 : wtSust; }
+        bool isFreeSpeed() const { return (wtSust & kPitchOptions) && (wtSust & kFreeSpeed); }
+        uint8_t getPitchRange() const // semitones
+        {
+            const uint8_t range = wtSust & 0x0f;
+            return (wtSust & kPitchOptions) && range >= 1 && range <= kMaxPitchRange ? range : 1;
+        }
+        void setPitchOptions(uint8_t range, bool isFree)
+        {
+            wtSust = kPitchOptions | (isFree ? kFreeSpeed : 0) | range;
+        }
     } lfo[envMax];
     static_assert(sizeof(strEnvBasedLfo) == 8);
     //	LFO::strLfo lfo[lfoMax];
@@ -657,7 +676,10 @@ struct strInstrument
     int16_t panning; // = 50;
 
     uint8_t delaySend;
-    uint8_t slicePlayThru; // 0 = stop at next slice (default), 1 = play through to sample end
+    // Bit 0, slices: 0 = stop at next slice (default), 1 = play through to sample end
+    // Bit 1, wavetable: 0 = step from wave to wave (default), 1 = glide between them
+    // Bits 2-7, wavetable: second oscillator, see kWaveOsc2Max
+    uint8_t playbackFlags;
 
     uint16_t slices[MAX_SLICE_NUMBER];
     uint8_t sliceNumber;
@@ -678,6 +700,34 @@ struct strInstrument
 
     // Bitmasks for envelope[envWtPos / envGranLen].enable so legacy .pti files (which only ever
     // set bit 0 = 0x01 for Wavetable Position) never unintendedly enable Granular Length automation.
+    static constexpr uint8_t kSlicePlayThruBit = 0x01;
+    static constexpr uint8_t kWaveSmoothBit = 0x02;
+    static constexpr uint8_t kWaveOsc2Shift = 2;
+    static constexpr uint8_t kWaveOsc2MaxDetune = 50; // 0 = off, 1-50 = cents above
+    static constexpr uint8_t kWaveOsc2OctaveDown = 51;
+    static constexpr uint8_t kWaveOsc2Fifth = 52;
+    static constexpr uint8_t kWaveOsc2OctaveUp = 53;
+    static constexpr uint8_t kWaveOsc2Max = kWaveOsc2OctaveUp;
+
+    bool isSlicePlayThru() const { return (playbackFlags & kSlicePlayThruBit) != 0; }
+    void setSlicePlayThru(bool on) { setPlaybackFlag(kSlicePlayThruBit, on); }
+    bool isWaveSmooth() const { return (playbackFlags & kWaveSmoothBit) != 0; }
+    void setWaveSmooth(bool on) { setPlaybackFlag(kWaveSmoothBit, on); }
+    uint8_t getWaveOsc2() const
+    {
+        const uint8_t value = playbackFlags >> kWaveOsc2Shift;
+        return value <= kWaveOsc2Max ? value : 0;
+    }
+    void setWaveOsc2(uint8_t value)
+    {
+        playbackFlags = (playbackFlags & (kSlicePlayThruBit | kWaveSmoothBit)) |
+                        (uint8_t)(value << kWaveOsc2Shift);
+    }
+    void setPlaybackFlag(uint8_t bit, bool on)
+    {
+        playbackFlags = on ? (playbackFlags | bit) : (playbackFlags & ~bit);
+    }
+
     static constexpr uint8_t kEnvEnableWtPosBit = 0x01;
     static constexpr uint8_t kEnvEnableGranLenBit = 0x02;
 
@@ -766,7 +816,7 @@ const strInstrument defaultInstrumentParams = {
     .glide = 0,
     .panning = 50,
     .delaySend = 0,
-    .slicePlayThru = 0,
+    .playbackFlags = 0,
     .slices = {},
     .sliceNumber = 0,
     .selectedSlice = 0,
@@ -967,6 +1017,12 @@ struct strMtValues
         uint8_t reserved[7] = { 0, 0, 0, 0, 0, 0, 0 };
     } midiInstrument[kMidiInstrumentsCount];
 
+    // Master effects that are newer than the file format. Projects without them hold zeros here.
+    uint8_t getTapeAmount() const { return std::min<uint8_t>(midiInstrument[0].reserved[0], 100); }
+    void setTapeAmount(uint8_t value) { midiInstrument[0].reserved[0] = value; }
+    uint8_t getWobble() const { return std::min<uint8_t>(midiInstrument[0].reserved[1], 100); }
+    void setWobble(uint8_t value) { midiInstrument[0].reserved[1] = value; }
+
     uint16_t delayFilterFrequency;
     uint8_t isHeadroomEnabled;
     uint8_t saturationType;
@@ -1028,6 +1084,15 @@ enum NumberingMode
 
     kNumberingModeCount,
     kNumberingModeDefault = kDecimalWithStepsFrom1,
+};
+
+enum PlayButtonMode
+{
+    kPlayButtonByScreen,
+    kPlayButtonSong,
+
+    kPlayButtonModeCount,
+    kPlayButtonModeDefault = kPlayButtonByScreen,
 };
 
 enum NoteDisplayMode
@@ -1146,6 +1211,7 @@ struct strMtConfig
         uint8_t recThreshold;
         uint8_t noteDisplayMode;
         uint8_t confirmFileDelete;
+        uint8_t playButtonMode;
     } general;
 
     struct strInterfaceState
@@ -1210,6 +1276,13 @@ struct strRecentFile
 
 extern strMtProject mtProject;
 extern strMtConfig mtConfig;
+
+// For the screens where Play means the pattern and Shift + Play the song, unless Config says
+// that Play means the song everywhere.
+inline bool playButtonStartsSong(bool shiftPressed)
+{
+    return shiftPressed != (mtConfig.general.playButtonMode == kPlayButtonSong);
+}
 
 inline uint8_t getProjectMaxTracks()
 {

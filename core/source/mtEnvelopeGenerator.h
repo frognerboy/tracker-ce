@@ -68,6 +68,8 @@ class envelopeGenerator
 
     void syncTrackerSeq(uint32_t val, float seqSpeed);
     void setSync(uint8_t state);
+    // The LFO keeps its own time, whatever the sequencer does
+    void setFreeSpeed(bool state) { isFreeSpeed = state; }
     void calcSyncSeq();
     void setSyncStartStep(uint16_t n);
     void setPhaseNumbers(int8_t n1, int8_t n2);
@@ -120,6 +122,8 @@ class envelopeGenerator
     uint32_t currentSeqTicks = 0;
     float currentSeqSpeed = 0;
     uint8_t isSync = 0;
+    bool isFreeSpeed = false;
+    bool isSynced() const { return isSync && !isFreeSpeed; }
 
     uint32_t lastTimer;
 

@@ -231,6 +231,8 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
     AudioPlayMemory::enableSnapToZero((bool)mtProject.values.isSnapToZeroEnabled);
 
     setSaturationType((SaturationType)mtProject.values.saturationType);
+    setTapeAmount(mtProject.values.getTapeAmount());
+    TapeTransport::setWobble(mtProject.values.getWobble());
 
     codec->setMasterVolume(mtConfig.audioCodecConfig.volume / 100.0f);
     setPreviewVolume(mtConfig.general.previewVolume);
@@ -291,7 +293,8 @@ AUDIO_CORE_RAM void audioEngine::update()
             currentTempo = currentAveTempo;
         }
 
-        if (abs(currentTempo - lastDelayRefreshTempo) > 1.0f)
+        // 1 BPM is a large step at slow tempos.
+        if (abs(currentTempo - lastDelayRefreshTempo) > std::min(1.0f, currentTempo * 0.02f))
         {
             lastDelayRefreshTempo = currentTempo;
             setDelayParams(mtProject.values.delayParams);
@@ -1553,6 +1556,12 @@ void audioEngine::setSnapToZeroEnable(bool enabled)
     AudioPlayMemory::enableSnapToZero(enabled);
 }
 
+void audioEngine::setTapeAmount(uint8_t amount)
+{
+    getMixerAndFx()->getTape(MixerAndFxChannelType::kLeft)->setAmount(amount);
+    getMixerAndFx()->getTape(MixerAndFxChannelType::kRight)->setAmount(amount);
+}
+
 void audioEngine::setSaturationType(SaturationType type)
 {
     getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kLeft)->setSaturationType(type);
@@ -1665,7 +1674,7 @@ AUDIO_CORE_RAM void playerEngine ::modGlide(uint16_t value)
     }
 }
 
-AUDIO_CORE_RAM void playerEngine ::modFineTune(int8_t value)
+AUDIO_CORE_RAM void playerEngine ::modFineTune(int16_t value)
 {
     for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
     {
@@ -2531,6 +2540,11 @@ void playerEngine::calcLfoBasedEnvelope(envelopeGenerator::strEnv* env,
 
     float periodTime =
       (1000 / lfoFrequency) * (isAmp ? tempoSyncRatesAmp[rate] : tempoSyncRatesOthers[rate]);
+
+    if (loopMode == 1 && lfo->isFreeSpeed())
+    {
+        periodTime = 1000 / freeLfoRatesHz[rate];
+    }
 
     if (loopMode == 3)
     {
