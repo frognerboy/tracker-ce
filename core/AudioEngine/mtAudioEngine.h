@@ -608,7 +608,7 @@ class playerEngine
     std::vector<AudioAmplifier*> panningAmplifierPtr;
     bool voiceIsStereo = false;
     std::vector<AudioPlayMemory*> playMemPtr;
-    std::vector<AudioAmplifier*> ampPtr;
+    std::vector<VoiceAmplifier*> ampPtr;
     std::vector<AudioFilterStateVariable*> filterPtr;
     std::vector<AudioBitDepth*> bitDepthPtr;
     std::vector<AudioAnalyzeRMS*> rmsPtr;

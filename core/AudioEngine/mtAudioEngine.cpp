@@ -2145,7 +2145,7 @@ uint8_t playerEngine ::noteOnWithoutInstrument(std::vector<int16_t*> addr,
     modReverbSend(AMP_MUTED);
     modBitDepth(BIT_DEPTH_MAX);
     modOverdrive(OVERDRIVE_DISABLED);
-    for (AudioAmplifier* amplifier : ampPtr)
+    for (VoiceAmplifier* amplifier : ampPtr)
     {
         amplifier->getEq().set({}, true);
     }

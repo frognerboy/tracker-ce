@@ -52,15 +52,24 @@ class AudioAmplifier : public AudioStream
         previousMultiplier = multiplier;
         multiplier = gain * kUnityGain;
     }
+
+  protected:
+    int32_t multiplier;
+    int32_t previousMultiplier;
+    audio_block_t* inputQueueArray[1];
+};
+
+// The one of a voice, with the equaliser of its sound
+class VoiceAmplifier : public AudioAmplifier
+{
+  public:
+    virtual void update(void) override;
     SoundEq& getEq() { return eq; }
 
   private:
     void updateWithEq();
 
     SoundEq eq;
-    int32_t multiplier;
-    int32_t previousMultiplier;
-    audio_block_t* inputQueueArray[1];
 };
 
 #endif

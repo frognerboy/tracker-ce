@@ -2,14 +2,13 @@
 #define LIBS_AUDIO_SOUND_EQ_H_
 
 #include "AudioStream.h"
+#include "eq_row.h"
 #include "soundEqParams.h"
 
 // The equaliser of one channel of a voice: low cut and high cut (12 dB per octave), a low shelf at
 // 120 Hz, a bell and a high shelf at 7 kHz.
 //
-// The filters stand in a row and share what they remember: the output of one is the input of the
-// next. A flat one is left out and costs nothing, and going from one sound or setting to another
-// makes no click, as the memory holds what was heard and not something of the filter.
+// A flat band costs nothing. Going from one sound or setting to another makes no click.
 class SoundEq
 {
   public:
@@ -30,35 +29,11 @@ class SoundEq
     bool isRinging() const;
     void clear();
 
-    struct Coefs
-    {
-        float b0, b1, b2, a1, a2;
-    };
-    static void design(const SoundEqParams& params, int band, Coefs& to);
-
   private:
-    static bool isBandFlat(const SoundEqParams& params, int band);
-    void refresh();
-    void glide();
+    static bool design(const SoundEqParams& params, int band, eq::Coefs& to);
 
-    struct Memory
-    {
-        float last, before;
-    };
-    struct Level;
-    static void store(float& to, float value, Level& level);
-    static void store(int16_t& to, float value, Level& level);
-    template<typename From, typename To>
-    static Memory run(
-      const From* from, To* to, const Coefs& coefs, const Memory* row, Level& voiceLevel);
-
-    Memory memory[kBands + 1] = {};
-    Coefs coefs[kBands];
-    Coefs goals[kBands];
+    eq::Row<kBands> row;
     float gain = 1.0f, gainGoal = 1.0f;
-    uint8_t bandsOn = 0;  // bits
-    uint8_t bandsFlat = 0; // on their way to flat
-    uint8_t blocksToGlide = 0;
     bool isActive = false;
 
     SoundEqParams wanted = {};
