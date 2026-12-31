@@ -1,6 +1,7 @@
 #ifndef MT_STRUCTS_H
 #define MT_STRUCTS_H
 
+#include "waveSynthParams.h"
 #include "config.h"
 #include "mtEnvelopeGenerator.h"
 #include <stdint.h>
@@ -697,6 +698,22 @@ struct strInstrument
     uint8_t overdrive;
     uint8_t bitDepth; // = BIT_DEPTH_MAX;
     int8_t tuneResample;
+
+    // See WaveSynthParams. Not there while the slices need the room.
+    static constexpr int kSynthSlices = sizeof(WaveSynthParams) / sizeof(uint16_t);
+    WaveSynthParams& synthStorage()
+    {
+        return *reinterpret_cast<WaveSynthParams*>(&slices[MAX_SLICE_NUMBER - kSynthSlices]);
+    }
+    const WaveSynthParams& synthStorage() const
+    {
+        return const_cast<strInstrument*>(this)->synthStorage();
+    }
+    bool isSynth() const
+    {
+        return playMode == playModeWavetable && sliceNumber <= MAX_SLICE_NUMBER - kSynthSlices &&
+               synthStorage().isOn();
+    }
 
     // Bitmasks for envelope[envWtPos / envGranLen].enable so legacy .pti files (which only ever
     // set bit 0 = 0x01 for Wavetable Position) never unintendedly enable Granular Length automation.

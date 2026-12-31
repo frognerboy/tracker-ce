@@ -76,6 +76,7 @@ AUDIO_CORE_FLASH void AudioPlayMemory::playWavetable(uint8_t instrIdx, int8_t no
     iPitchCounter = 0;
     wavePhase2 = 0;
     wavePosition = -1.0f; // start on the wave itself, not on the way to it
+    startSynth();
 
     playing = 1;
     //	__enable_irq();
@@ -166,7 +167,203 @@ float osc2Ratio(uint8_t setting)
         default: return 1.0f + setting * (0.00057779f + setting * 1.669e-7f); // 2^(cents / 1200)
     }
 }
+
+Waves makeWaves(uint32_t windowSize, bool isInterpolated)
+{
+    Waves wave = {};
+    wave.mask = windowSize - 1;
+    wave.shift = 32 - __builtin_ctz(windowSize);
+    wave.fractionMask = isInterpolated ? 0x7fff : 0;
+    return wave;
+}
+
+// The wave or the two waves for one block. follow: 0 = jump, 1 = be there at the end of the block
+void aimWaves(Waves& wave,
+              float& position,
+              float target,
+              float follow,
+              const int16_t* table,
+              uint32_t windowSize,
+              int32_t lastWindow)
+{
+    if (follow == 0.0f || position < 0.0f)
+    {
+        const int32_t nearest = (int32_t)(target + 0.5f);
+        position = nearest;
+        wave.from = table + nearest * windowSize;
+        return;
+    }
+
+    // One block blends two waves only: when it would go past the next wave it stops there, and the
+    // next block goes on from it.
+    const float start = position > lastWindow ? (float)lastWindow : position;
+    float end = start + (target - start) * follow;
+    if (fabsf(target - end) < 0.004f)
+    {
+        end = target;
+    }
+    int32_t lower = (int32_t)start;
+    int32_t upper = lower + 1;
+    if (start == (float)lower)
+    {
+        // On a wave: free to go to any other
+        if (fabsf(end - start) > 1.0f)
+        {
+            end = (float)(int32_t)(end + 0.5f);
+            upper = (int32_t)end;
+        }
+        else if (end < start)
+        {
+            upper = lower - 1;
+        }
+    }
+    else if (end > upper)
+    {
+        end = upper;
+    }
+    else if (end < lower)
+    {
+        end = lower;
+    }
+    upper = clamp<int32_t>(upper, 0, lastWindow);
+
+    wave.from = table + lower * windowSize;
+    if (upper != lower)
+    {
+        const float span = (float)(upper - lower);
+        wave.to = table + upper * windowSize;
+        wave.blend = (int32_t)((start - lower) / span * 32768.0f);
+        wave.blendStep =
+          ((int32_t)((end - lower) / span * 32768.0f) - wave.blend) / AUDIO_BLOCK_SAMPLES;
+    }
+    position = end;
+}
 } // namespace
+
+AUDIO_CORE_FLASH void AudioPlayMemory::startSynth()
+{
+    isSynthVoice = mtProject.instrument[currentInstrIdx].isSynth();
+    if (isSynthVoice)
+    {
+        motion.noteOn();
+    }
+}
+
+AUDIO_CORE_FLASH void AudioPlayMemory::renderSynth(int16_t* out)
+{
+    const strInstrument& instrument = mtProject.instrument[currentInstrIdx];
+    const WaveSynthParams& synth = instrument.synthStorage();
+    const uint32_t windowSize = wavetableWindowSize;
+    const uint32_t windows = length / windowSize;
+    const int32_t lastWindow = windows > 0 ? windows - 1 : 0;
+    const int16_t* const table = (const int16_t*)next;
+
+    if (motion.nextBlock(synth))
+    {
+        const auto place = [](uint8_t start)
+        { return start == 0 ? waveSynthRandom() : (uint32_t)(start - 1) << 25; };
+        synthPhase1 = place(synth.start1);
+        synthPhase2 = place(synth.start2);
+        wavePosition = wavePosition2 = -1.0f;
+    }
+
+    // A glide moves on by the block here.
+    const uint32_t glideEnd = constrainsInSamples.pitchSmoothing;
+    if (glideEnd != 0 && pitchSmoothingControlCounter <= glideEnd)
+    {
+        const uint32_t steps =
+          std::min<uint32_t>(glideEnd + 1 - pitchSmoothingControlCounter, AUDIO_BLOCK_SAMPLES);
+        pitchControl = clamp<float>(pitchControl + steps * pitchSmoothingControl,
+                                    wt_notes[MIN_NOTE],
+                                    wt_notes[MAX_NOTE - 1]);
+        pitchSmoothingControlCounter += steps;
+    }
+
+    const float lfo = motion.getLfo();
+    float cycles = pitchControl / windowSize; // of the wave in one sample
+    if (synth.lfoPitch != 0)
+    {
+        const float depth = synth.lfoPitch * 0.01f;
+        cycles *= exp2f(lfo * depth * depth); // up to an octave
+    }
+    const uint8_t osc2 = instrument.getWaveOsc2();
+    float cycles2 = cycles * (osc2 ? osc2Ratio(osc2) : 1.0f);
+    if (synth.osc2Dip != 0)
+    {
+        cycles2 *= exp2f(motion.getDip() * synth.osc2Dip * (0.01f * 4.0f / 12.0f));
+    }
+    const auto toStep = [](float value)
+    { return (uint32_t)((value < 0.49f ? value : 0.49f) * 4294967296.0f); };
+
+    // Whatever moves the position of the instrument moves both waves.
+    const float moved = (int32_t)currentWindow - (int32_t)instrument.wavetableCurrentWindow +
+                        lfo * synth.lfoWave * 0.01f * lastWindow;
+    const float sweep = motion.getEnvelope() * 0.01f * lastWindow;
+    const float target1 = clamp<float>(
+      instrument.wavetableCurrentWindow + moved + sweep * synth.amount1, 0.0f, (float)lastWindow);
+    const float target2 =
+      clamp<float>(synth.wave2 + moved + sweep * synth.amount2, 0.0f, (float)lastWindow);
+
+    const auto oscillator = [&](int16_t* to,
+                                uint8_t shape,
+                                float& position,
+                                float target,
+                                uint32_t& phase,
+                                uint32_t step)
+    {
+        if (shape != WaveSynthParams::kTable)
+        {
+            renderBasicWave(to, (WaveSynthParams::Shape)shape, phase, step);
+            return;
+        }
+        Waves wave = makeWaves(windowSize, enableInterpolation);
+        aimWaves(wave,
+                 position,
+                 target,
+                 instrument.isWaveSmooth() ? 0.6f : 0.0f,
+                 table,
+                 windowSize,
+                 lastWindow);
+        uint32_t unused = 0;
+        (wave.to != nullptr ? renderWaves<true, false> : renderWaves<false, false>)(
+          to, wave, phase, step, unused, 0, AUDIO_BLOCK_SAMPLES);
+    };
+
+    int16_t second[AUDIO_BLOCK_SAMPLES];
+    if (synth.level1 != 0)
+    {
+        oscillator(out, synth.shape1, wavePosition, target1, synthPhase1, toStep(cycles));
+    }
+    else
+    {
+        synthPhase1 += toStep(cycles) * AUDIO_BLOCK_SAMPLES;
+    }
+    if (synth.level2 != 0)
+    {
+        oscillator(second, synth.shape2, wavePosition2, target2, synthPhase2, toStep(cycles2));
+    }
+
+    const int32_t gain1 = synth.level1 * 32768 / 100;
+    const int32_t gain2 = synth.level2 * 32768 / 100;
+    const int32_t gainNoise = synth.noise * 9000 / 100;
+    if (gain2 != 0 || gainNoise != 0 || synth.level1 != 100)
+    {
+        for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+        {
+            int32_t sum = gain1 != 0 ? (out[i] * gain1) >> 15 : 0;
+            if (gain2 != 0)
+            {
+                sum += (second[i] * gain2) >> 15;
+            }
+            if (gainNoise != 0)
+            {
+                sum += ((int32_t)waveSynthRandom() >> 16) * gainNoise >> 15;
+            }
+            out[i] = saturate16(sum);
+        }
+    }
+    waveTablePosition = windowSize * (uint32_t)target1;
+}
 
 AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateWavetable()
 {
@@ -187,62 +384,16 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateWavetable()
     const int32_t target = std::min<int32_t>(currentWindow, lastWindow);
     const int16_t* const table = (const int16_t*)next;
 
-    Waves wave = {};
-    wave.mask = windowSize - 1;
-    wave.shift = 32 - __builtin_ctz(windowSize);
-    wave.fractionMask = enableInterpolation ? 0x7fff : 0;
-    if (!instrument.isWaveSmooth() || wavePosition < 0.0f)
+    if (isSynthVoice && instrument.isSynth())
     {
-        wavePosition = target;
-        wave.from = table + target * windowSize;
+        renderSynth(block->data);
+        next = currentStartAddress + pointsInSamples.start;
+        return block;
     }
-    else
-    {
-        // Follow the position within some 30 ms. One block blends two waves only: when it would
-        // go past the next wave it stops there, and the next block goes on from it.
-        constexpr float kFollow = 0.1f;
-        const float start = wavePosition > lastWindow ? (float)lastWindow : wavePosition;
-        float end = start + (target - start) * kFollow;
-        if (fabsf(target - end) < 0.004f)
-        {
-            end = target;
-        }
-        int32_t lower = (int32_t)start;
-        int32_t upper = lower + 1;
-        if (start == (float)lower)
-        {
-            // On a wave: free to go to any other
-            if (fabsf(end - start) > 1.0f)
-            {
-                end = (float)(int32_t)(end + 0.5f);
-                upper = (int32_t)end;
-            }
-            else if (end < start)
-            {
-                upper = lower - 1;
-            }
-        }
-        else if (end > upper)
-        {
-            end = upper;
-        }
-        else if (end < lower)
-        {
-            end = lower;
-        }
-        upper = clamp<int32_t>(upper, 0, lastWindow);
 
-        wave.from = table + lower * windowSize;
-        if (upper != lower)
-        {
-            const float span = (float)(upper - lower);
-            wave.to = table + upper * windowSize;
-            wave.blend = (int32_t)((start - lower) / span * 32768.0f);
-            wave.blendStep =
-              ((int32_t)((end - lower) / span * 32768.0f) - wave.blend) / AUDIO_BLOCK_SAMPLES;
-        }
-        wavePosition = end;
-    }
+    Waves wave = makeWaves(windowSize, enableInterpolation);
+    // Some 30 ms from wave to wave
+    aimWaves(wave, wavePosition, target, instrument.isWaveSmooth() ? 0.1f : 0.0f, table, windowSize, lastWindow);
 
     const float toPhase = (float)(1u << wave.shift);
     uint32_t phase = ((uint32_t)iPitchCounter << wave.shift) + (uint32_t)(fPitchCounter * toPhase);

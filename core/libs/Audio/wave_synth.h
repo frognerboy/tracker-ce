@@ -1,0 +1,50 @@
+#ifndef LIBS_AUDIO_WAVE_SYNTH_H_
+#define LIBS_AUDIO_WAVE_SYNTH_H_
+
+#include "waveSynthParams.h"
+
+#include <stdint.h>
+
+// Seconds of a stage or a fade for its setting of 0-100, and the speed of the LFO
+float waveSynthSeconds(uint8_t setting);
+float waveSynthHz(uint8_t setting);
+
+// The movements of one wavetable voice. Worked out once a block; no memory, no delay.
+class WaveSynthMotion
+{
+  public:
+    // The sequencer can call these while a block is being worked out. They take effect in the next.
+    void noteOn()
+    {
+        isOffWaiting = false;
+        isOnWaiting = true;
+    }
+    void noteOff() { isOffWaiting = true; }
+
+    bool nextBlock(const WaveSynthParams& params); // true: a new note starts with this one
+
+    float getEnvelope() const { return envelope; } // 0-1
+    float getLfo() const { return lfo * fade; }    // -1-1
+    float getDip() const { return dip; }           // 1 at the start of a note, then towards 0
+
+  private:
+    void start(const WaveSynthParams& params);
+    void release(const WaveSynthParams& params);
+    void advanceEnvelope(const WaveSynthParams& params);
+    void enter(const WaveSynthParams& params, int newStage);
+
+    volatile bool isOnWaiting = false, isOffWaiting = false;
+    float envelope = 0, target = 0, step = 0;
+    int stage = 0;
+    int blocksLeft = 0;
+    bool isReleased = false, isHolding = false;
+
+    float lfoPhase = 0, lfo = 0, lfoFrom = 0, lfoTo = 0, lfoSpeed = 1, fade = 1, dip = 0;
+};
+
+// Triangle, square and saw without the harsh tones of simple ones
+void renderBasicWave(int16_t* out, WaveSynthParams::Shape shape, uint32_t& phase, uint32_t step);
+
+uint32_t waveSynthRandom();
+
+#endif /* LIBS_AUDIO_WAVE_SYNTH_H_ */

@@ -403,6 +403,15 @@ inline void playerEngine::handleUpdateRefreshCutoff()
             localCutoff += currentEnvelopeModification[envCutoff];
 
         modCutoff(localCutoff);
+
+        const strInstrument& instrument = mtProject.instrument[currentInstrument_idx];
+        if (instrument.isSynth() && instrument.synthStorage().resonanceDip != 0)
+        {
+            // An open filter needs less of it.
+            const float open = clamp<float>(currentEnvelopeModification[envCutoff], 0.0f, 1.0f);
+            modResonance(instrument.resonance *
+                         (1.0f - open * instrument.synthStorage().resonanceDip * 0.01f));
+        }
     }
 }
 inline void playerEngine::handleUpdateRefreshResonance()

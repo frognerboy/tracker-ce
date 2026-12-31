@@ -217,6 +217,158 @@ int main()
         CHECK(!v.transport.isMoving() && v.pitchControl == normal);
     }
 
+    printf("Wave synth\n");
+    {
+        const auto synthVoice = [&]() -> AudioPlayMemory&
+        {
+            auto& v = voice(256, 64, 110);
+            new (&v.motion) WaveSynthMotion;
+            ins.sample.wavetableWindowNumber = 64;
+            ins.synthStorage().setDefault();
+            ins.wavetableCurrentWindow = 0;
+            ins.setWaveOsc2(0);
+            ins.setWaveSmooth(true);
+            v.wt_notes = AudioPlayMemory::wt256Note;
+            v.startSynth();
+            return v;
+        };
+        auto& v = synthVoice();
+        WaveSynthParams& s = ins.synthStorage();
+        CHECK(ins.isSynth() && v.isSynthVoice);
+        ins.sliceNumber = 30;
+        CHECK(!ins.isSynth());
+        ins.sliceNumber = 0;
+
+        // Bare, it is the same as the plain voice
+        double worst = 0, phase = 0;
+        for (int b = 0; b < 50; b++)
+        {
+            v.updateWavetable();
+            for (int16_t x : block.data)
+            {
+                worst = fmax(worst, fabs(x - waveAt(0, phase)));
+                phase = fmod(phase + 110 / 44100., 1);
+            }
+        }
+        printf("  biggest error %.1f\n", worst);
+        CHECK(worst < 12);
+
+        // Envelope: levels and times
+        WaveSynthMotion m;
+        const auto seconds = [](double x) { return (int)(x * 44100 / 128); };
+        s.time[0] = 50, s.time[1] = 60, s.time[2] = 40;
+        s.level[0] = 100, s.level[1] = 30, s.level[2] = 0;
+        m.noteOn();
+        for (int i = 0; i < seconds(waveSynthSeconds(50)) + 1; i++)
+            m.nextBlock(s);
+        CHECK(fabs(m.getEnvelope() - 1) < 0.02);
+        for (int i = 0; i < seconds(waveSynthSeconds(60)) + 400; i++)
+            m.nextBlock(s);
+        CHECK(fabs(m.getEnvelope() - 0.3) < 1e-6);
+        m.noteOff();
+        for (int i = 0; i < seconds(waveSynthSeconds(40)) + 3; i++)
+            m.nextBlock(s);
+        CHECK(m.getEnvelope() == 0);
+
+        // Loop while held, then the release
+        const auto range = [&](int blocks)
+        {
+            double low = 9, high = -9;
+            for (int i = 0; i < blocks; i++)
+                m.nextBlock(s), low = fmin(low, m.getEnvelope()), high = fmax(high, m.getEnvelope());
+            return high - low;
+        };
+        s.keyOff = 3, s.loop = 2, s.level[2] = 90, s.time[1] = s.time[2] = 30, s.level[3] = 10, s.time[3] = 20;
+        m.noteOn();
+        range(1000);
+        CHECK(range(1000) > 0.55);
+        m.noteOff();
+        range(200);
+        CHECK(range(100) == 0 && m.getEnvelope() == 0); // stages 5-8 are at 0 without a time
+        // Loop after the release
+        s.keyOff = 2, s.loop = 4, s.level[2] = 80, s.time[2] = 25, s.level[3] = 0, s.time[3] = 25;
+        m.noteOn();
+        range(500);
+        CHECK(range(200) == 0);
+        m.noteOff();
+        range(100);
+        CHECK(range(500) > 0.7);
+        // Nothing but zeros must not hang
+        for (int k = 1; k <= 8; k++)
+            for (int l = 0; l <= 8; l++)
+            {
+                memset(s.time, 0, 8), s.keyOff = k, s.loop = l;
+                m.noteOn(), range(20), m.noteOff(), range(20);
+            }
+        CHECK(true);
+
+        // A sweep has no jumps, and stays within the table
+        synthVoice();
+        s.amount1 = 100, s.time[0] = 60, s.level[1] = 0, s.time[1] = 55;
+        int last = 0, jump = 0;
+        double top = 0;
+        for (int b = 0; b < 1500; b++)
+        {
+            v.updateWavetable();
+            top = fmax(top, v.wavePosition);
+            for (int16_t x : block.data)
+                jump = b ? std::max(jump, abs(x - last)) : 0, last = x;
+        }
+        printf("  sweep: highest wave %.1f, biggest step %d (a still wave has 313)\n", top, jump);
+        CHECK(top > 62.5 && top <= 63 && jump < 1200);
+
+        // Basic waves: level, pitch, and what is not a harmonic
+        for (int shape : { 1, 2, 3 })
+        {
+            uint32_t p = 0;
+            std::vector<double> y;
+            const double hz = 44100. / 1024 * 41;
+            for (int b = 0; b < 16; b++)
+            {
+                int16_t o[128];
+                renderBasicWave(o, (WaveSynthParams::Shape)shape, p, (uint32_t)(hz / 44100 * 4294967296.));
+                y.insert(y.end(), o, o + 128);
+            }
+            double all = 0, harmonic = 0;
+            for (int k = 1; k < 512; k++)
+            {
+                double re = 0, im = 0;
+                for (int i = 0; i < 1024; i++)
+                    re += y[i + 512] * cos(2 * M_PI * k * i / 1024), im += y[i + 512] * sin(2 * M_PI * k * i / 1024);
+                all += re * re + im * im;
+                if (k % 41 == 0)
+                    harmonic += re * re + im * im;
+            }
+            printf("  shape %d at %.0f Hz: loudness %.0f, other tones %.0f dB\n", shape, hz, sqrt(all * 2) / 1024, 10 * log10((all - harmonic) / harmonic + 1e-12));
+            CHECK((all - harmonic) / harmonic < 0.003);
+        }
+
+        // Everything at once, wild settings, never outside the table
+        srand(1);
+        for (int run = 0; run < 400; run++)
+        {
+            synthVoice();
+            for (int i = 2; i < 40; i++)
+                ((uint8_t*)&s)[i] = rand();
+            s.limit();
+            ins.setWaveOsc2(rand() % 54);
+            ins.setWaveSmooth(rand() & 1);
+            for (int b = 0; b < 40; b++)
+            {
+                v.currentWindow = rand() % 64;
+                if (b == 20)
+                    v.motion.noteOff();
+                v.updateWavetable();
+                if (!(v.wavePosition <= 63 && v.wavePosition2 <= 63))
+                    failures++;
+            }
+        }
+        ins.synthStorage().setOff();
+        CHECK(!ins.isSynth());
+        ins.setWaveOsc2(0);
+        ins.setWaveSmooth(false);
+    }
+
     printf("LFO options and sustain point share a byte\n");
     {
         strInstrument::strEnvBasedLfo lfo = {};

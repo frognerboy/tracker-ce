@@ -28,6 +28,7 @@
 #define play_memory_h_
 
 #include "tape_transport.h"
+#include "wave_synth.h"
 #include "AudioStream.h"
 #include "VoiceStreamManager.h"
 #include "amplifier.h"
@@ -448,6 +449,14 @@ class AudioPlayMemory : public AudioStream
     volatile uint32_t noteCount = 0; // tells a block that a note has started during it
     audio_block_t* renderBlock();
     audio_block_t* renderBent(float ratio);
+    // Wave synth
+    WaveSynthMotion motion;
+    bool isSynthVoice = false;
+    uint32_t synthPhase1 = 0, synthPhase2 = 0;
+    float wavePosition2 = -1.0f;
+    void startSynth();
+    void renderSynth(int16_t* out);
+
     float wavePosition = -1.0f; // on its way to currentWindow when waves are smooth
     uint32_t wavePhase2 = 0;    // second oscillator, a whole window is 2^32
 
