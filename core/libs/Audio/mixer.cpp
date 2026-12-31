@@ -27,11 +27,31 @@
 #include "mixer.h"
 #include "dspApplyGain.h"
 
+static void finishMix(int16_t* out, int32_t* mix, SaturationType saturationType, Tape* tape)
+{
+    if (tape == nullptr || !tape->isOn())
+    {
+        saturate(out, mix, saturationType);
+        return;
+    }
+    // Tape rounds the peaks itself, so with plain clipping it gets them whole.
+    if (saturationType != SaturationType::kHardClip)
+    {
+        saturate(out, mix, saturationType);
+        for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+        {
+            mix[i] = out[i];
+        }
+    }
+    tape->process(out, mix);
+}
+
 #ifdef AUDIO_NULL_IS_SILENCE
 AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
                                         int32_t* multiplier,
                                         int32_t* previousMultiplier,
-                                        SaturationType saturationType)
+                                        SaturationType saturationType,
+                                        Tape* tape)
 {
     constexpr int kMaxMixerInputs = 21;
     audio_block_t* in[kMaxMixerInputs];
@@ -59,10 +79,24 @@ AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
         in[channel] = block;
     }
     if (contributors == 0)
+    {
+        if (tape != nullptr && tape->isRinging())
+        {
+            audio_block_t* tail = allocate();
+            if (tail != nullptr)
+            {
+                const int32_t silence[AUDIO_BLOCK_SAMPLES] = {};
+                tape->process(tail->data, silence);
+                transmit(tail);
+                release(tail);
+            }
+        }
         return;
+    }
 
     audio_block_t* out = in[first];
-    if (contributors == 1 && saturationType == SaturationType::kHardClip)
+    const bool isTapeOn = tape != nullptr && tape->isOn();
+    if (contributors == 1 && saturationType == SaturationType::kHardClip && !isTapeOn)
     {
         if (multiplier[first] != MULTI_UNITYGAIN || previousMultiplier[first] != MULTI_UNITYGAIN)
         {
@@ -111,7 +145,7 @@ AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
             release(in[channel]);
         }
     }
-    saturate(out->data, mixedBuffer, saturationType);
+    finishMix(out->data, mixedBuffer, saturationType, tape);
     transmit(out);
     release(out);
 }
@@ -119,13 +153,21 @@ AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
 template<int mixerSize>
 AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
 {
+    if (isTapeLeader)
+    {
+        TapeTransport::nextBlock();
+    }
     static_assert(mixerSize <= 21, "AudioMixerBase::mix has room for 21 inputs");
-    this->mix(mixerSize, multiplier, previousMultiplier, saturationType);
+    this->mix(mixerSize, multiplier, previousMultiplier, saturationType, tape);
 }
 #else
 template<int mixerSize>
 AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
 {
+    if (isTapeLeader)
+    {
+        TapeTransport::nextBlock();
+    }
 
     audio_block_t *in = nullptr, *out = nullptr;
 
@@ -155,7 +197,7 @@ AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
     }
     if (nullptr != out)
     {
-        saturate(out->data, mixedBuffer, saturationType);
+        finishMix(out->data, mixedBuffer, saturationType, tape);
 
         transmit(out);
         release(out);

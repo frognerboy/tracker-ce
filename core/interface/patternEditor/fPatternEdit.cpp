@@ -507,6 +507,7 @@ void cPatternEditor::refreshPattern()
     trackerPattern.tracksCount = getProjectMaxTracks();
     trackerPattern.patternLength = seq->track[0].length + 1;
     trackerPattern.selectedParam = editParam;
+    showLength(); // the cursor may be on a track with its own length
 
     //----------------------------------------------------------------------------
     // disable part of the pattern when needed
@@ -659,6 +660,12 @@ void cPatternEditor::refreshPattern()
                 {
                     emptyStep = true;
                 }
+            }
+
+            // A shorter track ends here. Its steps further down are kept, but not played.
+            if (!emptyStep && seqStepIdx > Sequencer::getTrackLastStep(seq, trackIdx))
+            {
+                emptyStep = true;
             }
 
             if (emptyStep)
@@ -1280,6 +1287,10 @@ void cPatternEditor::changeActualPattern(int16_t value)
     if (value && sequencer.getSeqState() != sequencer.SEQ_STATE_PLAY_PERFORMANCE)
     {
         newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
+        if (newFileManager.isPatternStructChanged(mtProject.values.actualPattern))
+        {
+            return; // not saved: loading the next pattern would lose it
+        }
     }
 
     mtProject.values.actualPattern =
@@ -1307,6 +1318,10 @@ void cPatternEditor::setActualPattern(int16_t value)
     if (sequencer.getSeqState() != sequencer.SEQ_STATE_PLAY_PERFORMANCE)
     {
         newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
+        if (newFileManager.isPatternStructChanged(mtProject.values.actualPattern))
+        {
+            return; // not saved: loading the next pattern would lose it
+        }
     }
 
     mtProject.values.actualPattern = clamp<int>(value, PATTERN_INDEX_MIN, PATTERN_INDEX_MAX);
@@ -1334,8 +1349,7 @@ void cPatternEditor::changeActualPatternLength(int16_t value)
     else
         pattern->track[0].length += value;
 
-    for (uint8_t i = 1; i < 8; i++)
-        pattern->track[i].length = pattern->track[0].length;
+    sequencer.updateTrackLengths(pattern);
 
     trackerPattern.patternLength = pattern->track[0].length + 1;
 
@@ -1348,6 +1362,51 @@ void cPatternEditor::changeActualPatternLength(int16_t value)
 
     newFileManager.setActualPatternStructChanged();
 }
+
+// The length of the track at the cursor, or of the selected tracks. At the length of the pattern
+// a track follows the pattern again.
+void cPatternEditor::changeTrackLength(int16_t value)
+{
+    Sequencer::strPattern* pattern = sequencer.getPatternToUI();
+    const int patternSteps = pattern->track[0].length + 1;
+
+    int firstTrack = trackerPattern.actualTrack;
+    int lastTrack = trackerPattern.actualTrack;
+    if (isMultiSelection())
+    {
+        firstTrack = std::min(trackerPattern.selectStartTrack, trackerPattern.selectEndTrack);
+        lastTrack = std::max(trackerPattern.selectStartTrack, trackerPattern.selectEndTrack);
+    }
+
+    newFileManager.storePatternUndoRevision(cFileManager::undoMergeTrackLength);
+
+    for (int track = firstTrack; track <= lastTrack; track++)
+    {
+        const int steps = Sequencer::getTrackLastStep(pattern, track) + 1 + value;
+        Sequencer::setOwnTrackLength(
+          pattern, track, steps >= patternSteps ? 0 : std::max(steps, 1));
+    }
+
+    showLength();
+
+    refreshPattern();
+
+    newFileManager.setActualPatternStructChanged();
+}
+
+// Length button held: the pattern, or with Shift the track.
+static void changeLength(int16_t value)
+{
+    if (PTE->buttons->isButtonPressed(interfaceButtonShift))
+    {
+        PTE->changeTrackLength(value);
+    }
+    else
+    {
+        PTE->changeActualPatternLength(value);
+    }
+}
+
 void cPatternEditor::changeActualPatternLengthByDefinedValues(int16_t dir)
 {
     Sequencer::strPattern* pattern = sequencer.getPatternToUI();
@@ -1375,8 +1434,7 @@ void cPatternEditor::changeActualPatternLengthByDefinedValues(int16_t dir)
         }
     }
 
-    for (uint8_t i = 1; i < 8; i++)
-        pattern->track[i].length = pattern->track[0].length;
+    sequencer.updateTrackLengths(pattern);
 
     trackerPattern.patternLength = pattern->track[0].length + 1;
 
@@ -1396,8 +1454,7 @@ void cPatternEditor::setActualPatternLength(int16_t value)
 
     pattern->track[0].length = clamp<int>(value, 0, Sequencer::MAXSTEP);
 
-    for (uint8_t i = 1; i < 8; i++)
-        pattern->track[i].length = pattern->track[0].length;
+    sequencer.updateTrackLengths(pattern);
 
     trackerPattern.patternLength = pattern->track[0].length + 1;
 
@@ -2061,7 +2118,7 @@ void functEncoder(int16_t value)
         switch (PTE->selectedPlace)
         {
             case 0: PTE->changeActualPattern(value); break;
-            case 1: PTE->changeActualPatternLength(value); break;
+            case 1: changeLength(value); break;
             case 2: PTE->changeActualPatternEditStep(value); break;
             case 5:
             case 6: functUndoRedoOnLeftRight(value); break;
@@ -2297,7 +2354,7 @@ static void functUp()
         {
             // case 0: PTE->changeActualTempo(1); 			 return 1;
             case 0: PTE->changeActualPattern(1); return;
-            case 1: PTE->changeActualPatternLength(1); return;
+            case 1: changeLength(1); return;
             case 2: PTE->changeActualPatternEditStep(1); return;
             default: break;
         }
@@ -2330,7 +2387,7 @@ static void functDown()
         {
             // case 0: PTE->changeActualTempo(-1); 			return 1;
             case 0: PTE->changeActualPattern(-1); return;
-            case 1: PTE->changeActualPatternLength(-1); return;
+            case 1: changeLength(-1); return;
             case 2: PTE->changeActualPatternEditStep(-1); return;
             default: break;
         }
@@ -2964,6 +3021,10 @@ static void functPlayAction()
                 sequencer.playPattern((uint8_t)getActualStep());
             }
         }
+        else if (playButtonStartsSong(false))
+        {
+            sequencer.playSong();
+        }
         else
         {
             sequencer.playPattern();
@@ -3133,23 +3194,22 @@ static void functCopyPaste(uint8_t state)
     if (state == buttonPress)
     {
 
-        if (PTE->editMode == 1)
+        if (!PTE->buttons->isButtonPressed(interfaceButtonShift))
+        {
+            // Copying changes nothing, so it needs neither edit mode nor an undo step.
+            sendCopySelection();
+            sequencer.copyToBuffer();
+            mtPopups.show(0, "Copied", 1);
+        }
+        else if (PTE->editMode == 1)
         {
             newFileManager.storePatternUndoRevision();
 
-            if (PTE->buttons->isButtonPressed(interfaceButtonShift))
-            {
-                sendPasteSelection();
-                sequencer.pasteFromBuffer(getSelectedElement());
-                PTE->moveCursorByStep(sequencer.getCopySelectionHeight() - 1);
+            sendPasteSelection();
+            sequencer.pasteFromBuffer(getSelectedElement());
+            PTE->moveCursorByStep(sequencer.getCopySelectionHeight() - 1);
 
-                newFileManager.setActualPatternStructChanged();
-            }
-            else
-            {
-                sendCopySelection();
-                sequencer.copyToBuffer();
-            }
+            newFileManager.setActualPatternStructChanged();
         }
 
         PTE->refreshPattern();
@@ -3167,9 +3227,26 @@ static void functDeleteBackspace(uint8_t state)
 
     if (state == buttonPress || state == buttonHold)
     {
-        if (PTE->editMode == 1)
+        if (PTE->editMode == 1 && PTE->buttons->isButtonPressed(interfaceButtonCopy) &&
+            !PTE->buttons->isButtonPressed(interfaceButtonShift))
         {
-            newFileManager.storePatternUndoRevision();
+            // Cut: Copy held, then Delete. (Shift + Delete is backspace.)
+            if (state == buttonPress)
+            {
+                sendCopySelection();
+                sequencer.copyToBuffer();
+
+                newFileManager.storePatternUndoRevision();
+                sendSelection();
+                sequencer.clearSelected(Sequencer::ELEMENTS_ALL_NO_PREFERENCES);
+                newFileManager.setActualPatternStructChanged();
+                mtPopups.show(0, "Cut", 1);
+            }
+        }
+        else if (PTE->editMode == 1)
+        {
+            newFileManager.storePatternUndoRevision(cFileManager::undoMergeDelete,
+                                                    state == buttonPress);
 
             // backspace
             if (PTE->buttons->isButtonPressed(interfaceButtonShift))

@@ -515,6 +515,8 @@ void cFileManager::getDefaultValues(struct strMtValues* source)
     }
     source->bassBoost = 0;
     source->stereoBoost = 0;
+    source->setTapeAmount(0);
+    source->setWobble(0);
 
     source->lineInVolume = DEFAULT_LINE_IN_VOLUME;
     source->lineInMute = mtAudioEngineConstans::MUTE_ENABLE;

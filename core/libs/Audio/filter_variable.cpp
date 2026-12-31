@@ -28,6 +28,7 @@
 #include "utility/dspinst.h"
 #include <cmath>
 #include <cr_section_macros.h>
+#include <initializer_list>
 #include <stdint.h>
 
 // State Variable Filter (Chamberlin) with 2X oversampling
@@ -118,6 +119,7 @@ AUDIO_CORE_FLASH void AudioFilterStateVariable::stabilize()
 
     state_lowpass = 0;
     state_bandpass = 0;
+    second = { state_inputprev, 0, 0, setting_fmult, setting_damp };
     for (int sample = 0; sample < kStabilizeBufferSize; sample++)
     {
         buffer[sample] = state_inputprev >> kInputShift;
@@ -125,7 +127,13 @@ AUDIO_CORE_FLASH void AudioFilterStateVariable::stabilize()
     update_fixed(buffer, buffer, kStabilizeBufferSize);
 }
 
-AUDIO_CORE_RAM void AudioFilterStateVariable::update_fixed(const int16_t* in, int16_t* out, int samples)
+AUDIO_CORE_RAM void AudioFilterStateVariable::run_section(const int16_t* in,
+                                                          int16_t* out,
+                                                          int samples,
+                                                          Section& section,
+                                                          int32_t fmultEnd,
+                                                          int32_t dampEnd,
+                                                          uint8_t type)
 {
     const int16_t* end = in + samples;
     int32_t input, inputprev;
@@ -134,15 +142,13 @@ AUDIO_CORE_RAM void AudioFilterStateVariable::update_fixed(const int16_t* in, in
     int32_t fmult, damp;
     int32_t delta_fmult, delta_damp;
 
-    fmult = lastupdate_fmult;
-    damp = lastupdate_damp;
-    delta_fmult = (setting_fmult - fmult) / samples;
-    delta_damp = (setting_damp - damp) / samples;
-    inputprev = state_inputprev;
-    lowpass = state_lowpass;
-    bandpass = state_bandpass;
-
-    const uint8_t type = filterType;
+    fmult = section.fmult;
+    damp = section.damp;
+    delta_fmult = (fmultEnd - fmult) / samples;
+    delta_damp = (dampEnd - damp) / samples;
+    inputprev = section.inputprev;
+    lowpass = section.lowpass;
+    bandpass = section.bandpass;
 
     do
     {
@@ -181,9 +187,39 @@ AUDIO_CORE_RAM void AudioFilterStateVariable::update_fixed(const int16_t* in, in
         fmult += delta_fmult;
         damp += delta_damp;
     } while (in < end);
-    state_inputprev = inputprev;
-    state_lowpass = lowpass;
-    state_bandpass = bandpass;
+    section.inputprev = inputprev;
+    section.lowpass = lowpass;
+    section.bandpass = bandpass;
+    section.fmult = fmultEnd;
+    section.damp = dampEnd;
+}
+
+AUDIO_CORE_RAM void AudioFilterStateVariable::update_fixed(const int16_t* in,
+                                                           int16_t* out,
+                                                           int samples)
+{
+    const bool isSteep = filterType == kFilterTypeLowPass24;
+    const int32_t damp = isSteep ? kFirstSectionDamp : setting_damp;
+    Section first = {
+        state_inputprev, state_lowpass, state_bandpass, lastupdate_fmult, isSteep ? damp : lastupdate_damp
+    };
+
+    run_section(in,
+                out,
+                samples,
+                first,
+                setting_fmult,
+                damp,
+                isSteep ? (uint8_t)kFilterTypeLowPass : filterType);
+    if (isSteep)
+    {
+        run_section(
+          out, out, samples, second, setting_fmult, setting_damp, kFilterTypeLowPass);
+    }
+
+    state_inputprev = first.inputprev;
+    state_lowpass = first.lowpass;
+    state_bandpass = first.bandpass;
     lastupdate_fmult = setting_fmult;
     lastupdate_damp = setting_damp;
 }
@@ -195,6 +231,19 @@ AUDIO_CORE_RAM bool AudioFilterStateVariable::isSettledOnSilence() const
         state_inputprev != 0)
     {
         return false;
+    }
+    if (filterType == kFilterTypeLowPass24)
+    {
+        constexpr int32_t kLimit = 1 << kInputShift;
+        for (int32_t state :
+             { state_lowpass, state_bandpass, second.lowpass, second.bandpass, second.inputprev })
+        {
+            if (state <= -kLimit || state >= kLimit)
+            {
+                return false;
+            }
+        }
+        return true;
     }
     constexpr int32_t kSubLsbStateLimit = 1 << kInputShift;
     constexpr int32_t kSubLsbPassLimit = 1 << (kInputShift + 1);
@@ -262,7 +311,8 @@ AUDIO_CORE_RAM void AudioFilterStateVariable::update(void)
                 state_outputprev = 0;
                 return;
             }
-            if (state_inputprev == 0 && state_lowpass == 0 && state_bandpass == 0)
+            if (state_inputprev == 0 && state_lowpass == 0 && state_bandpass == 0 &&
+                second.lowpass == 0 && second.bandpass == 0)
             {
                 lastupdate_fmult = setting_fmult;
                 lastupdate_damp = setting_damp;
@@ -273,6 +323,7 @@ AUDIO_CORE_RAM void AudioFilterStateVariable::update(void)
             {
                 state_lowpass = 0;
                 state_bandpass = 0;
+                second = {};
                 state_outputprev = 0;
                 lastupdate_fmult = setting_fmult;
                 lastupdate_damp = setting_damp;
