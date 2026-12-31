@@ -171,6 +171,14 @@ void mtAudioExport::start(const char* path, uint8_t mode)
 
     renderFinished = false;
 
+    if (mode != exportPatternSelection)
+    {
+        resampling = {};
+    }
+    resampling.frames = 0;
+    resampling.peak = 0;
+    resampling.isStereo = false;
+
     setExternalSettings();
 
     for (uint8_t stemIdx = 0; stemIdx < stem_totalCount; stemIdx++)
@@ -591,6 +599,40 @@ void mtAudioExport::rawToWavs_finish()
     status = statusIdle;
 }
 
+// Applies the level and notes how loud and how wide the sound is
+void mtAudioExport::measure(int16_t* interleaved)
+{
+    for (int i = 0; i < 2 * AUDIO_BLOCK_SAMPLES; i++)
+    {
+        if (resampling.gain != 1.0f)
+        {
+            const float sample = interleaved[i] * resampling.gain;
+            interleaved[i] = clamp<int32_t>(lrintf(sample), INT16_MIN, INT16_MAX);
+        }
+        resampling.peak = std::max<int>(resampling.peak, abs(interleaved[i]));
+    }
+    for (int i = 0; i < 2 * AUDIO_BLOCK_SAMPLES && !resampling.isStereo; i += 2)
+    {
+        resampling.isStereo = interleaved[i] != interleaved[i + 1];
+    }
+    resampling.frames += AUDIO_BLOCK_SAMPLES;
+}
+
+bool mtAudioExport::isTailOver(bool isSilent)
+{
+    constexpr int kBuffersPerSecond = (int)(kAudioSampleRate / AUDIO_BLOCK_SAMPLES);
+    if (!resampling.isRingingOut || buffersAfterStop >= 10 * kBuffersPerSecond)
+    {
+        return true;
+    }
+    consecutiveEmptyBuffers = isSilent ? consecutiveEmptyBuffers + 1 : 0;
+
+    // Between two echoes it is silent, too.
+    const bool hasEcho = !engine.getMixerAndFx()->getDelay()->isSilent();
+    const int echoBuffers = hasEcho ? engine.getDelayTime() * kBuffersPerSecond / 1000 : 0;
+    return consecutiveEmptyBuffers > std::max(echoBuffers, kBuffersPerSecond / 3);
+}
+
 void mtAudioExport::handleStem(uint8_t idx)
 {
     if (!isStemActive((enStem)idx))
@@ -622,6 +664,10 @@ void mtAudioExport::handleStem(uint8_t idx)
             writeBuff[a * 2] = *(srcL + a);
             writeBuff[a * 2 + 1] = *(srcR + a);
         }
+        if (resampling.isOn)
+        {
+            measure(writeBuff);
+        }
 
         bufferedBlocks[idx]++;
 
@@ -644,7 +690,15 @@ void mtAudioExport::handleStem(uint8_t idx)
             assert(maxStemInCurrentExport == stem_master);
             buffersAfterStop++;
 
-            if (selectedMode == exportPatternSelection)
+            if (resampling.isOn)
+            {
+                if (isTailOver(isBufferSilent(srcL) && isBufferSilent(srcR)))
+                {
+                    lastSequenceStep = false;
+                    finishRender();
+                }
+            }
+            else if (selectedMode == exportPatternSelection)
             {
                 finishRender();
             }
@@ -698,6 +752,10 @@ void mtAudioExport::handleStem(uint8_t idx)
             writeBuff = renderBuffer[idx][bufferedBlocks[idx]];
 
         memset(writeBuff, 0, sizeofAudioBlock);
+        if (resampling.isOn)
+        {
+            measure(writeBuff);
+        }
 
         bufferedBlocks[idx]++;
         if (idx == maxStemInCurrentExport && bufferedBlocks[idx] >= maxBlocksForStem)
@@ -715,8 +773,12 @@ void mtAudioExport::handleStem(uint8_t idx)
         }
         if (lastSequenceStep && idx == maxStemInCurrentExport)
         {
-            lastSequenceStep = false;
-            finishRender();
+            buffersAfterStop++;
+            if (!resampling.isOn || isTailOver(true))
+            {
+                lastSequenceStep = false;
+                finishRender();
+            }
         }
     }
 }

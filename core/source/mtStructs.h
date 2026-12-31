@@ -1,6 +1,9 @@
 #ifndef MT_STRUCTS_H
 #define MT_STRUCTS_H
 
+#include "soundEqParams.h"
+#include "waveSynthParams.h"
+#include <cstddef>
 #include "config.h"
 #include "mtEnvelopeGenerator.h"
 #include <stdint.h>
@@ -247,6 +250,7 @@ constexpr uint32_t LFO_FINETUNE_SEND_MASK = 0b00000000000010000000000000000000;
 constexpr uint32_t REVERB_SEND_MASK = 0b00000000000100000000000000000000;
 constexpr uint32_t OVERDRIVE_MASK = 0b00000000001000000000000000000000;
 constexpr uint32_t BIT_DEPTH_MASK = 0b00000000010000000000000000000000;
+constexpr uint32_t SOUND_EQ_MASK = 0b00000000100000000000000000000000;
 
 const uint8_t MIN_NOTE_OFFSET = 0;
 const uint8_t MAX_NOTE_OFFSET = 13;
@@ -410,6 +414,7 @@ enum filterType
     lowPass,
     highPass,
     bandPass,
+    lowPass24,
 
     filterTypeMax
 };
@@ -599,6 +604,9 @@ enum SaturationType
 struct strInstrument
 {
     uint8_t isActive;
+    // The equaliser lies in bytes that were not used, so that the file stays the same. Use
+    // getSoundEq() and setSoundEq().
+    uint8_t eqLow[3];
 
     struct strSampleBankSlot
     {
@@ -620,10 +628,12 @@ struct strInstrument
     void setStreamPreferred(bool streamed) { name[3] = streamed ? kStreamPrefMagic : 0; }
 
     uint8_t playMode;
+    uint8_t eqCheck;
     uint16_t startPoint;
     uint16_t loopPoint1;
     uint16_t loopPoint2;
     uint16_t endPoint;
+    uint8_t eqHigh[2];
 
     uint32_t wavetableCurrentWindow;
     //    uint16_t wavetableSync;
@@ -639,6 +649,24 @@ struct strInstrument
         uint8_t wtBend; // = 0; Packed WarpX (high nibble) and WarpY (low nibble)
         uint8_t wtSust; // = 0; Sustain point % along wavetable (0 = one-shot, 1..99 = freeze point)
         float amount;  // = 1.0;
+
+        // An LFO has no sustain point, so wtSust holds what only the pitch LFO offers: its range
+        // and a speed that does not follow the tempo. The top bit tells the two uses apart.
+        static constexpr uint8_t kPitchOptions = 0x80;
+        static constexpr uint8_t kFreeSpeed = 0x10;
+        static constexpr uint8_t kMaxPitchRange = 12;
+
+        uint8_t getSustainPoint() const { return (wtSust & kPitchOptions) ? 0 : wtSust; }
+        bool isFreeSpeed() const { return (wtSust & kPitchOptions) && (wtSust & kFreeSpeed); }
+        uint8_t getPitchRange() const // semitones
+        {
+            const uint8_t range = wtSust & 0x0f;
+            return (wtSust & kPitchOptions) && range >= 1 && range <= kMaxPitchRange ? range : 1;
+        }
+        void setPitchOptions(uint8_t range, bool isFree)
+        {
+            wtSust = kPitchOptions | (isFree ? kFreeSpeed : 0) | range;
+        }
     } lfo[envMax];
     static_assert(sizeof(strEnvBasedLfo) == 8);
     //	LFO::strLfo lfo[lfoMax];
@@ -652,12 +680,16 @@ struct strInstrument
     int8_t fineTune;
 
     uint8_t volume;
+    uint8_t eqCut;
 
     uint16_t glide;
     int16_t panning; // = 50;
 
     uint8_t delaySend;
-    uint8_t slicePlayThru; // 0 = stop at next slice (default), 1 = play through to sample end
+    // Bit 0, slices: 0 = stop at next slice (default), 1 = play through to sample end
+    // Bit 1, wavetable: 0 = step from wave to wave (default), 1 = glide between them
+    // Bits 2-7, wavetable: second oscillator, see kWaveOsc2Max
+    uint8_t playbackFlags;
 
     uint16_t slices[MAX_SLICE_NUMBER];
     uint8_t sliceNumber;
@@ -676,8 +708,69 @@ struct strInstrument
     uint8_t bitDepth; // = BIT_DEPTH_MAX;
     int8_t tuneResample;
 
+    // See WaveSynthParams. Not there while the slices need the room.
+    static constexpr int kSynthSlices = sizeof(WaveSynthParams) / sizeof(uint16_t);
+    WaveSynthParams& synthStorage()
+    {
+        return *reinterpret_cast<WaveSynthParams*>(&slices[MAX_SLICE_NUMBER - kSynthSlices]);
+    }
+    const WaveSynthParams& synthStorage() const
+    {
+        return const_cast<strInstrument*>(this)->synthStorage();
+    }
+    bool isSynth() const
+    {
+        return playMode == playModeWavetable && sliceNumber <= MAX_SLICE_NUMBER - kSynthSlices &&
+               synthStorage().isOn();
+    }
+
     // Bitmasks for envelope[envWtPos / envGranLen].enable so legacy .pti files (which only ever
     // set bit 0 = 0x01 for Wavetable Position) never unintendedly enable Granular Length automation.
+    static constexpr uint8_t kSlicePlayThruBit = 0x01;
+    static constexpr uint8_t kWaveSmoothBit = 0x02;
+    static constexpr uint8_t kWaveOsc2Shift = 2;
+    static constexpr uint8_t kWaveOsc2MaxDetune = 50; // 0 = off, 1-50 = cents above
+    static constexpr uint8_t kWaveOsc2OctaveDown = 51;
+    static constexpr uint8_t kWaveOsc2Fifth = 52;
+    static constexpr uint8_t kWaveOsc2OctaveUp = 53;
+    static constexpr uint8_t kWaveOsc2Max = kWaveOsc2OctaveUp;
+
+    bool isSlicePlayThru() const { return (playbackFlags & kSlicePlayThruBit) != 0; }
+    void setSlicePlayThru(bool on) { setPlaybackFlag(kSlicePlayThruBit, on); }
+    bool isWaveSmooth() const { return (playbackFlags & kWaveSmoothBit) != 0; }
+    void setWaveSmooth(bool on) { setPlaybackFlag(kWaveSmoothBit, on); }
+    uint8_t getWaveOsc2() const
+    {
+        const uint8_t value = playbackFlags >> kWaveOsc2Shift;
+        return value <= kWaveOsc2Max ? value : 0;
+    }
+    void setWaveOsc2(uint8_t value)
+    {
+        playbackFlags = (playbackFlags & (kSlicePlayThruBit | kWaveSmoothBit)) |
+                        (uint8_t)(value << kWaveOsc2Shift);
+    }
+    void setPlaybackFlag(uint8_t bit, bool on)
+    {
+        playbackFlags = on ? (playbackFlags | bit) : (playbackFlags & ~bit);
+    }
+
+    SoundEqParams getSoundEq() const
+    {
+        const SoundEqParams eq = { eqLow[0], (int8_t)eqLow[1], (int8_t)eqLow[2],
+                                   (int8_t)eqHigh[0], (int8_t)eqHigh[1], eqCut };
+        return eq.isValid() && eq.check() == eqCheck ? eq : SoundEqParams{};
+    }
+    void setSoundEq(const SoundEqParams& eq)
+    {
+        eqLow[0] = eq.lowCut;
+        eqLow[1] = eq.low;
+        eqLow[2] = eq.mid;
+        eqHigh[0] = eq.midFreq;
+        eqHigh[1] = eq.high;
+        eqCut = eq.highCut;
+        eqCheck = eq.check();
+    }
+
     static constexpr uint8_t kEnvEnableWtPosBit = 0x01;
     static constexpr uint8_t kEnvEnableGranLenBit = 0x02;
 
@@ -732,6 +825,9 @@ struct strInstrument
     }
 };
 static_assert(sizeof(strInstrument) == 372, "strInstrument size must remain 372 bytes");
+static_assert(offsetof(strInstrument, sample) == 4 && offsetof(strInstrument, startPoint) == 62 &&
+              offsetof(strInstrument, wavetableCurrentWindow) == 72 &&
+              offsetof(strInstrument, glide) == 258);
 
 //----------------------------------------------------------------------------------
 const strInstrument defaultInstrumentParams = {
@@ -766,7 +862,7 @@ const strInstrument defaultInstrumentParams = {
     .glide = 0,
     .panning = 50,
     .delaySend = 0,
-    .slicePlayThru = 0,
+    .playbackFlags = 0,
     .slices = {},
     .sliceNumber = 0,
     .selectedSlice = 0,
@@ -851,6 +947,100 @@ enum MaxTracksMode : uint8_t
 
     kMaxTracksModeCount = 4,
     kMaxTracksModeDefault = kMaxTracks16,
+};
+
+// Tape, Wobble and the console equaliser on the master. Projects hold them in this order.
+enum ConsoleChannelParameter : uint8_t
+{
+    kConsoleLowCut,
+    kConsoleLow,
+    kConsoleMid,
+    kConsoleMid2,
+    kConsoleHigh,
+    kConsoleDrive,
+    kConsoleLowFreq,
+    kConsoleMidFreq,
+    kConsoleMid2Freq,
+    kConsoleHighFreq,
+    kConsoleChannelParametersCount
+};
+enum TapeParameter : uint8_t
+{
+    kTapeDrive,
+    kTapeWobble,
+    kTapeSpeed,
+    kTapeBump,
+    kTapeTone,
+    kTapeMix,
+    kTapeOutput,
+    kTapeHiss,
+    kTapeWow,
+    kTapeWowSpeed,
+    kTapeFlutter,
+    kTapeDrift,
+    kTapeType,
+    kTapeBias,
+
+    kConsoleType,
+    kConsoleColour,
+    kConsoleOutput,
+    kConsoleSplit, // see ConsoleSplit
+    kConsoleChannel,                                              // both, or the middle
+    kConsoleSide = kConsoleChannel + kConsoleChannelParametersCount, // the same again
+    kTapeParametersCount = kConsoleSide + kConsoleChannelParametersCount
+};
+enum ConsoleSplit : uint8_t
+{
+    kConsoleStereo,
+    kConsoleMidSide,
+    kConsoleStereoAgain // the settings of the sides are kept
+};
+struct TapeRange
+{
+    int8_t min, max, standard;
+};
+inline constexpr TapeRange kTapeRanges[kTapeParametersCount] = {
+    { 0, 100, 0 },   // drive, 0 = off
+    { 0, 100, 0 },   // wobble, 0 = off
+    { 0, 3, 1 },     // 30, 15, 7.5 ips, cassette
+    { 0, 100, 50 },  // bump
+    { -50, 50, 0 },  // tone
+    { 0, 100, 100 }, // mix
+    { -12, 12, 0 },  // output
+    { 0, 100, 0 },   // hiss, 0 = off
+    { 0, 100, 50 },  // wow
+    { 0, 100, 50 },  // speed of the wow
+    { 0, 100, 50 },  // flutter
+    { 0, 100, 50 },  // drift
+    { 0, 1, 0 },     // 456, 900
+    { -5, 5, 0 },    // bias, dB
+
+    { 0, 2, 0 },     // off, N, S
+    { 0, 100, 50 },  // colour
+    { -24, 24, 0 },  // output, half dB
+    { 0, 2, 0 },     // ConsoleSplit
+
+    { 0, 4, 0 },     // low cut, 0 = off
+    { -32, 32, 0 },  // low, half dB
+    { -32, 32, 0 },  // mid
+    { -32, 32, 0 },  // mid 2
+    { -32, 32, 0 },  // high
+    { 0, 100, 0 },   // drive, 0 = off
+    { 0, 3, 2 },     // the frequencies of these
+    { 0, 5, 1 },
+    { 0, 5, 3 },
+    { 0, 2, 1 },
+
+    { 0, 4, 0 },     // and the same for the sides
+    { -32, 32, 0 },
+    { -32, 32, 0 },
+    { -32, 32, 0 },
+    { -32, 32, 0 },
+    { 0, 100, 0 },
+    { 0, 3, 2 },
+    { 0, 5, 1 },
+    { 0, 5, 3 },
+    { 0, 2, 1 },
 };
 
 struct strMtValues
@@ -966,6 +1156,26 @@ struct strMtValues
         uint8_t offset = 0;
         uint8_t reserved[7] = { 0, 0, 0, 0, 0, 0, 0 };
     } midiInstrument[kMidiInstrumentsCount];
+    static_assert(kTapeParametersCount <= kMidiInstrumentsCount * 7);
+
+    // Master effects that are newer than the file format live in spare bytes, as the distance from
+    // their defaults. Projects without them hold zeros here.
+    int getTape(TapeParameter parameter) const
+    {
+        constexpr int kBytes = sizeof(strMidiInstr::reserved);
+        const TapeRange& range = kTapeRanges[parameter];
+        const uint8_t stored = midiInstrument[parameter / kBytes].reserved[parameter % kBytes];
+        const int value = range.standard + (int8_t)stored;
+        return value < range.min ? range.min : value > range.max ? range.max : value;
+    }
+    void setTape(TapeParameter parameter, int value)
+    {
+        constexpr int kBytes = sizeof(strMidiInstr::reserved);
+        const TapeRange& range = kTapeRanges[parameter];
+        value = value < range.min ? range.min : value > range.max ? range.max : value;
+        midiInstrument[parameter / kBytes].reserved[parameter % kBytes] =
+          (uint8_t)(value - range.standard);
+    }
 
     uint16_t delayFilterFrequency;
     uint8_t isHeadroomEnabled;
@@ -1028,6 +1238,15 @@ enum NumberingMode
 
     kNumberingModeCount,
     kNumberingModeDefault = kDecimalWithStepsFrom1,
+};
+
+enum PlayButtonMode
+{
+    kPlayButtonByScreen,
+    kPlayButtonSong,
+
+    kPlayButtonModeCount,
+    kPlayButtonModeDefault = kPlayButtonByScreen,
 };
 
 enum NoteDisplayMode
@@ -1146,6 +1365,7 @@ struct strMtConfig
         uint8_t recThreshold;
         uint8_t noteDisplayMode;
         uint8_t confirmFileDelete;
+        uint8_t playButtonMode;
     } general;
 
     struct strInterfaceState
@@ -1210,6 +1430,13 @@ struct strRecentFile
 
 extern strMtProject mtProject;
 extern strMtConfig mtConfig;
+
+// For the screens where Play means the pattern and Shift + Play the song, unless Config says
+// that Play means the song everywhere.
+inline bool playButtonStartsSong(bool shiftPressed)
+{
+    return shiftPressed != (mtConfig.general.playButtonMode == kPlayButtonSong);
+}
 
 inline uint8_t getProjectMaxTracks()
 {

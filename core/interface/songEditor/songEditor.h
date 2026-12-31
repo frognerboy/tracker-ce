@@ -88,8 +88,12 @@ class cSongEditor : public ModuleBase
 
     //--------------------------------------------------------------
     // patterns
-    void refreshPatternsList();
+    void refreshPatternsList(const uint8_t* patterns = mtProject.song.playlist);
     void cleanPatternsListResources();
+
+    // For the song recorder: another list than the song, and the keys under the screen
+    void showList(const uint8_t* patterns, int count, int position);
+    void showRecorderLabels(const char* const top[8], const char* const bottom[8]);
 
     uint16_t songLength = 1;
     uint8_t selectedSongPosition = 0;
@@ -131,8 +135,17 @@ class cSongEditor : public ModuleBase
 
     song_selection_t copyCurrentData;
     uint8_t isSomethingCopied = 0;
+
+    // The pattern numbers of the last copy, and what the last paste of them replaced.
+    uint8_t copiedPatterns[SONG_MAX];
+    uint8_t copiedPatternsCount = 0;
+    uint8_t replacedPatterns[SONG_MAX];
+    uint8_t replacedPatternsStart = 0;
+    uint8_t replacedPatternsCount = 0;
+    void setSongPatterns(uint8_t start, const uint8_t* patterns, uint8_t count);
+    void pastePatternNumbers();
+    bool undoPastePatternNumbers();
     uint8_t isCopyingInProgress = 0;
-    bool clearSelectionAfterCopying = false;
     uint8_t copyElementMax;
     uint8_t currentCopyElement;
     uint8_t currSelDirection;

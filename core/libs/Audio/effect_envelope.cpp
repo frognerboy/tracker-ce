@@ -415,6 +415,10 @@ AUDIO_CORE_FLASH void AudioPlayMemory::envelopeNoteOnForPrev(int16_t* addr,
 
 AUDIO_CORE_FLASH void AudioPlayMemory::envelopeNoteOff(void)
 {
+    if (isSynthVoice)
+    {
+        motion.noteOff();
+    }
     AudioNoInterrupts();
 
     envelope.pressedFlag = 0;
