@@ -46,8 +46,8 @@ class cMasterParams : public ModuleBase
     void shiftHandler();
     // master
     void showVolume();
-    void showBassBoost();
-    void showStereoBoost();
+    void showTape();
+    void showWobble();
     void showSaturationType();
     // delay
     void showDelayScreen();
@@ -123,6 +123,40 @@ class cMasterParams : public ModuleBase
     bool isLimiterScreen;
     bool isLimiterScreenBeforeMasterPress;
     bool isEqualizerScreen;
+    // The pages behind Tape and Wobble
+    enum TapeScreen : uint8_t
+    {
+        kNoTapeScreen,
+        kTapeScreen,
+        kTapeMoreScreen,
+        kWobbleScreen,
+        kConsoleScreen,
+        kConsoleMoreScreen,
+        kCompressorScreen,
+        kTapeScreensCount
+    };
+    uint8_t tapeScreen = kNoTapeScreen;
+    uint8_t tapeScreenBeforeMasterPress = kNoTapeScreen;
+    uint8_t selectedPlaceTape[kTapeScreensCount] = {}; // by TapeScreen
+    void switchToTapeScreen(uint8_t screen);
+    void showTapeScreen();
+    const char* getConsoleName() const;
+    const char* getCompressorName() const;
+    void showReduction(bool isAlways);
+    float reduction;    // dB
+    int shownReduction; // tenths
+    void showTapeTitle();
+    void showTapeValue(int column);
+    void showAllTapeValues();
+    void showChangedTapeValue(int column);
+    void moveTapeColumn(int direction);
+    char tapeTitle[32];
+    void refreshTapeFrame();
+    int getTapeColumns() const;
+    // Turns the selected knob, or puts it back to its default
+    void changeTapeValue(int value, bool isWheel);
+    void setDefaultTapeValue();
+    void selectTapeColumn(uint8_t column);
     bool isEqualizerScreenBeforeMasterPress;
     uint8_t selectedPlaceBeforeMasterPress;
     bool showMasterVolumeOnHold;
@@ -409,8 +443,7 @@ class cMasterParams : public ModuleBase
     char delayFeedbackVal[4];
     char delayTimeVal[9];
     char delayFilterFreqVal[9];
-    char bassBoostVal[4];
-    char stereoBoostVal[4];
+    char tapeVal[8][9];
 
     char reverbSizeVal[4];
     char reverbDampVal[4];

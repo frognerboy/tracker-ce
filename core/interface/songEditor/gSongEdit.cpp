@@ -108,6 +108,11 @@ void cSongEditor::initDisplayControls()
 
 void cSongEditor::refreshTempoField()
 {
+    if (isPartKeyShown())
+    {
+        showPartKey();
+        return;
+    }
     if (tapTempoActive && tapTempoCount > 1)
     {
         memset(tapText, 0, sizeof(tapText));
@@ -148,7 +153,7 @@ void cSongEditor::refreshAddSlotLabel(bool isButtonPressed)
 void cSongEditor::showDefaultScreen()
 {
     titleBar->show();
-    titleBar->setTitle("Song");
+    titleBar->setTitle("Song   Shift + Rec: play it on the pads");
 
     display.setControlStyle2(label[7],
                              controlStyleCenterX | controlStyleCenterY | controlStyleFont2);
@@ -218,6 +223,39 @@ void cSongEditor::showDefaultScreen()
     display.refreshControl(songPlayerControl);
 
     display.synchronizeRefresh();
+}
+
+void cSongEditor::showRecorderLabels(const char* const top[8], const char* const bottom[8])
+{
+    playButtonsState = 255; // so that the usual ones are drawn again afterwards
+    display.setControlHide(frameControl);
+    display.setControlHide(barControl);
+    display.refreshControl(barControl);
+    display.setRemoveControlStyle(label[5], controlStyleShowBitmap);
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        display.setControlText(label[i], top[i]);
+        display.setControlText2(label[i], bottom[i]);
+        display.setControlColors(label[i], display.getTheme().activeButtonLabelsColors);
+        display.setControlValue(label[i], bottom[i][0] != 0 ? 1 : 0);
+        display.setControlShow(label[i]);
+        display.refreshControl(label[i]);
+    }
+    display.synchronizeRefresh();
+}
+
+void cSongEditor::showList(const uint8_t* patterns, int count, int position)
+{
+    songLength = count;
+    refreshPatternsList(patterns);
+    songPlayerData.songLength = count;
+    songPlayerData.songData = (uint8_t*)patterns;
+    songPlayerData.isListActive = 1;
+    songPlayerData.selection.isActive = 0;
+    songPlayerData.progress.isPlaying = 0;
+    selectedSongPosition = position;
+    hideIcon();
+    refreshSongPlayerSelectedSlot();
 }
 
 //==============================================================================================================
@@ -382,6 +420,10 @@ void cSongEditor::activateLabelsBorder()
 
 void cSongEditor::showTempoValue()
 {
+    if (isPartScreen || isPartKeyShown())
+    {
+        return;
+    }
     if (sequencer.isSetInternalClock())
     {
         sprintf(globalTempoVal, "%.1f BPM", mtProject.values.globalTempo);

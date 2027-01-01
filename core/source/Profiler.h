@@ -47,7 +47,7 @@ class Profiler
 
     uint32_t audioUpdateTimer;
     int lastSampleUs;
-    int sumOfSamples;
+    int64_t sumOfSamples;
     int samples;
     int minSampleUs;
     int maxSampleUs;

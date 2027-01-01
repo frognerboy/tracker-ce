@@ -18,6 +18,8 @@ class AudioHardware // todo: probably this class should be implementation of abs
     void update();
     void enableOutput(bool enabled);
     bool isOutputEnabled();
+    void setAhead(int blocks) { i2sOut.setAhead(blocks); }
+    uint32_t getLate() const { return i2sOut.getLate(); }
 
   private:
     AudioOutputI2S i2sOut;
