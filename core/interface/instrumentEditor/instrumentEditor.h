@@ -26,7 +26,7 @@ enum mtInstrumentEditorMode
     mtInstEditModeCount,
 };
 
-const uint8_t filterModeCount = 4;
+const uint8_t filterModeCount = 5;
 const uint8_t ccNumbersCount = 131;
 
 #undef MAX_SELECT_NODES
@@ -233,6 +233,13 @@ class cInstrumentEditor : public ModuleBase
     void showParamsTune();
     void showParamsFineTune();
     void showFilterType();
+    void showLfoPitchRange();
+    void showLfoFreeSpeed();
+    bool hasPitchLfoOptions() const;
+    int getLastAutomationPlace() const;
+    static void changeLfoPitchRange(int16_t value);
+    static void changeLfoFreeSpeed(int16_t value);
+    static void setPitchLfoOptions(int range, bool isFree);
     void showFilterCutOff();
     void showFilterResonance();
     void showParamsDelaySend();
