@@ -1,0 +1,648 @@
+// The pages behind Tape and Wobble on the Master screen, Console on its EQ page and Bus Comp on its
+// Limiter page. One table says
+// which knob is where.
+#include "masterParams.h"
+#include "fileManager.h"
+#include "mtAudioEngine.h"
+
+static cMasterParams* const MP = &masterParams;
+
+namespace
+{
+enum class Unit : uint8_t
+{
+    kNumber, // as it is
+    kOnOff,  // 0 is "Off"
+    kSigned,
+    kPercent,
+    kDecibel,
+    kHertz,
+    kList,
+    kInput, // of the tape, "Off" or dB
+    kTapeName,
+    kPlace, // of the shelves
+    kLink,
+    kConsoleName,
+    kRatio, // of the bus compressor, and its times
+    kAttack,
+    kRelease,
+    kLowCut,
+    kHalfDecibel,
+    kFrequency,
+    kChannels // both sides together, or the one that the knobs are for
+};
+struct Knob
+{
+    const char* name;
+    TapeParameter parameter;
+    Unit unit;
+    bool isOfChannel = false; // the middle and the sides have one each
+};
+struct Page
+{
+    const char* title;
+    uint8_t count;
+    uint8_t next, previous; // the other page of a pair
+    Knob knobs[7];
+};
+constexpr Knob ofChannel(const char* name, ConsoleChannelParameter parameter, Unit unit)
+{
+    return { name, (TapeParameter)(kConsoleChannel + parameter), unit, true };
+}
+constexpr Page kPages[] = {
+    // In the order in which one sets the P821 plugin: how hard the tape is driven, what tape, how
+    // fast, and then the sound
+    { "Tape 1/3",
+      7,
+      cMasterParams::kTapeMoreScreen,
+      0,
+      { { "Input", kTapeDrive, Unit::kInput },
+        { "Speed", kTapeSpeed, Unit::kList },
+        { "Type", kTapeType, Unit::kTapeName },
+        { "Tone", kTapeTone, Unit::kSigned },
+        { "Low", kTapeLow, Unit::kSigned },
+        { "High", kTapeHigh, Unit::kSigned },
+        { "Output", kTapeOutput, Unit::kDecibel } } },
+    { "Tape 2/3",
+      7,
+      cMasterParams::kWobbleScreen,
+      cMasterParams::kTapeScreen,
+      { { "Low Bias", kTapeLoBias, Unit::kSigned },
+        { "High Bias", kTapeHiBias, Unit::kSigned },
+        { "Bump", kTapeBump, Unit::kNumber },
+        { "Hiss", kTapeHiss, Unit::kOnOff },
+        { "Low/High", kTapeIsPre, Unit::kPlace },
+        { "Link", kTapeIsFree, Unit::kLink },
+        { "Dry/Wet", kTapeMix, Unit::kPercent } } },
+    { "Tape 3/3 Wobble",
+      5,
+      0,
+      cMasterParams::kTapeMoreScreen,
+      { { "Wobble", kTapeWobble, Unit::kOnOff },
+        { "Wow", kTapeWow, Unit::kNumber },
+        { "Wow Speed", kTapeWowSpeed, Unit::kHertz },
+        { "Flutter", kTapeFlutter, Unit::kNumber },
+        { "Drift", kTapeDrift, Unit::kNumber } } },
+    { "Console EQ 1/2",
+      7,
+      cMasterParams::kConsoleMoreScreen,
+      0,
+      { { "Console", kConsoleType, Unit::kConsoleName },
+        ofChannel("Low Cut", kConsoleLowCut, Unit::kFrequency),
+        ofChannel("Low", kConsoleLow, Unit::kHalfDecibel),
+        ofChannel("Mid 1", kConsoleMid, Unit::kHalfDecibel),
+        ofChannel("Mid 2", kConsoleMid2, Unit::kHalfDecibel),
+        ofChannel("High", kConsoleHigh, Unit::kHalfDecibel),
+        ofChannel("Drive", kConsoleDrive, Unit::kOnOff) } },
+    { "Console EQ 2/2",
+      7,
+      0,
+      cMasterParams::kConsoleScreen,
+      { { "Edit", kConsoleSplit, Unit::kChannels },
+        ofChannel("Low Freq", kConsoleLowFreq, Unit::kFrequency),
+        ofChannel("Mid 1 Freq", kConsoleMidFreq, Unit::kFrequency),
+        ofChannel("Mid 2 Freq", kConsoleMid2Freq, Unit::kFrequency),
+        ofChannel("High Freq", kConsoleHighFreq, Unit::kFrequency),
+        { "Colour", kConsoleColour, Unit::kNumber },
+        { "Output", kConsoleOutput, Unit::kHalfDecibel } } },
+    // As on the front of the SSL 4000 G, and two knobs of its later versions
+    { "Bus Compressor",
+      7,
+      0,
+      0,
+      { { "Ratio", kCompRatio, Unit::kRatio },
+        { "Threshold", kCompThreshold, Unit::kDecibel },
+        { "Attack", kCompAttack, Unit::kAttack },
+        { "Release", kCompRelease, Unit::kRelease },
+        { "Make-up", kCompMakeUp, Unit::kHalfDecibel },
+        { "Bass Cut", kCompLowCut, Unit::kLowCut }, // only of what it listens to
+        { "Dry/Wet", kCompMix, Unit::kPercent } } },
+};
+const Page& getPage(uint8_t screen)
+{
+    return kPages[screen - 1];
+}
+
+// Which of the two the knobs are for, while the middle and the sides are apart
+bool isEditingSides = false;
+bool isMidSide()
+{
+    return mtProject.values.getTape(kConsoleSplit) == kConsoleMidSide;
+}
+int getChannels() // 0 = stereo, 1 = middle, 2 = sides
+{
+    return !isMidSide() ? 0 : isEditingSides ? 2 : 1;
+}
+TapeParameter getParameter(const Knob& knob)
+{
+    return (TapeParameter)(knob.parameter + (knob.isOfChannel && getChannels() == 2
+                                               ? (int)kConsoleChannelParametersCount
+                                               : 0));
+}
+int getHertz(const Knob& knob, int value)
+{
+    const int type = mtProject.values.getTape(kConsoleType);
+    switch (knob.parameter - kConsoleChannel)
+    {
+        case kConsoleLowCut: return ConsoleEq::getLowCut(type, value);
+        case kConsoleLowFreq: return ConsoleEq::getLow(type, value);
+        case kConsoleMidFreq: return ConsoleEq::getMid(type, value);
+        case kConsoleMid2Freq: return ConsoleEq::getMid2(type, value);
+        default: return ConsoleEq::getHigh(type, value);
+    }
+}
+const char* const kConsoleNames[] = { "Off", "N Type", "S Type" };
+const char* const kTapeNames[] = { "456", "900" };
+const char* const kPlaceNames[] = { "After", "Before" }; // the tape
+const char* const kLinkNames[] = { "On", "Off" };
+
+// The level of the input as the tape sees it: -12 to +10 dB
+void writeTapeInput(char* text, int value)
+{
+    if (value == 0)
+    {
+        strcpy(text, "Off");
+        return;
+    }
+    const int tenths = value < 50 ? ((value - 50) * 24 - 5) / 10 : (value - 50) * 2;
+    sprintf(text, "%s%d.%d dB", tenths < 0 ? "-" : tenths > 0 ? "+" : "", abs(tenths) / 10, abs(tenths) % 10);
+}
+const char* const kRatioNames[] = { "Off", "2:1", "4:1", "10:1" };
+const char* const kAttackNames[] = { "0.1 ms", "0.3 ms", "1 ms", "3 ms", "10 ms", "30 ms" };
+const char* const kReleaseNames[] = { "0.1 s", "0.3 s", "0.6 s", "1.2 s", "Auto" };
+const char* const kLowCutNames[] = { "Off", "30 Hz", "60 Hz", "105 Hz", "125 Hz", "185 Hz" };
+static_assert(std::size(kAttackNames) == BusCompressor::kAttacks);
+static_assert(std::size(kReleaseNames) == BusCompressor::kReleases);
+static_assert(std::size(kLowCutNames) == BusCompressor::kLowCuts);
+
+// For the knobs that have a name for each value: these, or nothing
+const char* const* getNames(Unit unit)
+{
+    switch (unit)
+    {
+        case Unit::kTapeName: return kTapeNames;
+        case Unit::kPlace: return kPlaceNames;
+        case Unit::kLink: return kLinkNames;
+        case Unit::kConsoleName: return kConsoleNames;
+        case Unit::kRatio: return kRatioNames;
+        case Unit::kAttack: return kAttackNames;
+        case Unit::kRelease: return kReleaseNames;
+        case Unit::kLowCut: return kLowCutNames;
+        default: return nullptr;
+    }
+}
+const char* const kChannelNames[] = { "Stereo", "Middle", "Sides" };
+
+const uint16_t kFrames[8][4] = {
+    { 1, 31, 97, 391 },   { 101, 31, 97, 391 }, { 201, 31, 97, 391 }, { 301, 31, 97, 391 },
+    { 401, 31, 97, 391 }, { 501, 31, 97, 391 }, { 601, 31, 97, 391 }, { 701, 31, 97, 391 },
+};
+const char* const kSpeedNames[] = { "30 ips", "15 ips", "7.5 ips", "Cassette" };
+strList speedList;
+
+void functSelectColumn(uint8_t column, uint8_t state)
+{
+    if (state == buttonPress)
+    {
+        MP->selectTapeColumn(column);
+    }
+}
+
+// More goes through the pages. With Shift the same key goes straight back to Master.
+void showMoreKey(bool isShift)
+{
+    const bool isMore = getPage(MP->tapeScreen).next != 0 && !isShift;
+    display.setControlText(MP->label[7], isMore ? "More" : "Back");
+    display.refreshControl(MP->label[7]);
+}
+
+void functShift(uint8_t state)
+{
+    if (MP->getTapeColumns() == 7 && state != buttonHold)
+    {
+        showMoreKey(state == buttonPress);
+    }
+}
+
+void functBack()
+{
+    const uint8_t next = getPage(MP->tapeScreen).next;
+    if (next != 0 && !MP->buttons->isButtonPressed(interfaceButtonShift))
+    {
+        MP->switchToTapeScreen(next);
+    }
+    else
+    {
+        MP->switchToMaster();
+    }
+}
+} // namespace
+
+void cMasterParams::showTape()
+{
+    const int input = mtProject.values.getTape(kTapeDrive);
+    writeTapeInput(tapeVal[6], input);
+
+    display.setControlValue(barControl[6], input);
+    display.refreshControl(barControl[6]);
+
+    display.setControlText2(label[6], tapeVal[6]);
+    display.refreshControl(label[6]);
+}
+
+const char* cMasterParams::getCompressorName() const
+{
+    return kRatioNames[mtProject.values.getTape(kCompRatio)];
+}
+
+// In place of the last bar: how much the compressor turns down, up to 20 dB
+void cMasterParams::showReduction(bool isAlways)
+{
+    constexpr float kFallback = 0.8f; // dB, each time
+    const float now = engine.getMixerAndFx()->getCompressor()->getReduction();
+    reduction = std::max(now, reduction - kFallback);
+    const int tenths = (int)(reduction * 10.0f + 0.5f);
+    if (tenths == shownReduction && !isAlways)
+    {
+        return;
+    }
+    shownReduction = tenths;
+    sprintf(tapeVal[7], "-%d.%d dB", tenths / 10, tenths % 10);
+    display.setControlText2(label[7], tapeVal[7]);
+    display.refreshControl(label[7]);
+    display.setControlValue(barControl[7], std::min(tenths / 2, 100));
+    display.refreshControl(barControl[7]);
+}
+
+const char* cMasterParams::getConsoleName() const
+{
+    return kConsoleNames[mtProject.values.getTape(kConsoleType)];
+}
+
+int cMasterParams::getTapeColumns() const
+{
+    return getPage(tapeScreen).count;
+}
+
+void cMasterParams::switchToTapeScreen(uint8_t screen)
+{
+    ip->clearButtonsRange(interfaceButton0, interfaceButton7);
+    ip->clearButton(interfaceButtonShift);
+
+    isEqualizerScreen = false;
+    isLimiterScreen = false;
+    tapeScreen = screen;
+    for (int i = 0; i < getTapeColumns(); i++)
+    {
+        ip->setButtonObj(interfaceButton0 + i, functSelectColumn);
+    }
+    ip->setButtonObj(interfaceButton7, buttonPress, functBack);
+    ip->setButtonObj(interfaceButtonShift, functShift);
+
+    keyboardManager.deactivateKeyboard();
+
+    displayType = displayMode::masterValues;
+    showTapeScreen();
+}
+
+void cMasterParams::showTapeScreen()
+{
+    const Page& page = getPage(tapeScreen);
+
+    // The list for the speed is the one that says On and Off on the Delay page.
+    speedList.linesCount = std::size(kSpeedNames);
+    speedList.start = 0;
+    speedList.length = std::size(kSpeedNames);
+    speedList.data = (char**)kSpeedNames;
+    for (hControl list : { delayPingpongEnableList, delaySyncEnableList, delaySyncRateList,
+                           limiterSidechainList, saturationList })
+    {
+        if (list == delaySyncEnableList && tapeScreen == kTapeScreen)
+        {
+            display.setControlData(list, &speedList);
+            display.setControlShow(list);
+        }
+        else
+        {
+            display.setControlHide(list);
+        }
+        display.refreshControl(list);
+    }
+
+    titleBar->show();
+    showTapeTitle();
+
+    resizeToDefaultMaster();
+    resizeBarControl(displayMode::masterValues);
+    display.setControlColors(barControl[3], display.getTheme().activeBarColors);
+
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        barData[i].value = display.getTheme().white;
+        const bool isUsed = i < page.count;
+        display.setControlText(label[i], isUsed ? page.knobs[i].name : page.next != 0 ? "More" : "Back");
+        display.setControlText2(label[i], " ");
+        display.setControlValue(label[i], 1);
+        display.setControlStyle2(label[i],
+                                 controlStyleCenterX | controlStyleCenterY | controlStyleFont2);
+        display.setControlShow(label[i]);
+        display.refreshControl(label[i]);
+
+        if (isUsed && page.knobs[i].unit != Unit::kList)
+        {
+            display.setControlShow(barControl[i]);
+        }
+        else
+        {
+            display.setControlHide(barControl[i]);
+        }
+        display.refreshControl(barControl[i]);
+
+        display.setControlHide(trackNameLabel[i]);
+        display.refreshControl(trackNameLabel[i]);
+        display.setControlHide(trackVolumeBar[i]);
+        display.refreshControl(trackVolumeBar[i]);
+    }
+    for (int i = 0; i < page.count; i++)
+    {
+        showTapeValue(i);
+    }
+
+    frameData.placesCount = page.count;
+    frameData.startPlace = selectedPlaceTape[tapeScreen];
+    for (int i = 0; i < 8; i++)
+    {
+        frameData.places[i] = &kFrames[i][0];
+    }
+    refreshTapeFrame();
+
+    display.refreshControl(bgLabel);
+    display.setControlValue(bgLabel, 255);
+
+    // empty space covers
+    display.setControlPosition(blankSpaceCover[0], (800 / 8) * page.count + 2, -1);
+    display.setControlSize(blankSpaceCover[0], (800 / 8) * (8 - page.count) - 3, -1);
+    if (tapeScreen == kCompressorScreen)
+    {
+        display.setControlHide(blankSpaceCover[0]);
+        display.setControlShow(barControl[7]);
+        reduction = 0.0f;
+        showReduction(true);
+    }
+    else
+    {
+        display.setControlShow(blankSpaceCover[0]);
+    }
+    display.refreshControl(blankSpaceCover[0]);
+    display.setControlHide(blankSpaceCover[1]);
+    display.setControlHide(blankSpaceCover[2]);
+
+    display.synchronizeRefresh();
+
+    lightUpPadBoard();
+}
+
+void cMasterParams::showTapeTitle()
+{
+    const Page& page = getPage(tapeScreen);
+    const bool isConsole = tapeScreen == kConsoleScreen || tapeScreen == kConsoleMoreScreen;
+    if (isConsole && getChannels() != 0)
+    {
+        snprintf(tapeTitle, sizeof(tapeTitle), "%s   %s", page.title, kChannelNames[getChannels()]);
+        titleBar->setTitle(tapeTitle);
+        return;
+    }
+    titleBar->setTitle(page.title);
+}
+
+void cMasterParams::showTapeValue(int column)
+{
+    const Knob& knob = getPage(tapeScreen).knobs[column];
+    int value = mtProject.values.getTape(getParameter(knob));
+    char* text = tapeVal[column];
+
+    switch (knob.unit)
+    {
+        case Unit::kList:
+            display.setControlValue(delaySyncEnableList, value);
+            display.refreshControl(delaySyncEnableList);
+            display.setControlText2(label[column], kSpeedNames[value]);
+            display.refreshControl(label[column]);
+            return;
+        case Unit::kOnOff:
+            if (value == 0)
+            {
+                strcpy(text, "Off");
+                break;
+            }
+            [[fallthrough]];
+        case Unit::kNumber: sprintf(text, "%d", value); break;
+        case Unit::kSigned: sprintf(text, value > 0 ? "+%d" : "%d", value); break;
+        case Unit::kPercent: sprintf(text, "%d%%", value); break;
+        case Unit::kDecibel: sprintf(text, value > 0 ? "+%d dB" : "%d dB", value); break;
+        case Unit::kHertz:
+        {
+            const int hundredths = (int)(TapeTransport::getWowHz(value) * 100.0f + 0.5f);
+            sprintf(text, "%d.%02d Hz", hundredths / 100, hundredths % 100);
+            break;
+        }
+        case Unit::kInput: writeTapeInput(text, value); break;
+        case Unit::kTapeName:
+        case Unit::kPlace:
+        case Unit::kLink:
+        case Unit::kConsoleName:
+        case Unit::kRatio:
+        case Unit::kAttack:
+        case Unit::kRelease:
+        case Unit::kLowCut: strcpy(text, getNames(knob.unit)[value]); break;
+        case Unit::kChannels:
+            value = getChannels();
+            strcpy(text, kChannelNames[value]);
+            break;
+        case Unit::kHalfDecibel:
+            sprintf(text,
+                    "%s%d.%d dB",
+                    value < 0 ? "-" : value > 0 ? "+" : "",
+                    abs(value) / 2,
+                    abs(value) % 2 * 5);
+            break;
+        case Unit::kFrequency:
+        {
+            const int hertz = getHertz(knob, value);
+            if (hertz == 0) // of the low cut
+            {
+                strcpy(text, "Off");
+            }
+            else if (hertz < 1000)
+            {
+                sprintf(text, "%d Hz", hertz);
+            }
+            else
+            {
+                sprintf(text, hertz < 10000 ? "%d.%d kHz" : "%d kHz", hertz / 1000, hertz % 1000 / 100);
+            }
+            break;
+        }
+    }
+
+    const TapeRange& range = kTapeRanges[knob.parameter];
+    display.setControlValue(barControl[column], (value - range.min) * 100 / (range.max - range.min));
+    display.refreshControl(barControl[column]);
+    display.setControlText2(label[column], text);
+    display.refreshControl(label[column]);
+}
+
+void cMasterParams::refreshTapeFrame()
+{
+    display.setControlValue(frameControl, selectedPlaceTape[tapeScreen]);
+    display.setControlShow(frameControl);
+    display.refreshControl(frameControl);
+}
+
+static void setValue(TapeParameter parameter, int value)
+{
+    mtProject.values.setTape(parameter, value);
+    if (parameter >= kCompRatio)
+    {
+        engine.refreshCompressor();
+    }
+    else if (parameter < kConsoleType || parameter >= kTapeLoBias)
+    {
+        engine.refreshTape();
+    }
+    else
+    {
+        engine.refreshConsole();
+    }
+    newFileManager.setProjectStructChanged();
+}
+
+static void setChannels(int channels)
+{
+    auto& values = mtProject.values;
+    channels = clamp<int>(channels, 0, 2);
+    if (channels == 0)
+    {
+        if (isMidSide())
+        {
+            setValue(kConsoleSplit, kConsoleStereoAgain);
+        }
+        return;
+    }
+    isEditingSides = channels == 2;
+    if (isMidSide())
+    {
+        return;
+    }
+    if (values.getTape(kConsoleSplit) == kConsoleStereo)
+    {
+        // The first time: the sides start as the middle, so nothing changes yet.
+        for (int i = 0; i < kConsoleChannelParametersCount; i++)
+        {
+            values.setTape((TapeParameter)(kConsoleSide + i),
+                           values.getTape((TapeParameter)(kConsoleChannel + i)));
+        }
+    }
+    setValue(kConsoleSplit, kConsoleMidSide);
+}
+
+void cMasterParams::changeTapeValue(int value, bool isWheel)
+{
+    const int column = selectedPlaceTape[tapeScreen];
+    const Knob& knob = getPage(tapeScreen).knobs[column];
+    if (knob.unit == Unit::kList)
+    {
+        // Up is the line above, and the wheel does as in the other lists.
+        const bool isInverted = !isWheel || interfaceGlobals.invertValForList;
+        value = isInverted ? -value : value;
+    }
+    if (knob.unit == Unit::kChannels)
+    {
+        setChannels(getChannels() + (value > 0 ? 1 : -1));
+        showAllTapeValues();
+        return;
+    }
+    const TapeRange& range = kTapeRanges[knob.parameter];
+    // A few names or frequencies: one at a time
+    if (knob.unit != Unit::kList && range.max - range.min <= 5 && value != 0)
+    {
+        value = value > 0 ? 1 : -1;
+    }
+    const TapeParameter parameter = getParameter(knob);
+    setValue(parameter, mtProject.values.getTape(parameter) + value);
+    showChangedTapeValue(column);
+}
+
+void cMasterParams::setDefaultTapeValue()
+{
+    const int column = selectedPlaceTape[tapeScreen];
+    const Knob& knob = getPage(tapeScreen).knobs[column];
+    if (knob.unit == Unit::kChannels)
+    {
+        setChannels(0);
+        showAllTapeValues();
+        return;
+    }
+    const TapeParameter parameter = getParameter(knob);
+    setValue(parameter, kTapeRanges[parameter].standard);
+    showChangedTapeValue(column);
+}
+
+void cMasterParams::selectTapeColumn(uint8_t column)
+{
+    const Knob& knob = getPage(tapeScreen).knobs[column];
+    if (column == selectedPlaceTape[tapeScreen] && knob.unit == Unit::kList)
+    {
+        // Pressed again: the next line, as in the other lists
+        const int value = mtProject.values.getTape(knob.parameter);
+        setValue(knob.parameter, value < kTapeRanges[knob.parameter].max ? value + 1 : 0);
+        showTapeValue(column);
+    }
+    else if (column == selectedPlaceTape[tapeScreen] &&
+             (getNames(knob.unit) != nullptr || knob.unit == Unit::kChannels))
+    {
+        const bool isChannels = knob.unit == Unit::kChannels;
+        const int value = isChannels ? getChannels() : mtProject.values.getTape(knob.parameter);
+        const int last = isChannels ? 2 : kTapeRanges[knob.parameter].max;
+        const int next = value < last ? value + 1 : 0;
+        isChannels ? setChannels(next) : setValue(knob.parameter, next);
+        showAllTapeValues();
+    }
+    selectedPlaceTape[tapeScreen] = column;
+    refreshTapeFrame();
+}
+
+void cMasterParams::showAllTapeValues()
+{
+    showTapeTitle();
+    for (int i = 0; i < getTapeColumns(); i++)
+    {
+        showTapeValue(i);
+    }
+}
+
+void cMasterParams::showChangedTapeValue(int column)
+{
+    if (getPage(tapeScreen).knobs[column].unit == Unit::kConsoleName)
+    {
+        showAllTapeValues(); // the other console has other frequencies
+        return;
+    }
+    showTapeValue(column);
+}
+
+// Goes on to the other page of the pair at the end
+void cMasterParams::moveTapeColumn(int direction)
+{
+    const Page& page = getPage(tapeScreen);
+    const int column = selectedPlaceTape[tapeScreen] + direction;
+    const uint8_t other = column < 0 ? page.previous : column >= page.count ? page.next : 0;
+    if (other != 0)
+    {
+        selectedPlaceTape[other] = column < 0 ? getPage(other).count - 1 : 0;
+        switchToTapeScreen(other);
+        return;
+    }
+    selectedPlaceTape[tapeScreen] = clamp<int>(column, 0, page.count - 1);
+    refreshTapeFrame();
+}
