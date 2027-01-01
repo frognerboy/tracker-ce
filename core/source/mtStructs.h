@@ -1265,6 +1265,15 @@ enum NumberingMode
     kNumberingModeDefault = kDecimalWithStepsFrom1,
 };
 
+enum PadResponse
+{
+    kPadsNormal,
+    kPadsFast,
+
+    kPadResponseCount,
+    kPadResponseDefault = kPadsNormal,
+};
+
 enum PlayButtonMode
 {
     kPlayButtonByScreen,
@@ -1391,6 +1400,7 @@ struct strMtConfig
         uint8_t noteDisplayMode;
         uint8_t confirmFileDelete;
         uint8_t playButtonMode;
+        uint8_t padResponse;
     } general;
 
     struct strInterfaceState

@@ -30,13 +30,14 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_pads $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
 	$(BUILD)/test_tracks
 	$(BUILD)/test_songtake
 	$(BUILD)/test_tape
+	$(BUILD)/test_pads
 	$(BUILD)/test_console
 	$(BUILD)/test_buscomp
 	$(BUILD)/test_soundeq
@@ -101,6 +102,11 @@ $(BUILD)/test_presets: $(BUILD)/test_presets.o $(BUILD)/core/effector/ptfx_prese
 
 $(BUILD)/test_tape: $(BUILD)/test_tape.o $(BUILD)/core/libs/Audio/tape.o $(BUILD)/core/libs/Audio/tape_transport.o
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $^
+
+PADS := $(CORE)/../platforms/mk66/3rdparty/Buttons
+$(BUILD)/test_pads: test_pads.cpp $(PADS)/PadScanner.cpp $(PADS)/PadScanner.h
+	@mkdir -p $(dir $@)
+	$(CXX) -m32 -std=gnu++20 -O1 -g -I$(PADS) -o $@ test_pads.cpp $(PADS)/PadScanner.cpp
 
 $(BUILD)/test_buscomp: $(BUILD)/test_buscomp.o $(BUILD)/core/libs/Audio/bus_compressor.o
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $^

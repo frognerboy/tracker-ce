@@ -74,6 +74,9 @@ Choose how notes are displayed in Pattern View: Original (C4, C#4) or Traditiona
 [playButtonMode]
 Always song: Play starts the song and Shift + Play starts the pattern on every screen. Depends on screen: Play starts the pattern, except in Song View.
 
+[padResponse]
+Fast: also catches very quick taps on the pads. Normal: as in the original firmware.
+
 [usbAudio]
 Enables audio over USB. Choose between 2-channel stereo or 28-channel multitrack output (Tracker+ / Mini). Use 2-channel stereo when connecting in Full-Speed mode or to portable USB hosts.
 
