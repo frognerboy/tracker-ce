@@ -4050,7 +4050,8 @@ static void functNamePattern()
 {
     snprintf(PTE->cTitlePattern,
              sizeof(PTE->cTitlePattern),
-             "Edit Pattern %d Name",
+             mtConfig.general.numberingMode == NumberingMode::kHexadecimal ? "Edit Pattern %02X Name"
+                                                                           : "Edit Pattern %d Name",
              mtProject.values.actualPattern);
 
     PTE->titleBar->setTitle(PTE->cTitlePattern);

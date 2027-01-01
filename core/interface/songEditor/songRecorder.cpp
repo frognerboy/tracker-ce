@@ -92,7 +92,7 @@ void SongRecorder::show()
         const bool isReady = stage == kReady;
         snprintf(padRange,
                  sizeof(padRange),
-                 "%d-%d",
+                 mtConfig.general.numberingMode == NumberingMode::kHexadecimal ? "%02X-%02X" : "%d-%d",
                  firstPad + 1,
                  std::min<int>(firstPad + interfacePadsCount, PATTERN_INDEX_MAX));
         top[0] = "Swap";
