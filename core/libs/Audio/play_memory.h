@@ -27,12 +27,18 @@
 #ifndef play_memory_h_
 #define play_memory_h_
 
+#include "tape_transport.h"
+#include "wave_synth.h"
 #include "AudioStream.h"
 #include "VoiceStreamManager.h"
 #include "amplifier.h"
 #include "mtStructs.h"
 
 class Timer;
+
+// For a handful of instructions that a new note must not come between
+static inline void holdInterrupts() { asm volatile("cpsid i" ::: "memory"); }
+static inline void allowInterrupts() { asm volatile("cpsie i" ::: "memory"); }
 
 class AudioPlayMemory : public AudioStream
 {
@@ -108,7 +114,7 @@ class AudioPlayMemory : public AudioStream
 
     //******Pitch
     void setGlide(uint16_t value, int8_t currentNote, uint8_t instr_idx);
-    void setFineTune(int8_t value, int8_t currentNote);
+    void setFineTune(int16_t value, int8_t currentNote); // cents, up to +-1200
     void setTune(int8_t value, int8_t currentNote);
     //*********
     //*****Granular
@@ -139,8 +145,9 @@ class AudioPlayMemory : public AudioStream
     void setForcedGlide(uint16_t value);
     // Finetune
     void setFineTuneForceFlag();
+    TapeTransport& getTransport() { return transport; }
     void clearFineTuneForceFlag();
-    void setForcedFineTune(int8_t value);
+    void setForcedFineTune(int16_t value);
     //*********
     //************Wavetable
     void setWavetableWindowForceFlag();
@@ -434,12 +441,30 @@ class AudioPlayMemory : public AudioStream
     float finetunePitchControl;  // liniowe przeliczenie fineTuna 0-100 między bierzącą nutą a
                                  // kolejną(lub poprzednią)
     int8_t currentTune;
-    int8_t currentFineTune;
+    int16_t currentFineTune;
+    // What fine tuning adds to the pitch of a note
+    float getFineTuneOffset(int16_t cents, int8_t note) const;
     //********
     //********** Wavetable
     uint16_t wavetableWindowSize;
     uint32_t currentWindow;
     uint32_t waveTablePosition;
+    TapeTransport transport;
+    volatile uint32_t noteCount = 0; // tells a block that a note has started during it
+    audio_block_t* renderBlock();
+    audio_block_t* renderBent(float ratio);
+    // Wave synth
+    WaveSynthMotion motion;
+    WaveSynthTransient transient;
+    WaveSynthTransient::Source getTransientSource(int number) const;
+    bool isSynthVoice = false;
+    uint32_t synthPhase1 = 0, synthPhase2 = 0;
+    float wavePosition2 = -1.0f;
+    void startSynth();
+    void renderSynth(int16_t* out);
+
+    float wavePosition = -1.0f; // on its way to currentWindow when waves are smooth
+    uint32_t wavePhase2 = 0;    // second oscillator, a whole window is 2^32
 
     //********
     //********** Granular
@@ -480,7 +505,7 @@ class AudioPlayMemory : public AudioStream
     uint16_t forcedEndPoint;
     int8_t forcedTune;
     uint16_t forcedGlide;
-    int8_t forcedFineTune;
+    int16_t forcedFineTune;
     uint32_t forcedWavetableWindow;
     uint8_t forcedSlice;
     uint16_t forcedGranularPosition;

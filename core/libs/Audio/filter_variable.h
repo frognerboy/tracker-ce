@@ -112,7 +112,8 @@ class AudioFilterStateVariable : public AudioStream
     {
         kFilterTypeLowPass = 0,
         kFilterTypeHighPass,
-        kFilterTypeBandPass
+        kFilterTypeBandPass,
+        kFilterTypeLowPass24 // two low-passes in a row
     };
 
     static float filterFreq[kFrequencyLookupSize];
@@ -130,7 +131,41 @@ class AudioFilterStateVariable : public AudioStream
 #ifdef AUDIO_NULL_IS_SILENCE
     bool isSettledOnSilence() const;
 #endif
+    // The first section of the 24 dB filter is always round. The second one has the resonance.
+    static constexpr int32_t kFirstSectionDamp = (int32_t)(kUnityValue / 0.6f);
+
+    // So much damping makes this kind of filter swing by itself above 13.7 kHz, louder and louder: it has
+    // to stay below 2 / f - f / 2. With a little distance that is less than the above from 13.4 kHz on.
+    static int32_t getFirstDamp(int32_t fmult)
+    {
+        constexpr int32_t kLowest = (int32_t)(kUnityValue * 0.91f);
+        if (fmult < kLowest)
+        {
+            return kFirstSectionDamp;
+        }
+        const float f = fmult * (1.0f / kUnityValue);
+        const int32_t most = (int32_t)((3.9f - f * f) / (2.0f * f) * kUnityValue);
+        return most < kFirstSectionDamp ? most : kFirstSectionDamp;
+    }
+
+    struct Section
+    {
+        int32_t inputprev = 0;
+        int32_t lowpass = 0;
+        int32_t bandpass = 0;
+        int32_t fmult = 0;
+        int32_t damp = 0;
+    };
+    Section second;
+
     void update_fixed(const int16_t* in, int16_t* out, int samples);
+    static void run_section(const int16_t* in,
+                            int16_t* out,
+                            int samples,
+                            Section& section,
+                            int32_t fmultEnd,
+                            int32_t dampEnd,
+                            uint8_t type);
     void update_overdrive(const int16_t* in, int16_t* out);
     void stabilize();
     int32_t lastupdate_fmult = 0;

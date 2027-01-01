@@ -18,12 +18,9 @@ static const uint16_t framesPlaces[8][4] = {
     { (800 / 8) * 7 + 1, 31, 800 / 8 - 3, 391 },
 };
 
-const char* const saturationListTexts[5] = { "Hard Clip",
-                                             "Soft Clip",
-                                             "Saturate",
-                                             "Overdrive",
-                                             "Drive+"
-
+const char* const saturationListTexts[SaturationType::kSaturationTypeEnd] = {
+    "Hard Clip", "Soft Clip",  "Saturate", "Overdrive",
+    "Drive+"
 };
 
 void cMasterParams::initDisplayControls()
@@ -224,9 +221,9 @@ void cMasterParams::initDisplayControls()
     propLimiterSidechain.colors = nullptr;
     limiterSidechainList = display.createControl<cList>(&propLimiterSidechain);
 
-    saturationListData.linesCount = 5;
+    saturationListData.linesCount = SaturationType::kSaturationTypeEnd;
     saturationListData.start = 0;
-    saturationListData.length = 5;
+    saturationListData.length = SaturationType::kSaturationTypeEnd;
     saturationListData.data = (char**)saturationListTexts;
 
     strControlProperties saturationListProperties;
@@ -272,8 +269,8 @@ void cMasterParams::showMasterScreen()
     display.setControlText2(label[4], " ");
     display.setControlText(label[5], "Saturation");
     display.setControlText2(label[5], " ");
-    display.setControlText(label[6], "Bass Boost");
-    display.setControlText(label[7], "Space");
+    display.setControlText(label[6], "Tape");
+    display.setControlText(label[7], "Wobble");
     display.setControlText2(label[7], " ");
 
     resizeToDefaultMaster();
@@ -309,8 +306,8 @@ void cMasterParams::showMasterScreen()
 
     showVolume();
     showSaturationType();
-    showBassBoost();
-    showStereoBoost();
+    showTape();
+    showWobble();
 
     frameData.placesCount = 8;
     frameData.startPlace = selectedPlace;
@@ -442,6 +439,7 @@ void cMasterParams::showReverbScreen()
 
 void cMasterParams::showDelayScreen()
 {
+    display.setControlData(delaySyncEnableList, &syncEnableData); // the Tape page borrows it
     display.setControlShow(delayPingpongEnableList);
     display.setControlShow(delaySyncEnableList);
     display.setControlShow(delaySyncRateList);
@@ -638,8 +636,8 @@ void cMasterParams::showLimiterScreen()
     display.setControlText2(label[4], " ");
     display.setControlText(label[5], " ");
     display.setControlText2(label[5], " ");
-    display.setControlText(label[6], " ");
-    display.setControlText2(label[6], " ");
+    display.setControlText(label[6], "Bus Comp");
+    display.setControlText2(label[6], getCompressorName());
     display.setControlText(label[7], "Back");
     display.setControlText2(label[7], " ");
 
@@ -872,8 +870,8 @@ void cMasterParams::showEqualizerScreen()
     display.setControlText(label[4], "9900 Hz");
     display.setControlText(label[5], " ");
     display.setControlText2(label[5], " ");
-    display.setControlText(label[6], " ");
-    display.setControlText2(label[6], " ");
+    display.setControlText(label[6], "Console");
+    display.setControlText2(label[6], getConsoleName());
     display.setControlText(label[7], "Back");
     display.setControlText2(label[7], " ");
 
@@ -977,6 +975,14 @@ void cMasterParams::activateLabelsBorder()
     display.setControlValue(frameControl, selectedPlace);
     display.setControlShow(frameControl);
     display.refreshControl(frameControl);
+
+    if (displayType == displayMode::masterValues)
+    {
+        // The two knobs with a page of their own
+        titleBar->setTitle(selectedPlace == 6   ? "Master 1/3   Press Tape again for more"
+                           : selectedPlace == 7 ? "Master 1/3   Press Wobble again for more"
+                                                : "Master 1/3");
+    }
 }
 
 void cMasterParams::refreshDelayFrame()
@@ -1248,27 +1254,15 @@ void cMasterParams::showSaturationType()
     display.refreshControl(label[5]);
 }
 
-void cMasterParams::showBassBoost()
+void cMasterParams::showWobble()
 {
-    sprintf(bassBoostVal, "%d", mtProject.values.bassBoost);
+    const int wobble = mtProject.values.getTape(kTapeWobble);
+    sprintf(tapeVal[7], wobble == 0 ? "Off" : "%d", wobble);
 
-    display.setControlValue(barControl[6], mtProject.values.bassBoost);
-    display.refreshControl(barControl[6]);
-
-    display.setControlText2(label[6], bassBoostVal);
-    display.refreshControl(label[6]);
-}
-
-void cMasterParams::showStereoBoost()
-{
-    uint8_t barValue = (uint8_t)map<int>(mtProject.values.stereoBoost, 0, 8, 0, 100);
-
-    sprintf(stereoBoostVal, "%d", mtProject.values.stereoBoost);
-
-    display.setControlValue(barControl[7], barValue);
+    display.setControlValue(barControl[7], wobble);
     display.refreshControl(barControl[7]);
 
-    display.setControlText2(label[7], stereoBoostVal);
+    display.setControlText2(label[7], tapeVal[7]);
     display.refreshControl(label[7]);
 }
 

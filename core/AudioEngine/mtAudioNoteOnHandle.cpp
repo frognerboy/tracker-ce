@@ -32,6 +32,8 @@ uint8_t playerEngine ::noteOn(uint8_t instr_idx, int8_t note, int8_t _velocity)
 
     handleNoteOnFilter();
 
+    modSoundEq(true);
+
     handleNoteOnGain();
 
     handleNoteOnPanning();
@@ -71,7 +73,7 @@ uint8_t playerEngine ::noteOn(uint8_t instr_idx, int8_t note, int8_t _velocity)
             envelopePtr[i]->setWavetableParams(
               mtProject.instrument[instr_idx].lfo[i].shape,
               mtProject.instrument[instr_idx].lfo[i].wtBend,
-              mtProject.instrument[instr_idx].lfo[i].wtSust);
+              mtProject.instrument[instr_idx].lfo[i].getSustainPoint());
             envelopePtr[i]->start();
         }
     }
@@ -107,6 +109,8 @@ AUDIO_CORE_RAM uint8_t playerEngine ::noteOn(uint8_t instr_idx,
     handleInitFxNoteOnAllEnvelopes();
 
     handleFxNoteOnFilter();
+
+    modSoundEq(true);
 
     handleFxNoteOnGain();
 
@@ -208,7 +212,7 @@ AUDIO_CORE_RAM uint8_t playerEngine ::noteOn(uint8_t instr_idx,
                 envelopePtr[i]->setWavetableParams(
                   mtProject.instrument[instr_idx].lfo[i].shape,
                   mtProject.instrument[instr_idx].lfo[i].wtBend,
-                  mtProject.instrument[instr_idx].lfo[i].wtSust);
+                  mtProject.instrument[instr_idx].lfo[i].getSustainPoint());
             }
             envelopePtr[i]->start();
             setSyncParamsLFO(i);
