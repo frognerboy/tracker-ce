@@ -68,6 +68,12 @@ ConsoleEq* MixerAndFxs<voicesCount>::getConsole()
 }
 
 template<int voicesCount>
+BusCompressor* MixerAndFxs<voicesCount>::getCompressor()
+{
+    return &consoleLink.compressor;
+}
+
+template<int voicesCount>
 AudioEffectShortDelay* MixerAndFxs<voicesCount>::getDelay()
 {
     return &shortDelay;

@@ -28,6 +28,7 @@
 #define audio_mixer_h_
 
 #include "AudioStream.h"
+#include "bus_compressor.h"
 #include "console_eq.h"
 #include "dspApplyGain.h"
 #include "tape.h"
@@ -36,16 +37,18 @@
 
 class AudioMixerBase;
 
-// The console equaliser between the two mixers of the master. It needs both channels at once, so the
+// The console equaliser and the bus compressor between the two mixers of the master. They need both channels at once, so the
 // left mixer leaves its sum here, and the right one, which comes next, finishes both.
 struct ConsoleLink
 {
     ConsoleEq console;
+    BusCompressor compressor;
     AudioMixerBase* leftMixer = nullptr;
     SaturationType leftSaturation = SaturationType::kHardClip;
     Tape* leftTape = nullptr;
     int32_t left[AUDIO_BLOCK_SAMPLES];
     bool isUsed = false; // in this block
+    bool hasConsole = false, hasCompressor = false;
     bool hasLeft = false;
 };
 

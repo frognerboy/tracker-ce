@@ -636,8 +636,8 @@ void cMasterParams::showLimiterScreen()
     display.setControlText2(label[4], " ");
     display.setControlText(label[5], " ");
     display.setControlText2(label[5], " ");
-    display.setControlText(label[6], " ");
-    display.setControlText2(label[6], " ");
+    display.setControlText(label[6], "Bus Comp");
+    display.setControlText2(label[6], getCompressorName());
     display.setControlText(label[7], "Back");
     display.setControlText2(label[7], " ");
 

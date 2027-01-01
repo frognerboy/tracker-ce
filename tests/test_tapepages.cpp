@@ -87,6 +87,10 @@ static int refreshes = 0;
 void audioEngine::refreshTape() { refreshes++; }
 static int consoleRefreshes = 0;
 void audioEngine::refreshConsole(bool) { consoleRefreshes++; }
+static int compressorRefreshes = 0;
+void audioEngine::refreshCompressor() { compressorRefreshes++; }
+static BusCompressor compressor;
+template<> BusCompressor* MixerAndFxs<8>::getCompressor() { return &compressor; }
 
 static strMtValues& values() { return mtProject.values; }
 static Control& label(int i) { return controls[masterParams.label[i]]; }
@@ -359,12 +363,50 @@ int main()
         CHECK(label(6).text2 == "S Type");
     }
 
+    printf("Bus compressor\n");
+    {
+        const int tapes = refreshes, consoles = consoleRefreshes;
+        m.switchToMaster();
+        press(interfaceButton3);
+        CHECK(title == "Master Limiter" && label(6).text == "Bus Comp" && label(6).text2 == "Off");
+        press(interfaceButton6);
+        CHECK(title == "Bus Compressor" && !m.isLimiterScreen && frame() == 0);
+        for (int i = 0; i < 8; i++)
+            printf("  %s: %s, bar %d%s\n", label(i).text.c_str(), label(i).text2.c_str(), bar(i).value, bar(i).isShown ? "" : " hidden");
+        CHECK(label(0).text2 == "Off" && label(1).text2 == "-12 dB" && label(2).text2 == "10 ms" && label(3).text2 == "Auto");
+        CHECK(label(4).text2 == "0.0 dB" && label(5).text2 == "Off" && label(6).text2 == "100%" && label(7).text == "Back" && label(7).text2 == "-0.0 dB");
+        CHECK(bar(7).isShown && !controls[m.blankSpaceCover[0]].isShown);
+        turn(9); // one at a time
+        press(interfaceButton0);
+        CHECK(label(0).text2 == "4:1" && values().getTape(kCompRatio) == 2);
+        press(interfaceButton1);
+        turn(-5);
+        CHECK(label(1).text2 == "-17 dB");
+        press(interfaceButton4);
+        turn(5);
+        CHECK(label(4).text2 == "+2.5 dB" && compressorRefreshes == 4 && refreshes == tapes && consoleRefreshes == consoles);
+        // The meter
+        compressor.most = 7.4f;
+        m.showReduction(false);
+        CHECK(label(7).text2 == "-3.2 dB" && bar(7).value == 16);
+        m.showReduction(false);
+        CHECK(label(7).text2 == "-2.4 dB");
+        for (int i = 0; i < 9; i++)
+            m.showReduction(false);
+        CHECK(label(7).text2 == "-0.0 dB" && bar(7).value == 0);
+        press(interfaceButton7);
+        CHECK(title.find("Master 1") == 0);
+        press(interfaceButton6);
+        press(interfaceButton6);
+        CHECK(title == "Tape 1/3" && !bar(7).isShown && controls[m.blankSpaceCover[0]].isShown);
+    }
+
     printf("Every knob on all pages, up and down, and back to its default\n");
     {
         bool isRight = true;
         size_t longest = 0;
         for (int screen : { cMasterParams::kTapeScreen, cMasterParams::kTapeMoreScreen, cMasterParams::kWobbleScreen, cMasterParams::kConsoleScreen,
-                             cMasterParams::kConsoleMoreScreen })
+                             cMasterParams::kConsoleMoreScreen, cMasterParams::kCompressorScreen })
         {
             m.switchToMaster();
             m.switchToTapeScreen(screen);

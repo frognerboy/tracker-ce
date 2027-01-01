@@ -192,6 +192,12 @@ void cMasterParams::update()
         return;
     refreshTimer = 0;
 
+    if (displayType == displayMode::masterValues && tapeScreen == kCompressorScreen &&
+        !keyboardManager.getState())
+    {
+        showReduction(false);
+        display.synchronizeRefresh();
+    }
     if (displayType == displayMode::mixer && !keyboardManager.getState())
     {
         const uint8_t activeSampleTracks = getProjectActiveSampleTracks();
@@ -1144,6 +1150,11 @@ static void functConsole()
     MP->switchToTapeScreen(cMasterParams::kConsoleScreen);
 }
 
+static void functBusCompressor()
+{
+    MP->switchToTapeScreen(cMasterParams::kCompressorScreen);
+}
+
 static void functSelectTape()
 {
     if (MP->selectedPlace == 6)
@@ -1375,6 +1386,7 @@ void cMasterParams::switchToLimiterScreen()
     ip->setButtonObj(interfaceButton1, buttonPress, functSelectLimiterRelease);
     ip->setButtonObj(interfaceButton2, buttonPress, functSelectLimiterThreshold);
     ip->setButtonObj(interfaceButton4, buttonPress, functSelectLimiterSidechain);
+    ip->setButtonObj(interfaceButton6, buttonPress, functBusCompressor);
     ip->setButtonObj(interfaceButton7, buttonPress, functLimiterCancel);
 
     keyboardManager.deactivateKeyboard();

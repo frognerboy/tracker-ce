@@ -30,7 +30,7 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_console $(BUILD)/test_songtake
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
@@ -38,6 +38,7 @@ test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tr
 	$(BUILD)/test_songtake
 	$(BUILD)/test_tape
 	$(BUILD)/test_console
+	$(BUILD)/test_buscomp
 	$(BUILD)/test_soundeq
 	$(BUILD)/test_eqcompare
 	$(BUILD)/test_presets
@@ -82,7 +83,7 @@ $(BUILD)/test_reload: $(BUILD)/test_reload.o $(patsubst %,$(BUILD)/core/%.o,$(RE
 	python3 stubs.py $(BUILD)/test_reload_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_reload_stubs.S
 
-RESAMPLE_SRCS := $(RELOAD_SRCS) FileManager/SampleImport FileManager/InstrumentDelete interface/patternEditor/resample source/wavHeaderReader Exporter/mtAudioExport libs/Audio/console_eq
+RESAMPLE_SRCS := $(RELOAD_SRCS) FileManager/SampleImport FileManager/InstrumentDelete interface/patternEditor/resample source/wavHeaderReader Exporter/mtAudioExport libs/Audio/console_eq libs/Audio/bus_compressor
 $(BUILD)/test_resample: $(BUILD)/test_resample.o $(patsubst %,$(BUILD)/core/%.o,$(RESAMPLE_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_resample_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_resample_stubs.S
@@ -90,7 +91,7 @@ $(BUILD)/test_resample: $(BUILD)/test_resample.o $(patsubst %,$(BUILD)/core/%.o,
 $(BUILD)/test_synthpages: $(BUILD)/test_synthpages.o $(BUILD)/core/interface/samplePlayback/synthPages.o $(BUILD)/core/libs/Audio/wave_synth.o
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $^
 
-TAPE_PAGES_SRCS := $(addprefix interface/masterParams/,fMasterParams gMasterParams gTapePages) libs/Audio/tape_transport libs/Audio/console_eq
+TAPE_PAGES_SRCS := $(addprefix interface/masterParams/,fMasterParams gMasterParams gTapePages) libs/Audio/tape_transport libs/Audio/console_eq libs/Audio/bus_compressor
 $(BUILD)/test_tapepages: $(BUILD)/test_tapepages.o $(patsubst %,$(BUILD)/core/%.o,$(TAPE_PAGES_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_tapepages_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_tapepages_stubs.S
@@ -101,6 +102,9 @@ $(BUILD)/test_presets: $(BUILD)/test_presets.o $(BUILD)/core/effector/ptfx_prese
 $(BUILD)/test_tape: $(BUILD)/test_tape.o $(BUILD)/core/libs/Audio/tape.o $(BUILD)/core/libs/Audio/tape_transport.o
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $^
 
+$(BUILD)/test_buscomp: $(BUILD)/test_buscomp.o $(BUILD)/core/libs/Audio/bus_compressor.o
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $^
+
 $(BUILD)/test_soundeq: $(BUILD)/test_soundeq.o $(BUILD)/core/libs/Audio/sound_eq.o
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $^
 
@@ -109,7 +113,7 @@ $(BUILD)/test_eqcompare: $(BUILD)/test_eqcompare.o $(patsubst %,$(BUILD)/core/%.
 	python3 stubs.py $(BUILD)/test_eqcompare_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_eqcompare_stubs.S
 
-CONSOLE_SRCS := $(addprefix libs/Audio/,console_eq mixer tape tape_transport dspApplyGain AudioStream)
+CONSOLE_SRCS := $(addprefix libs/Audio/,console_eq bus_compressor mixer tape tape_transport dspApplyGain AudioStream)
 $(BUILD)/test_console: $(BUILD)/test_console.o $(patsubst %,$(BUILD)/core/%.o,$(CONSOLE_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_console_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_console_stubs.S

@@ -132,6 +132,7 @@ class cMasterParams : public ModuleBase
         kWobbleScreen,
         kConsoleScreen,
         kConsoleMoreScreen,
+        kCompressorScreen,
         kTapeScreensCount
     };
     uint8_t tapeScreen = kNoTapeScreen;
@@ -140,6 +141,10 @@ class cMasterParams : public ModuleBase
     void switchToTapeScreen(uint8_t screen);
     void showTapeScreen();
     const char* getConsoleName() const;
+    const char* getCompressorName() const;
+    void showReduction(bool isAlways);
+    float reduction;    // dB
+    int shownReduction; // tenths
     void showTapeTitle();
     void showTapeValue(int column);
     void showAllTapeValues();

@@ -43,6 +43,7 @@ class MixerAndFxs
     AudioEffectShortDelay* getDelay();
     Tape* getTape(MixerAndFxChannelType channel) { return &masterTape[(int)channel]; }
     ConsoleEq* getConsole();
+    BusCompressor* getCompressor();
     AudioEffectPolyverb* getPolyverb();
     AudioAnalyzeRMS* getDelayRMS(MixerAndFxChannelType channel);
     AudioAnalyzeRMS* getPolyverbRMS(MixerAndFxChannelType channel);

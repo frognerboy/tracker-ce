@@ -233,6 +233,7 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
     setSaturationType((SaturationType)mtProject.values.saturationType);
     refreshTape();
     refreshConsole();
+    refreshCompressor();
 
     codec->setMasterVolume(mtConfig.audioCodecConfig.volume / 100.0f);
     setPreviewVolume(mtConfig.general.previewVolume);
@@ -1625,6 +1626,21 @@ void audioEngine::refreshConsole(bool isExact)
         first = kConsoleSide;
     }
     getMixerAndFx()->getConsole()->set(settings);
+}
+
+void audioEngine::refreshCompressor()
+{
+    const auto value = [](TapeParameter parameter) { return mtProject.values.getTape(parameter); };
+
+    BusCompressor::Settings settings;
+    settings.ratio = value(kCompRatio);
+    settings.attack = value(kCompAttack);
+    settings.release = value(kCompRelease);
+    settings.threshold = value(kCompThreshold);
+    settings.makeUp = value(kCompMakeUp);
+    settings.lowCut = value(kCompLowCut);
+    settings.mix = value(kCompMix);
+    getMixerAndFx()->getCompressor()->set(settings);
 }
 
 void audioEngine::setSaturationType(SaturationType type)

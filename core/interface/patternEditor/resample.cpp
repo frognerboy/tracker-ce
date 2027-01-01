@@ -251,6 +251,17 @@ void Resample::setMaster(bool isRecording)
     }
     console->restart();
 
+    BusCompressor* const compressor = engine.getMixerAndFx()->getCompressor();
+    if (hasLimiter)
+    {
+        engine.refreshCompressor();
+    }
+    else
+    {
+        compressor->set({});
+    }
+    compressor->restart();
+
     engine.resetLimiter();
     engine.setLimiterThreshold(hasLimiter ? mtProject.values.limiterThreshold : LIMITER_THRESHOLD_MAX);
     engine.setLimiterSidechain(hasLimiter ? mtProject.values.limiterSidechain : 0);
@@ -477,9 +488,10 @@ void Resample::keep()
     newFileManager.setActualPatternStructChanged();
     mtProject.values.lastUsedInstrument = slot;
 
-    if (sound == kAll && mtProject.values.getTape(kConsoleType) != ConsoleEq::kOff)
+    if (sound == kAll && (mtProject.values.getTape(kConsoleType) != ConsoleEq::kOff ||
+                          mtProject.values.getTape(kCompRatio) != BusCompressor::kOff))
     {
-        mtPopups.show(0, "Master is in the sample now.", "Its console and tape still add their own.", 4);
+        mtPopups.show(0, "Master is in the sample now.", "Its effects still add their own.", 4);
     }
     else if ((sound == kTape || sound == kAll) && mtProject.values.getTape(kTapeDrive) > 0)
     {

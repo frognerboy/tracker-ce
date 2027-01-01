@@ -113,6 +113,14 @@ alignas(16) static char blankMixer[4096], blankDelay[sizeof(AudioEffectShortDela
 MixerAndFxs<8>* audioEngine::getMixerAndFx() { return (MixerAndFxs<8>*)blankMixer; }
 static ConsoleEq console;
 template<> ConsoleEq* MixerAndFxs<8>::getConsole() { return &console; }
+static BusCompressor compressor;
+template<> BusCompressor* MixerAndFxs<8>::getCompressor() { return &compressor; }
+void audioEngine::refreshCompressor()
+{
+    BusCompressor::Settings s;
+    s.ratio = BusCompressor::k4to1;
+    compressor.set(s);
+}
 void audioEngine::refreshConsole(bool isExact)
 {
     ConsoleEq::Settings s;
@@ -231,10 +239,10 @@ int main()
     sendMute[6] = true;
     press(interfaceButton7);
     CHECK(resample.getStage() == Resample::kRecord && recordedName == "bass_R01" && isBlocked);
-    CHECK(saturation == 0 && threshold == 32767 && !isTapeOn && sendMute[2] && !console.isOn());
+    CHECK(saturation == 0 && threshold == 32767 && !isTapeOn && sendMute[2] && !console.isOn() && !compressor.isOn());
     CHECK(recordedGain == 1.0f);
     run();
-    CHECK(saturation == 2 && threshold == 20000 && isTapeOn && !sendMute[2] && sendMute[6] && console.isOn());
+    CHECK(saturation == 2 && threshold == 20000 && isTapeOn && !sendMute[2] && sendMute[6] && console.isOn() && compressor.isOn());
     CHECK(!exporter.getResampling().isOn);
     CHECK(resample.getStage() == Resample::kCompare && !isBlocked);
     auto& made = mtProject.instrument[0];

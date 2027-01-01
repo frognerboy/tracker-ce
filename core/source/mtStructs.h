@@ -992,6 +992,13 @@ enum TapeParameter : uint8_t
     kTapeHigh,
     kTapeIsPre,
     kTapeIsFree, // the output does not follow the input
+    kCompRatio, // the bus compressor
+    kCompThreshold,
+    kCompAttack,
+    kCompRelease,
+    kCompMakeUp,
+    kCompLowCut,
+    kCompMix,
     kTapeParametersCount
 };
 enum ConsoleSplit : uint8_t
@@ -1052,6 +1059,13 @@ inline constexpr TapeRange kTapeRanges[kTapeParametersCount] = {
     { -10, 10, 0 },  // high shelf
     { 0, 1, 0 },     // after or before the tape
     { 0, 1, 0 },     // linked or free
+    { 0, 3, 0 },     // bus compressor: off or its ratio
+    { -40, 0, -12 }, // its threshold, dB full scale
+    { 0, 5, 4 },     // attack
+    { 0, 4, 4 },     // release
+    { 0, 30, 0 },    // make-up, half dB
+    { 0, 5, 0 },     // low cut of the detector
+    { 0, 100, 100 }, // mix
 };
 
 struct strMtValues

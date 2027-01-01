@@ -108,10 +108,14 @@ AUDIO_CORE_RAM void AudioMixerBase::mixWithConsole(audio_block_t** in,
         return;
     }
 
-    const bool hasAny = hasSound || link.hasLeft || link.console.isRinging();
-    if (hasAny)
+    const bool hasAny = hasSound || link.hasLeft || (link.hasConsole && link.console.isRinging());
+    if (hasAny && link.hasConsole)
     {
         link.console.process(link.left, right);
+    }
+    if (link.hasCompressor)
+    {
+        hasAny ? link.compressor.process(link.left, right) : link.compressor.rest();
     }
     finishAndTransmit(link.leftMixer, link.left, hasAny, link.leftSaturation, link.leftTape);
     finishAndTransmit(this, right, hasAny, saturationType, tape);
@@ -154,7 +158,9 @@ AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
     {
         if (isLeft)
         {
-            link->isUsed = link->console.isOn();
+            link->hasConsole = link->console.isOn();
+            link->hasCompressor = link->compressor.isOn();
+            link->isUsed = link->hasConsole || link->hasCompressor;
         }
         if (link->isUsed)
         {

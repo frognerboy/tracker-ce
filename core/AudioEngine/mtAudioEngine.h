@@ -105,6 +105,7 @@ class audioEngine
     void refreshTape(); // Tape and Wobble as they are in the project
     // And the console equaliser. isExact: without the small differences between left and right
     void refreshConsole(bool isExact = false);
+    void refreshCompressor();
 #ifdef FEATURE_SYNTH
     enum SynthValuesSource
     {
