@@ -3,6 +3,7 @@
 #include "VoiceStreamManager.h"
 #include "fileManager.h"
 #include "fileManagerDefs.h"
+#include "performanceMode/songPerform.h"
 #include "fileTransfer.h"
 
 #if FILEMANAGER_HANDLE_SYNTH == 1
@@ -183,7 +184,7 @@ void ProjectSave::copyProject()
 
     uint8_t loadStatus = fileTransfer.copyFile(cProjectFileNameInWorkspace, destProjectFilePath);
 
-    if (loadStatus != fileTransferEnd)
+    if (loadStatus != fileTransferEnd || !songPerform.saveToProject())
     {
         operationError();
     }

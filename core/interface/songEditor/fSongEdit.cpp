@@ -3,6 +3,7 @@
 #include "fileManager.h"
 #include "songEditor/songEditor.h"
 #include "songEditor/songRecorder.h"
+#include "performanceMode/songPerform.h"
 
 #include "core/interfacePopups.h"
 #include "padToBeatNoteConverter.h"
@@ -501,6 +502,7 @@ static void functAddSlot()
         mtProject.song.playlist[i] = mtProject.song.playlist[i - 1];
     }
     mtProject.values.insertSongPart(SE->selectedSongPosition + 1);
+    songPerform.insertSlot(SE->selectedSongPosition + 1);
     ENABLE_GLOBAL_INTERRUPTS();
 
     mtProject.song.playlist[SE->selectedSongPosition + 1] =
@@ -511,6 +513,10 @@ static void functAddSlot()
     {
         cSongEditor::setPart(SE->selectedSongPosition + 1,
                              cSongEditor::getPart(SE->selectedSongPosition));
+        if (const PerformState* const state = songPerform.get(SE->selectedSongPosition))
+        {
+            songPerform.set(SE->selectedSongPosition + 1, *state);
+        }
     }
 
     SE->songLength++;
@@ -563,6 +569,7 @@ static void functDeleteSlot()
     }
     mtProject.song.playlist[SE->songLength - 1] = 0;
     mtProject.values.removeSongPart(SE->selectedSongPosition);
+    songPerform.removeSlot(SE->selectedSongPosition);
     ENABLE_GLOBAL_INTERRUPTS();
 
     SE->songLength--;
@@ -1701,6 +1708,8 @@ static void functCopy()
     {
         copiedParts[i] = cSongEditor::getPart(SE->copyCurrentData.startSongPosition + i);
     }
+    songPerform.remember(
+      SongPerform::kCopied, 0, SE->copyCurrentData.startSongPosition, SE->copiedPatternsCount);
 
     mtPopups.show(0, "Copied", 1);
 }
@@ -1741,9 +1750,11 @@ void cSongEditor::pastePatternNumbers()
     {
         replacedParts[i] = getPart(start + i);
     }
+    songPerform.remember(SongPerform::kReplaced, 0, start, count);
     replacedPatternsStart = start;
     replacedPatternsCount = count;
 
+    songPerform.bringBack(SongPerform::kCopied, 0, start, count);
     setSongPatterns(start, copiedPatterns, copiedParts, count);
 }
 
@@ -1756,6 +1767,7 @@ bool cSongEditor::undoPastePatternNumbers()
 
     const uint8_t count = replacedPatternsCount;
     replacedPatternsCount = 0;
+    songPerform.bringBack(SongPerform::kReplaced, 0, replacedPatternsStart, count);
     setSongPatterns(replacedPatternsStart, replacedPatterns, replacedParts, count);
     return true;
 }

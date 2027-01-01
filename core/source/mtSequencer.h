@@ -10,6 +10,8 @@
 #include "util_math.h"
 #include <stdint.h>
 
+struct PerformState;
+
 static void nullCallback(void){};
 
 bool isSampleInstrument(int instrument);
@@ -744,7 +746,7 @@ class Sequencer
     {
         if (player.songPart.isActive && !player.performanceMode)
         {
-            return player.songPart.last;
+            return getPerformedLength(player.songPart.last);
         }
         if (player.performanceMode)
         {
@@ -756,7 +758,7 @@ class Sequencer
             return player.selectionModeLastStep;
         }
 
-        return currentPattern->track[0].length;
+        return getPerformedLength(currentPattern->track[0].length);
     }
 
     uint8_t isSongMode() { return player.songMode == 1; }
@@ -765,6 +767,11 @@ class Sequencer
 
     // The slot where the song stands, over and over, without the rest of it
     void playSongSlot();
+
+    // Performance mode begins with what the slot of the song does, or the song goes on with what
+    // Performance mode does, without a gap.
+    PerformState takeOverSong();
+    void handOverToSong(const PerformState& state);
 
     void exitPerformanceMode()
     {
@@ -1011,7 +1018,10 @@ class Sequencer
         return ownLength ? player.track[0].actual_pos_absolute : player.track[0].actual_pos;
     }
     uint8_t getTrackStartPos(int track, uint8_t patternPos);
+    int getPlayedSlot(); // -1 when it is not the song that plays
+    void performSong(uint8_t pos, bool isBeginning);
     void refreshSongPart();
+    void goToCustomStep(uint8_t row, uint8_t firstStep, uint8_t trackLength);
     void goToSongPart();
     void goToPatternPos(uint8_t pos);
     uint8_t getPerformanceStartLength(int track);

@@ -11,6 +11,7 @@
 
 #include "Platform.h"
 #include "performanceEngine.h"
+#include "songEditor/songEditor.h"
 #include "util_math.h"
 
 cPerformanceMode performanceMode;
@@ -64,6 +65,7 @@ void cPerformanceMode::update()
     midiRefreshTime = 0;
 
     refreshAllCC();
+    storeSlot();
 
     if (refreshTime < 100)
         return;
@@ -77,6 +79,70 @@ void cPerformanceMode::update()
     {
         refreshTrackPattern = 0;
         showTracksPatterns();
+    }
+}
+
+void cPerformanceMode::openForSlot(int slot)
+{
+    slotToOpen = slot;
+    dontClearPerformanceMode = 0;
+}
+
+void cPerformanceMode::storeSlot()
+{
+    if (songSlot < 0 || !sequencer.isPerformanceMode())
+    {
+        return;
+    }
+    const PerformState state = performance.getState();
+    if (state == storedState)
+    {
+        return;
+    }
+    storedState = state;
+    if (!songPerform.set(songSlot, state))
+    {
+        mtPopups.show(0, "No room for more settings in this song", 3);
+        return;
+    }
+    songEditor.forgetUndo();
+    setProjectSaveFlags();
+}
+
+bool cPerformanceMode::leaveSlot()
+{
+    storeSlot();
+    const bool isGoingOn =
+      songSlot >= 0 && sequencer.isPlay() && !sequencer.isPerformancePatternChanged();
+    songSlot = -1;
+    if (isGoingOn)
+    {
+        for (int i = 0; i < storedState.getCount(); i++)
+        {
+            if (performance.isGlobalFx(storedState.fx[i])) // it may have a limit in a song
+            {
+                performance.loadGlobalFxValue(storedState.fx[i], storedState.value[i]);
+            }
+        }
+        sequencer.handOverToSong(storedState);
+        for (int track = 0; track < kPerformanceTracks; track++)
+        {
+            performance.setTrackState(track, 0);
+        }
+    }
+    return isGoingOn;
+}
+
+// From the interrupt of the sequencer: a song that is at this slot stays there.
+static void cbkStayAtSlot()
+{
+    if (!sequencer.isSongMode() || mtProject.song.playlistPos != PM->getSongSlot())
+    {
+        sequencer.setOnGlobalStep(nullCallback);
+    }
+    else
+    {
+        cbkPerformancePlaybackModeToggle();
     }
 }
 
@@ -123,6 +189,22 @@ void cPerformanceMode::start(uint32_t options)
 
     // prezepisanie aktualnie zaznaczonych wartosci do tablicy wartosci chwilowych
     performance.loadSelectedValuesToTempValues();
+
+    if (!dontClearPerformanceMode)
+    {
+        // What the song does goes on and is shown, or the settings of the slot come in its place.
+        songSlot = slotToOpen;
+        const PerformState played = sequencer.takeOverSong();
+        const PerformState* const ofSlot = songPerform.get(songSlot);
+        const PerformState wanted = songSlot < 0 ? played : ofSlot != nullptr ? *ofSlot : PerformState();
+        storedState = performance.showState(wanted);
+        SongPerform::change(played, storedState);
+        if (songSlot >= 0)
+        {
+            sequencer.setOnGlobalStep(cbkStayAtSlot);
+        }
+    }
+    slotToOpen = -1;
 
     if (dontClearPerformanceMode)
     {
@@ -280,6 +362,7 @@ void cPerformanceMode::onMaxTracksChanged(uint8_t maxTracks)
 
 void cPerformanceMode::turnOffAtEndOfPattern()
 {
+    songSlot = -1;
     if (!sequencer.isPerformanceMode())
         return;
 
@@ -620,7 +703,12 @@ static void functPlayAction()
 {
     if (sequencer.getSeqState() == Sequencer::SEQ_STATE_STOP)
     {
-        if (!playButtonStartsSong(PM->buttons->isButtonPressed(interfaceButtonShift)))
+        if (PM->getSongSlot() >= 0)
+        {
+            newFileManager.setSongPos(PM->getSongSlot());
+            sequencer.playSongSlot();
+        }
+        else if (!playButtonStartsSong(PM->buttons->isButtonPressed(interfaceButtonShift)))
         {
             sequencer.playPattern();
         }
@@ -692,6 +780,13 @@ static void functSwitchModule(uint8_t button)
         if (PM->canPerformanceModeContinueAfterSwitchingTo(button))
         {
             PM->dontClearPerformanceMode = 1;
+        }
+        else if (PM->leaveSlot())
+        {
+            PM->dontClearPerformanceMode = 1; // the effects stay, as they are the song's now
+            PM->eventFunct(eventSwitchModule, PM, &button, 0);
+            PM->dontClearPerformanceMode = 0;
+            return;
         }
         else if (sequencer.isPlay())
         {

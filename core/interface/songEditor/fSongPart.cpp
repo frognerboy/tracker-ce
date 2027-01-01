@@ -3,6 +3,9 @@
 #include "songEditor/songEditor.h"
 #include "songEditor/songRecorder.h"
 
+#include "performanceMode/performanceMode.h"
+#include "performanceMode/songPerform.h"
+
 #include "core/interfacePopups.h"
 #include "fileManager.h"
 #include "mtConfig.h"
@@ -59,21 +62,32 @@ void cSongEditor::writePart(int slot, char* text, size_t size)
     snprintf(text, size, "%s-%s", first, last);
 }
 
-// In the list, in front of the name: "16-31 Verse"
+// In the list, in front of the name: "16-31 FX Verse"
 char* cSongEditor::addPartToName(int slot, char* name)
 {
-    constexpr int kParts = sizeof(strMtValues::songParts) / sizeof(SongPart);
-    __NOINIT(EXTERNAL_RAM) static char texts[kParts][12 + PATTERN_NAME_LENGTH + 1];
-
-    const SongPart* const part = mtProject.values.getSongPart(slot);
-    if (part == nullptr)
+    // For the slots that are on the screen, twelve at most
+    constexpr int kTexts = 32;
+    __NOINIT(EXTERNAL_RAM) static char texts[kTexts][16 + PATTERN_NAME_LENGTH + 1];
+    if (abs(slot - selectedSongPosition) >= kTexts / 2)
     {
         return name;
     }
-    char* const text = texts[part - mtProject.values.songParts];
+
     char steps[12];
     writePart(slot, steps, sizeof(steps));
-    snprintf(text, sizeof(texts[0]), "%s %s", steps, name);
+    const bool isPerformed = songPerform.get(slot) != nullptr;
+    if (steps[0] == 0 && !isPerformed)
+    {
+        return name;
+    }
+    char* const text = texts[slot % kTexts];
+    snprintf(text,
+             sizeof(texts[0]),
+             "%s%s%s%s",
+             steps,
+             steps[0] != 0 ? " " : "",
+             isPerformed ? "FX " : "",
+             name);
     return text;
 }
 
@@ -95,6 +109,8 @@ void cSongEditor::showPartKey()
 static void functStart() { SE->selectPartPlace(0); }
 static void functEnd() { SE->selectPartPlace(1); }
 static void functWhole() { SE->playWholePattern(); }
+static void functPerform() { SE->openPerform(); }
+static void functNoPerform() { SE->clearPerform(); }
 static void functBack() { SE->closePartScreen(); }
 static void functWheel(int16_t value) { SE->changePart(value); }
 static void functSlotUp() { SE->changePartSlot(-1); }
@@ -135,6 +151,8 @@ void cSongEditor::setPartScreenFunct()
     ip->setButtonObj(interfaceButton2, buttonPress, functStart);
     ip->setButtonObj(interfaceButton3, buttonPress, functEnd);
     ip->setButtonObj(interfaceButton4, buttonPress, functWhole);
+    ip->setButtonObj(interfaceButton5, buttonPress, functPerform);
+    ip->setButtonObj(interfaceButton6, buttonPress, functNoPerform);
     ip->setButtonObj(interfaceButton7, buttonPress, functBack);
     ip->setButtonObj(interfaceButtonLeft, buttonPress, functStart);
     ip->setButtonObj(interfaceButtonRight, buttonPress, functEnd);
@@ -168,14 +186,23 @@ void cSongEditor::showPartScreen()
     writeStep(partText[0], sizeof(partText[0]), part.first);
     writeStep(partText[1], sizeof(partText[1]), std::min<int>(part.last, partLastStep));
 
-    const char* const top[8] = { "", "", "Start", "End", "Whole", "", "", "Back" };
-    const char* const bottom[8] = { "", "", partText[0], partText[1], "Pattern", "", "", "" };
+    const PerformState* const perform = songPerform.get(selectedSongPosition);
+    snprintf(partText[3],
+             sizeof(partText[3]),
+             perform != nullptr ? "%d FX" : "Off",
+             perform != nullptr ? perform->getCount() : 0);
+
+    const char* const top[8] = { "",       "",       "Start", "End",
+                                 "Whole", "Perform", perform != nullptr ? "Clear" : "", "Back" };
+    const char* const bottom[8] = { "",        "",          partText[0],
+                                    partText[1], "Pattern", partText[3],
+                                    perform != nullptr ? "Perform" : "", "" };
     showRecorderLabels(top, bottom);
     display.setControlColors(label[partPlace == 0 ? 3 : 2],
                              display.getTheme().inactiveButtonLabelsColors);
     display.refreshControl(label[2]);
     display.refreshControl(label[3]);
-    titleBar->setTitle("Song   Steps that this slot plays");
+    titleBar->setTitle("Song   What this slot plays");
     refreshButtonsLabels();
     refreshPatternsList();
     refreshSongPlayerSelectedSlot();
@@ -208,8 +235,7 @@ void cSongEditor::changePart(int value)
         mtPopups.show(0, "No room for more parts in this song", 3);
         return;
     }
-    songRecorder.forgetUndo();
-    replacedPatternsCount = 0;
+    forgetUndo();
     newFileManager.setProjectStructChanged();
     showPartScreen();
 }
@@ -223,8 +249,43 @@ void cSongEditor::changePartSlot(int value)
 void cSongEditor::playWholePattern()
 {
     setPart(selectedSongPosition, { 0, 0, SongPart::kToEnd });
+    forgetUndo();
+    newFileManager.setProjectStructChanged();
+    showPartScreen();
+}
+
+void cSongEditor::forgetUndo()
+{
     songRecorder.forgetUndo();
     replacedPatternsCount = 0;
+}
+
+void cSongEditor::openPerform()
+{
+    if (sequencer.isPerformanceMode())
+    {
+        mtPopups.show(0, "Leave Performance first", 3);
+        return;
+    }
+    if (!sequencer.isPlay())
+    {
+        newFileManager.setSongPos(selectedSongPosition);
+        switchToNewPattern(); // Play is for this slot there
+    }
+    uint8_t button = interfaceButtonPerformance;
+    performanceMode.openForSlot(selectedSongPosition);
+    eventFunct(eventSwitchModule, this, &button, 0);
+    performanceMode.openForSlot(-1); // in case that the screen did not change
+}
+
+void cSongEditor::clearPerform()
+{
+    if (songPerform.get(selectedSongPosition) == nullptr)
+    {
+        return;
+    }
+    songPerform.set(selectedSongPosition, PerformState());
+    forgetUndo();
     newFileManager.setProjectStructChanged();
     showPartScreen();
 }

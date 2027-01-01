@@ -2,6 +2,7 @@
 
 #include "fileManager.h"
 #include "fileManagerDefs.h"
+#include "performanceMode/songPerform.h"
 #include "fileTransfer.h"
 
 #if FILEMANAGER_HANDLE_SYNTH == 1
@@ -166,6 +167,7 @@ void WorkspaceProjectLoad::loadProjectFromWorkspaceFinish()
     newFileManager.startAudioEngine();
 
     newFileManager.getPatternsMetadata()->loadPatternsMetadata();
+    songPerform.load();
 
 #if FILEMANAGER_HANDLE_SYNTH == 1
     // updateToSettings() hands the voice count from the project file to the synth as it is,

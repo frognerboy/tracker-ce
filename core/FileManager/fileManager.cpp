@@ -9,6 +9,7 @@
 #include "mtSequencer.h"
 
 #include "fileManager.h"
+#include "performanceMode/songPerform.h"
 #include "fileTransfer.h"
 #include "instrumentFileValidation.h"
 
@@ -49,6 +50,7 @@ void cFileManager::init(FileSystem* fileSystem, Synth* synth, bool stereoSampleM
 
     fileTransfer.init(fileSystem);
     patternsMetadata.init(fileSystem);
+    songPerform.init(fileSystem);
     FileManagerOperation::init(fileSystem);
 
     this->stereoSampleMode = stereoSampleMode;

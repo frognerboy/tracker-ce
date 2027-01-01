@@ -111,13 +111,16 @@ class cSongEditor : public ModuleBase
     void changePartSlot(int value);
     void playWholePattern();
     void writePart(int slot, char* text, size_t size); // empty: all of it
+    void openPerform(); // for the settings of this slot
+    void clearPerform();
+    void forgetUndo(); // of the slots
     bool isPartKeyShown() const;
     void showPartKey();
     int partPlace = 0;
     int partLastStep = 0; // of the pattern
     int partSlot = -1, partPattern = 0; // what is on the screen
     uint8_t editModeBeforePart = 0;
-    char partText[3][12] = {};
+    char partText[4][12] = {};
 
     uint16_t songLength = 1;
     uint8_t selectedSongPosition = 0;

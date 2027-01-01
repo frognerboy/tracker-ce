@@ -3,6 +3,7 @@
 
 #include "core/interfacePopups.h"
 #include "fileManager.h"
+#include "performanceMode/songPerform.h"
 #include "mtConfig.h"
 #include "mtPadsBacklight.h"
 
@@ -391,9 +392,11 @@ void SongRecorder::keep(bool isAdded)
 
     memcpy(songBefore, mtProject.song.playlist, SONG_MAX);
     memcpy(partsBefore, mtProject.values.songPartsMark, sizeof(partsBefore));
+    songPerform.remember(SongPerform::kBefore, 0, 0, SONG_MAX);
     if (!isAdded)
     {
         mtProject.values.clearSongParts(); // nothing plays now
+        songPerform.clear();
     }
     memset(mtProject.song.playlist + length, 0, SONG_MAX - length);
     memcpy(mtProject.song.playlist + length, take.slots, take.count);
@@ -454,6 +457,7 @@ bool SongRecorder::undo()
     hasUndo = false;
     memcpy(mtProject.song.playlist, songBefore, SONG_MAX);
     memcpy(mtProject.values.songPartsMark, partsBefore, sizeof(partsBefore));
+    songPerform.bringBack(SongPerform::kBefore, 0, 0, SONG_MAX);
     newFileManager.setSongPos(0);
     take.removeMade();
     take.forget();

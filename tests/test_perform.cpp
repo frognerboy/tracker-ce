@@ -40,6 +40,10 @@ void InputProcessor::setPotObj(uint8_t, void (*f)(int16_t, uint8_t), bool) { whe
 static bool isOn[16];
 static int toggles = 0, now = 0, later = 0, wheelOfEffects = 0;
 void cPerformEngine::toggleTrackState(uint8_t track) { isOn[track] = !isOn[track], toggles++; }
+PerformState cPerformEngine::getState() const { return {}; }
+PerformState cPerformEngine::showState(const PerformState&) { return {}; }
+bool PerformState::operator==(const PerformState&) const { return true; }
+PerformState Sequencer::takeOverSong() { return {}; }
 void Sequencer::setTrackToLoadNow(uint8_t, uint8_t) { now++; }
 void Sequencer::setTrackToLoadOnSwitch(uint8_t, uint8_t) { later++; }
 

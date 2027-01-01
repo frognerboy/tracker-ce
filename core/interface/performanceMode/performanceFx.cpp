@@ -863,6 +863,42 @@ cPerformFx patternLengthPerfFx(mtPerfPatternLength,
                                patternLengthClear,
                                &patternLengthSetup);
 
-//##########  ########################################################################
+//########## SLOTS OF THE SONG #####################################################################
+bool cPerformEngine::hasPlayOrder(const PerformState& state)
+{
+    return state.tracks != 0 && state.find(mtPerfPatternPlayMode) >= 0;
+}
 
-//##########  ########################################################################
+// The numbers above depend on the model. Those in files must stay as they are.
+constexpr int kSynthFileNumber = 40;
+constexpr int kLaterFileNumber = 100;
+
+int cPerformEngine::getFileNumber(uint8_t fx)
+{
+    return fx >= mtPerfVarispeed   ? kLaterFileNumber + fx - mtPerfVarispeed
+           : fx > mtPerfOverdrive ? kSynthFileNumber + fx - mtPerfOverdrive - 1
+                                   : fx;
+}
+
+int cPerformEngine::fromFileNumber(uint8_t number)
+{
+    for (int fx = 0; fx < performanceFxesCount; fx++)
+    {
+        if (getFileNumber(fx) == number)
+        {
+            return fx;
+        }
+    }
+    return mtPerfFxNone;
+}
+
+int cPerformEngine::limitValue(uint8_t fx, int value) const
+{
+    const fxSetup* const setup = fxList[fx]->setup;
+    value = clamp<int>(value, setup->min, setup->max);
+    if (fx == mtPerfPatternLength && value > 0 && value < 3)
+    {
+        return 3; // four steps, as the next pattern has to come from the card meanwhile
+    }
+    return value;
+}
