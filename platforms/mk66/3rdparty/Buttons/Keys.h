@@ -69,7 +69,7 @@ class Keys : private PadScanner::Port
     uint8_t isButtonPressed(uint8_t n);
     inline uint8_t isButtonHold(uint8_t n) { return buttonPush[n] && holdFactor[n] > 0; }
 
-    uint8_t keyInt = 0;
+    volatile uint8_t keyInt = 0;
 
   private:
     I2cBusController* i2cBusController;
@@ -108,8 +108,10 @@ class Keys : private PadScanner::Port
 
     void press(uint8_t button);
     void letGo(uint8_t button);
+    static constexpr uint32_t kRetryMs = 5;
+    uint32_t lastReadMs = 0;
+    void readEvents();
     uint8_t getKeyEvent();
-    uint8_t getKeyEventCount();
 
     void writeByte(uint8_t reg, uint8_t data, bool ignoreError = false);
     bool readByte(uint8_t reg, uint8_t* data, bool ignoreError = false);

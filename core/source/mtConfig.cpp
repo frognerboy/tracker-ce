@@ -438,6 +438,9 @@ void checkConfig()
     if (mtConfig.general.audioBuffer >= AudioBuffer::kAudioBufferCount)
         mtConfig.general.audioBuffer = AudioBuffer::kAudioBufferDefault;
 
+    if (mtConfig.general.performButtons >= PerformButtons::kPerformButtonsCount)
+        mtConfig.general.performButtons = PerformButtons::kPerformButtonsDefault;
+
     mtConfig.general.lineInOutType = 0;
 
     if (mtConfig.general.theme >= ThemeManager::kMaxCustomThemes)
@@ -605,6 +608,7 @@ void resetConfig()
     mtConfig.general.playButtonMode = PlayButtonMode::kPlayButtonModeDefault;
     mtConfig.general.padResponse = PadResponse::kPadResponseDefault;
     mtConfig.general.audioBuffer = AudioBuffer::kAudioBufferDefault;
+    mtConfig.general.performButtons = PerformButtons::kPerformButtonsDefault;
 
     // interface ----------------------------------------
     mtConfig.interface.fxPopupDescription = 0;

@@ -1274,6 +1274,15 @@ enum PadResponse
     kPadResponseDefault = kPadsNormal,
 };
 
+enum PerformButtons // when a track goes on or off in Performance mode
+{
+    kPerformOnPress,
+    kPerformOnRelease,
+
+    kPerformButtonsCount,
+    kPerformButtonsDefault = kPerformOnPress,
+};
+
 enum AudioBuffer // see getAudioBlocksAhead()
 {
     kAudioBufferNormal,
@@ -1413,6 +1422,7 @@ struct strMtConfig
         uint8_t playButtonMode;
         uint8_t padResponse;
         uint8_t audioBuffer;
+        uint8_t performButtons;
     } general;
 
     struct strInterfaceState

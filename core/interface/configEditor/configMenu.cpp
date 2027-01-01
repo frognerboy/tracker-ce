@@ -106,6 +106,7 @@ const strItemTypeListTextWithAction setupAudioBuffer{ &mtConfig.general.audioBuf
 const strItemTypeActionButton setupAudioLoad{ showAudioLoad, nullptr };
 const strItemTypeListTextWithAction setupPadResponse{ &mtConfig.general.padResponse, std::size(padResponseTexts), padResponseTexts, setPadResponse };
 #endif
+const strItemTypeListText setupPerformButtons{ &mtConfig.general.performButtons, std::size(performButtonsTexts), performButtonsTexts };
 const strItemTypeListText setupConfirmFileDelete{ &mtConfig.general.confirmFileDelete, std::size(fileManagerConfirmTexts), fileManagerConfirmTexts };
 
 #ifndef TRACKER_MINI
@@ -195,6 +196,11 @@ cMenuItem melAudioLoad(menuGeneral,
                        menuTypeItemActionButton,
                        &setupAudioLoad);
 #endif
+cMenuItem melPerformButtons(menuGeneral,
+                            "Perform tracks",
+                            performButtonsDesc,
+                            menuTypeItemListText,
+                            &setupPerformButtons);
 cMenuItem melConfirmFileDelete(menuGeneral,
                                "File Manager",
                                confirmFileDeleteDesc,

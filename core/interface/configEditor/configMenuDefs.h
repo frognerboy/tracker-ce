@@ -203,6 +203,11 @@ const char* const audioBufferTexts[AudioBuffer::kAudioBufferCount] = {
     "15 ms",
 };
 
+const char* const performButtonsTexts[PerformButtons::kPerformButtonsCount] = {
+    "On press",
+    "On release",
+};
+
 const char* const fileManagerConfirmTexts[3] = {
     "Confirm all",
     "Confirm delete",
@@ -312,6 +317,7 @@ constexpr const char patternInfo[] = "patternInfo";
 constexpr const char noteDisplayModeDesc[] = "noteDisplayMode";
 constexpr const char playButtonModeDesc[] = "playButtonMode";
 constexpr const char padResponseDesc[] = "padResponse";
+constexpr const char performButtonsDesc[] = "performButtons";
 constexpr const char audioBufferDesc[] = "audioBuffer";
 constexpr const char audioLoadDesc[] = "audioLoad";
 constexpr const char confirmFileDeleteDesc[] = "confirmFileDelete";

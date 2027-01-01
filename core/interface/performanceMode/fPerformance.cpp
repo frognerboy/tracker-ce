@@ -47,9 +47,18 @@ void peformanceModeOnMidiCC(uint8_t cc_idx, uint8_t cc_value);
 
 static elapsedMillis refreshTime;
 static elapsedMillis midiRefreshTime;
+static elapsedMillis trackStateTime;
 
 void cPerformanceMode::update()
 {
+    // What the buttons did is seen at once.
+    if (refreshTrackState == 1 && trackStateTime >= 20)
+    {
+        trackStateTime = 0;
+        refreshTrackState = 0;
+        showTracksState(buttons->isButtonPressed(interfaceButtonShift));
+    }
+
     if (midiRefreshTime < 50)
         return;
     midiRefreshTime = 0;
@@ -63,11 +72,6 @@ void cPerformanceMode::update()
     if (refreshBlinkingTrack == 1)
     {
         blinkTrackUntilSwitch();
-    }
-    if (refreshTrackState == 1)
-    {
-        refreshTrackState = 0;
-        showTracksState(buttons->isButtonPressed(interfaceButtonShift));
     }
     if (refreshTrackPattern == 1)
     {
@@ -229,6 +233,18 @@ void cPerformanceMode::toggleEditState()
     }
 
     showAllPerformanceValues();
+}
+
+// A track goes on or off as soon as its button is pressed. When the button turns out to be held for a
+// change of the pattern, the track goes back to what it was.
+void cPerformanceMode::undoToggle(uint8_t track)
+{
+    if (isToggledByPress[track])
+    {
+        isToggledByPress[track] = false;
+        performance.toggleTrackState(track);
+        refreshTrackState = 1;
+    }
 }
 
 uint8_t cPerformanceMode::wasPatternChangedOnTrack(uint8_t track)
@@ -402,6 +418,7 @@ static bool changeInstantlyTracksOnSelected(int8_t delta)
         {
             uint8_t track = PM->getTrackForButton(button);
             PM->trackPatternChange[track] = 0;
+            PM->undoToggle(track);
 
             mtProject.perfTracksPatterns[track] =
               clamp<int>((int16_t)(mtProject.perfTracksPatterns[track] + delta),
@@ -434,6 +451,7 @@ static bool changeSequentiallyTracksOnSelected(int8_t delta)
         {
             trackChanging = true;
             PM->trackPatternChange[track] = 2;
+            PM->undoToggle(track);
 
             mtProject.perfTracksPatterns[track] =
               clamp<int>((int16_t)(mtProject.perfTracksPatterns[track] + delta),
@@ -698,6 +716,7 @@ static void functSwitchTracksPage()
     for (uint8_t i = 0; i < kPerformanceTracks; i++)
     {
         PM->trackPatternChange[i] = 0;
+        PM->isToggledByPress[i] = false;
     }
 
     PM->tracksPage = !PM->tracksPage;
@@ -751,6 +770,12 @@ static void functActionButton(uint8_t button, uint8_t state)
         else
         {
             PM->trackPatternChange[track] = 1;
+            if (mtConfig.general.performButtons == kPerformOnPress)
+            {
+                performance.toggleTrackState(track);
+                PM->isToggledByPress[track] = true;
+                PM->refreshTrackState = 1;
+            }
         }
     }
     else if (state == buttonRelease)
@@ -762,7 +787,7 @@ static void functActionButton(uint8_t button, uint8_t state)
                 sequencer.setTrackToLoadOnSwitch(track, mtProject.perfTracksPatterns[track]);
                 PM->refreshBlinkingTrack = 1;
             }
-            else if (PM->trackPatternChange[track] == 0)
+            else if (PM->trackPatternChange[track] == 0 || PM->isToggledByPress[track])
             {
                 // do nothing
                 // tu sie trafia jak zmienia sie track w trybie natychmiastowym
@@ -776,6 +801,7 @@ static void functActionButton(uint8_t button, uint8_t state)
         }
 
         PM->trackPatternChange[track] = 0;
+        PM->isToggledByPress[track] = false;
     }
 }
 

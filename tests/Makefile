@@ -30,13 +30,15 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
 	$(BUILD)/test_tracks
 	$(BUILD)/test_songtake
 	$(BUILD)/test_tape
+	$(BUILD)/test_perform
+	$(BUILD)/test_keys
 	$(BUILD)/test_pads
 	$(BUILD)/test_blockring
 	$(BUILD)/test_console
@@ -113,6 +115,15 @@ PADS := $(CORE)/../platforms/mk66/3rdparty/Buttons
 $(BUILD)/test_pads: test_pads.cpp $(PADS)/PadScanner.cpp $(PADS)/PadScanner.h
 	@mkdir -p $(dir $@)
 	$(CXX) -m32 -std=gnu++20 -O1 -g -I$(PADS) -o $@ test_pads.cpp $(PADS)/PadScanner.cpp
+
+I2C := $(CORE)/../platforms/mk66/3rdparty/I2C
+$(BUILD)/test_keys: test_keys.cpp keys/core_pins.h $(PADS)/Keys.cpp $(PADS)/Keys.h $(PADS)/PadScanner.cpp $(PADS)/PadScanner.h
+	@mkdir -p $(dir $@)
+	$(CXX) -m32 -std=gnu++20 -O1 -g -Ikeys -I$(PADS) -I$(I2C) -o $@ test_keys.cpp $(PADS)/Keys.cpp $(PADS)/PadScanner.cpp
+
+$(BUILD)/test_perform: $(BUILD)/test_perform.o $(BUILD)/core/interface/performanceMode/fPerformance.o stubs.py
+	python3 stubs.py $(BUILD)/test_perform_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_perform_stubs.S
 
 $(BUILD)/test_buscomp: $(BUILD)/test_buscomp.o $(BUILD)/core/libs/Audio/bus_compressor.o
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $^

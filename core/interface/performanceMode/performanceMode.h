@@ -156,6 +156,8 @@ class cPerformanceMode : public ModuleBase
     char trackPaternText[8][12]; // do labeli przyciskow pod ekranem
 
     // funct
+    bool isToggledByPress[kMaxAllTracksInTrackers] = {}; // and the button is still down
+    void undoToggle(uint8_t track);
     uint8_t trackPatternChange[kMaxAllTracksInTrackers] = { 0 }; // zarzazdanie pattern-trackami
 
     // blinkowanie na zmienianycnm tracku

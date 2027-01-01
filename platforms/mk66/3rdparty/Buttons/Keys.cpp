@@ -100,14 +100,6 @@ uint8_t Keys::getKeyEvent()
     return (event);
 }
 
-uint8_t Keys::getKeyEventCount()
-{
-    uint8_t count = 0;
-    if (!readByte(KEY_LCK_EC, &count))
-        return 0;
-    return (count & 0x0F);
-}
-
 void Keys::press(uint8_t button)
 {
     holdTimeMs[button] = millis();
@@ -250,6 +242,30 @@ uint8_t Keys::updateFast()
     return result != PadScanner::kIdle;
 }
 
+// Everything that waits, until there is nothing more: several buttons at once come as several events,
+// and some of them may come while the first are read.
+void Keys::readEvents()
+{
+    constexpr int kMostEvents = 20; // the chip keeps 10
+    keyInt = 0;
+    lastReadMs = millis();
+    for (int i = 0; i < kMostEvents; i++)
+    {
+        const uint8_t event = getKeyEvent();
+        if (event == 0)
+        {
+            break;
+        }
+        const uint8_t number = event & 0x7F;
+        const uint8_t button = number >= 1 && number <= kMaxRowsCount * kMaxColumnsCount ? convertTable[number - 1] : BUTTON_MAX;
+        if (button < BUTTON_MAX)
+        {
+            (event & 0x80) ? press(button) : letGo(button);
+        }
+    }
+    writeByte(INT_STAT, 0x1F); // if there is more by now the chip calls again
+}
+
 uint8_t Keys::update()
 {
     uint8_t result = 0;
@@ -262,36 +278,11 @@ uint8_t Keys::update()
     {
         result = updateFast();
     }
-    else if (keyInt)
+    // The chip keeps the line low as long as it has something, should the edge be missed.
+    else if (keyInt || (hasInterrupt() && millis() - lastReadMs >= kRetryMs))
     {
         result = 1;
-        uint8_t eventCount = getKeyEventCount();
-        if (eventCount > 0)
-        {
-            for (uint8_t i = 0; i < eventCount; i++)
-            {
-                uint8_t key = getKeyEvent();
-                if (key > 0)
-                {
-                    uint8_t keyNumber = key & 0x7F;
-                    uint8_t keyState = key & 0x80;
-
-                    uint8_t button = convertTable[keyNumber - 1];
-
-                    if (keyState)
-                    {
-                        press(button);
-                    }
-                    else
-                    {
-                        letGo(button);
-                    }
-
-                    keyInt = 0;
-                    writeByte(INT_STAT, 0x0F); // clear interrupt
-                }
-            }
-        }
+        readEvents();
     }
 
     for (uint8_t i = 0; i < BUTTON_MAX; i++)
