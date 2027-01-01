@@ -1,3 +1,4 @@
+#include <cr_section_macros.h>
 #include "core/interfaceMenuPopup.h"
 #include "fileManager.h"
 #include "songEditor/songEditor.h"
@@ -137,7 +138,14 @@ void cSongEditor::update()
             songPlayerData.progress.isPlaying = 1;
         }
         refreshSongPlayer(lastSongListPos);
-        refreshTempoField();
+        if (isPartScreen)
+        {
+            updatePartScreen();
+        }
+        else
+        {
+            refreshTempoField();
+        }
     }
 
     tapTempo_update();
@@ -153,6 +161,7 @@ void cSongEditor::start(uint32_t options)
 
     pressedSongButton = false;
     exitOnButtonRelease = 0;
+    isPartScreen = false;
 
     newFileManager.updateActualPatternBitmask();
     readSong();
@@ -183,6 +192,11 @@ void cSongEditor::start(uint32_t options)
 
 void cSongEditor::stop()
 {
+    if (isPartScreen)
+    {
+        isPartScreen = false;
+        editMode = editModeBeforePart;
+    }
     songRecorder.close();
     sequencer.stopManualNotes();
     cleanPatternsListResources();
@@ -278,7 +292,7 @@ static void functPlayPattern()
         // caly pattern
         SE->switchToNewPattern();
 
-        sequencer.playPattern();
+        sequencer.playSongSlot();
         SE->lastSongListPos = SE->selectedSongPosition;
         SE->showIcon(iconLoop, SE->selectedSongPosition);
 
@@ -481,15 +495,23 @@ static void functAddSlot()
         }
     }
 
+    DISABLE_GLOBAL_INTERRUPTS();
     for (int i = SE->songLength; i > SE->selectedSongPosition; i--)
     {
         mtProject.song.playlist[i] = mtProject.song.playlist[i - 1];
     }
+    mtProject.values.insertSongPart(SE->selectedSongPosition + 1);
+    ENABLE_GLOBAL_INTERRUPTS();
 
     mtProject.song.playlist[SE->selectedSongPosition + 1] =
       (isShiftPressed && firstEmptyPatternFound)
         ? firstEmptyPatternIdx
         : mtProject.song.playlist[SE->selectedSongPosition];
+    if (!isShiftPressed)
+    {
+        cSongEditor::setPart(SE->selectedSongPosition + 1,
+                             cSongEditor::getPart(SE->selectedSongPosition));
+    }
 
     SE->songLength++;
     songRecorder.forgetUndo();
@@ -534,11 +556,14 @@ static void functDeleteSlot()
         mtProject.song.playlist[SE->songLength] = 0;
     }
 
+    DISABLE_GLOBAL_INTERRUPTS();
     for (int i = SE->selectedSongPosition; i < SE->songLength - 1; i++)
     {
         mtProject.song.playlist[i] = mtProject.song.playlist[i + 1];
     }
     mtProject.song.playlist[SE->songLength - 1] = 0;
+    mtProject.values.removeSongPart(SE->selectedSongPosition);
+    ENABLE_GLOBAL_INTERRUPTS();
 
     SE->songLength--;
     songRecorder.forgetUndo();
@@ -642,6 +667,11 @@ static void functTempo(uint8_t state)
 
     if (state == buttonPress)
     {
+        if (SE->isPartKeyShown())
+        {
+            SE->openPartScreen();
+            return;
+        }
         if (SE->selectedPlace == 2)
         {
             SE->tapTempo_tap();
@@ -707,10 +737,12 @@ static void functShift(uint8_t state)
     if (state == buttonPress)
     {
         SE->refreshAddSlotLabel(true);
+        SE->refreshTempoField();
     }
     else if (state == buttonRelease)
     {
         SE->refreshAddSlotLabel(false);
+        SE->refreshTempoField();
     }
 }
 
@@ -1140,6 +1172,10 @@ void cSongEditor::refreshPatternsList(const uint8_t* patterns)
         else
         {
             patternNames[slot] = patternName;
+        }
+        if (patterns == mtProject.song.playlist)
+        {
+            patternNames[slot] = addPartToName(slot, patternNames[slot]);
         }
     }
 
@@ -1587,6 +1623,10 @@ static void functSwitchModeSong(uint8_t state)
     }
 }
 
+// With the pattern numbers of the last copy and of the last paste
+__NOINIT(EXTERNAL_RAM) static SongPart copiedParts[SONG_MAX];
+__NOINIT(EXTERNAL_RAM) static SongPart replacedParts[SONG_MAX];
+
 static void refreshCopyPasting()
 {
     if (SE->isCopyingInProgress)
@@ -1657,13 +1697,24 @@ static void functCopy()
     memcpy(SE->copiedPatterns,
            &mtProject.song.playlist[SE->copyCurrentData.startSongPosition],
            SE->copiedPatternsCount);
+    for (int i = 0; i < SE->copiedPatternsCount; i++)
+    {
+        copiedParts[i] = cSongEditor::getPart(SE->copyCurrentData.startSongPosition + i);
+    }
 
     mtPopups.show(0, "Copied", 1);
 }
 
-void cSongEditor::setSongPatterns(uint8_t start, const uint8_t* patterns, uint8_t count)
+void cSongEditor::setSongPatterns(uint8_t start,
+                                  const uint8_t* patterns,
+                                  const SongPart* parts,
+                                  uint8_t count)
 {
     memcpy(&mtProject.song.playlist[start], patterns, count);
+    for (int i = 0; i < count; i++)
+    {
+        setPart(start + i, parts[i]);
+    }
 
     // The pattern that is looping now may have a new number.
     if (selectedSongPosition == lastSongListPos && selectedSongPosition >= start &&
@@ -1686,10 +1737,14 @@ void cSongEditor::pastePatternNumbers()
 
     songRecorder.forgetUndo();
     memcpy(replacedPatterns, &mtProject.song.playlist[start], count);
+    for (int i = 0; i < count; i++)
+    {
+        replacedParts[i] = getPart(start + i);
+    }
     replacedPatternsStart = start;
     replacedPatternsCount = count;
 
-    setSongPatterns(start, copiedPatterns, count);
+    setSongPatterns(start, copiedPatterns, copiedParts, count);
 }
 
 bool cSongEditor::undoPastePatternNumbers()
@@ -1701,7 +1756,7 @@ bool cSongEditor::undoPastePatternNumbers()
 
     const uint8_t count = replacedPatternsCount;
     replacedPatternsCount = 0;
-    setSongPatterns(replacedPatternsStart, replacedPatterns, count);
+    setSongPatterns(replacedPatternsStart, replacedPatterns, replacedParts, count);
     return true;
 }
 

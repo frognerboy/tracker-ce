@@ -78,6 +78,17 @@ void cFileManager::readSongPattern(uint8_t index, Sequencer::strPattern* pattern
     }
 }
 
+int cFileManager::getLastStepOfPattern(uint8_t index)
+{
+    if (index == mtProject.values.actualPattern)
+    {
+        return sequencer.getPatternLength() - 1;
+    }
+    Sequencer::strPattern* const pattern = &songTrackCopy[1];
+    readSongPattern(index, pattern);
+    return std::min<int>(pattern->track[0].length, Sequencer::MAXSTEP);
+}
+
 bool cFileManager::writeSongPattern(uint8_t index, Sequencer::strPattern* pattern)
 {
     stopAutosave();

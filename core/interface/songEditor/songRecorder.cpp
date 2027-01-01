@@ -12,6 +12,10 @@
 #include <cstring>
 
 SongRecorder songRecorder;
+
+// The mark and the parts behind it, as they were with songBefore
+__NOINIT(EXTERNAL_RAM) static uint8_t partsBefore[sizeof(strMtValues::songPartsMark) +
+                                                  sizeof(strMtValues::songParts)];
 static cSongEditor* const SE = &songEditor;
 
 __NOINIT(EXTERNAL_RAM) static SongTake::Event events[SongTake::kMaxEvents];
@@ -386,6 +390,11 @@ void SongRecorder::keep(bool isAdded)
     stopPlaying();
 
     memcpy(songBefore, mtProject.song.playlist, SONG_MAX);
+    memcpy(partsBefore, mtProject.values.songPartsMark, sizeof(partsBefore));
+    if (!isAdded)
+    {
+        mtProject.values.clearSongParts(); // nothing plays now
+    }
     memset(mtProject.song.playlist + length, 0, SONG_MAX - length);
     memcpy(mtProject.song.playlist + length, take.slots, take.count);
     newFileManager.setSongPos(length);
@@ -444,6 +453,7 @@ bool SongRecorder::undo()
     leaveMadePatterns();
     hasUndo = false;
     memcpy(mtProject.song.playlist, songBefore, SONG_MAX);
+    memcpy(mtProject.values.songPartsMark, partsBefore, sizeof(partsBefore));
     newFileManager.setSongPos(0);
     take.removeMade();
     take.forget();

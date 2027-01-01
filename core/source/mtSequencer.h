@@ -384,6 +384,7 @@ class Sequencer
     struct strPlayer
     {
         bool songMode = 0;
+        bool isSlotLooping = false; // one slot of the song over and over, outside song mode
         bool performanceMode = 0;
         bool selectionMode = 0;
         bool selectionModeLooped = 0;
@@ -413,6 +414,14 @@ class Sequencer
         bool endOfPattern = false;
 
         uint8_t midiInVoiceMode = midiInVoiceMode_sequencer;
+
+        // What the slot of the song plays of its pattern. Everything, unless it is active
+        struct strSongPart
+        {
+            bool isActive = false;
+            uint8_t first = 0;
+            uint8_t last = MAXSTEP;
+        } songPart;
 
         struct strPerformance
         {
@@ -727,14 +736,20 @@ class Sequencer
     uint8_t getPerformedLength(uint8_t length) const
     {
         const int performed = player.performance.patternLength;
-        return performed > -1 && performed < length ? performed : length;
+        const int last = player.songPart.first + performed;
+        return performed > -1 && last < length ? last : length;
     }
 
     uint8_t getPatternLengthWithSel()
     {
+        if (player.songPart.isActive && !player.performanceMode)
+        {
+            return player.songPart.last;
+        }
         if (player.performanceMode)
         {
-            return getPerformedLength(player.performance.trackLength[0]);
+            return getPerformedLength(
+              std::min(player.performance.trackLength[0], (int16_t)player.songPart.last));
         }
         else if (player.selectionMode)
         {
@@ -747,6 +762,9 @@ class Sequencer
     uint8_t isSongMode() { return player.songMode == 1; }
 
     bool isPerformanceMode() { return player.performanceMode; }
+
+    // The slot where the song stands, over and over, without the rest of it
+    void playSongSlot();
 
     void exitPerformanceMode()
     {
@@ -993,6 +1011,9 @@ class Sequencer
         return ownLength ? player.track[0].actual_pos_absolute : player.track[0].actual_pos;
     }
     uint8_t getTrackStartPos(int track, uint8_t patternPos);
+    void refreshSongPart();
+    void goToSongPart();
+    void goToPatternPos(uint8_t pos);
     uint8_t getPerformanceStartLength(int track);
     uint8_t getPatternLength() { return getActualPattern()->track[0].length + 1; }
 

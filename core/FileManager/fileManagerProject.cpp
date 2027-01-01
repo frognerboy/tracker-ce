@@ -451,8 +451,7 @@ void cFileManager::getDefaultValues(struct strMtValues* source)
     source->globalTempo = DEFAULT_TEMPO;
     source->patternLength = 32;
 
-    memset(source->instrumentsToSave, 0, kSampleInstrumentsCount);
-    memset(source->patternsToSave, 0, PATTERN_INDEX_MAX);
+    source->clearSongParts();
 
     // instrumenty midi
 

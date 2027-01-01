@@ -142,7 +142,7 @@ bool Sequencer::isFirstPatternStep(void)
     if (player.selectionMode)
         return player.globalPos == 0;
 
-    return player.track[0].actual_pos_absolute == 0;
+    return player.track[0].actual_pos_absolute == player.songPart.first;
 }
 
 bool Sequencer::isLastPatternStep(void)
@@ -353,7 +353,8 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
         {
             effectiveTrackLength = player.performance.trackLength[row];
         }
-        effectiveTrackLength = getPerformedLength(effectiveTrackLength);
+        effectiveTrackLength =
+          getPerformedLength(std::min(effectiveTrackLength, player.songPart.last));
 
         // stepPeriodMs = 15000 / BPM  =>  200 / stepPeriodMs = BPM * (200 / 15000).
         static constexpr float kPreloadLookaheadMs = 200.0f;
@@ -1396,6 +1397,12 @@ AUDIO_CORE_RAM void Sequencer::play(uint8_t fromPos)
     reset_actual_pos();
     resetChanceState();
 
+    refreshSongPart();
+    if (fromPos < player.songPart.first || fromPos > player.songPart.last)
+    {
+        fromPos = player.songPart.first;
+    }
+
     player.isStop = 0;
     player.isPlay = 1;
     timerTicks = 1;
@@ -1453,7 +1460,9 @@ void Sequencer::playSelection(bool looped) // potrzebuje aktualnego zaznaczenia
     }
 
     player.songMode = 0;
+    player.isSlotLooping = false;
     player.selectionMode = 1;
+    refreshSongPart();
     player.selectionModeLooped = looped;
     player.selectionModeLastStep = player.loopSelection.lastStep;
 
@@ -1495,7 +1504,15 @@ void Sequencer::playPattern()
 AUDIO_CORE_RAM void Sequencer::playPattern(uint8_t fromPos)
 {
     player.songMode = 0;
+    player.isSlotLooping = false;
     play(fromPos);
+}
+
+void Sequencer::playSongSlot()
+{
+    player.songMode = 0;
+    player.isSlotLooping = true;
+    play(0);
 }
 
 void Sequencer::playSong(void)
@@ -1529,6 +1546,7 @@ void Sequencer::playSongFromPosition(uint8_t fromPos)
     }
 
     player.songMode = 1;
+    player.isSlotLooping = false;
     play();
 }
 
@@ -1542,6 +1560,7 @@ void Sequencer::loopCurrentPattern(uint8_t songPos)
     DISABLE_GLOBAL_INTERRUPTS();
     newFileManager.setSongPos(songPos);
     player.songMode = 0;
+    player.isSlotLooping = true;
     ENABLE_GLOBAL_INTERRUPTS();
 }
 
@@ -1556,6 +1575,7 @@ void Sequencer::continueSong(uint8_t songPos)
     DISABLE_GLOBAL_INTERRUPTS();
     newFileManager.setSongPos(songPos);
     player.songMode = 1;
+    player.isSlotLooping = false;
     ENABLE_GLOBAL_INTERRUPTS();
 }
 
@@ -1917,6 +1937,66 @@ AUDIO_CORE_RAM uint8_t Sequencer::isCustomPlayMode(uint8_t row)
     return player.performanceMode && player.track[row].performancePlayMode >= PLAYMODE_CUSTOM_1;
 }
 
+// Once per step, before the first track, and when another slot begins
+AUDIO_CORE_FLASH void Sequencer::refreshSongPart()
+{
+    player.songPart = {};
+    const int slot = mtProject.song.playlistPos;
+    // The recorder of the song writes down whole patterns, and what it has made has no parts yet.
+    if ((!player.songMode && !player.isSlotLooping) || player.selectionMode || played.isOn ||
+        newFileManager.getSongToPlay() != mtProject.song.playlist || slot >= SONG_MAX ||
+        mtProject.song.playlist[slot] != mtProject.values.actualPattern)
+    {
+        return;
+    }
+    const SongPart* const part = mtProject.values.getSongPart(slot);
+    const uint8_t lastStep = currentPattern->track[0].length;
+    if (part == nullptr || part->first > lastStep || part->last < part->first)
+    {
+        return; // the pattern has become too short for it
+    }
+    player.songPart = { true, part->first, std::min(part->last, lastStep) };
+}
+
+// As if the pattern had been played up to there: shorter tracks are where they would be.
+AUDIO_CORE_FLASH void Sequencer::goToPatternPos(uint8_t pos)
+{
+    for (int row = 0; row < kAllTracks; row++)
+    {
+        auto& track = player.track[row];
+        track.actual_pos = getTrackStartPos(row, pos);
+        track.actual_pos_absolute = pos;
+        if (!player.performanceMode || !isPerformanceTrack(row))
+        {
+            continue;
+        }
+        const int length = player.performance.trackLength[row];
+        track.actual_pos = pos % (length + 1);
+        if (row != kAllTracks - 1)
+        {
+            track.actual_pos_absolute = track.actual_pos;
+        }
+        if (track.performancePlayMode == PLAYMODE_BACKWARD)
+        {
+            // From the end of the part to its beginning
+            track.actual_pos = pos > length
+                                 ? length - track.actual_pos
+                                 : getPerformedLength(std::min<int>(length, player.songPart.last)) -
+                                     (pos - player.songPart.first);
+        }
+    }
+    player.globalPos = pos;
+}
+
+AUDIO_CORE_FLASH void Sequencer::goToSongPart()
+{
+    refreshSongPart();
+    if (player.songPart.isActive)
+    {
+        goToPatternPos(player.songPart.first);
+    }
+}
+
 void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności od trybu grania
 {
     assert(row < kAllTracks);
@@ -1924,6 +2004,11 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
     int8_t playMode = PLAYMODE_FORWARD;
     // length => lastStepIndex
     uint8_t trackLength = currentPattern->track[0].length;
+
+    if (row == 0)
+    {
+        refreshSongPart(); // it can be changed while it plays
+    }
 
     if (row == kAllTracks - 1) // operacje dla ostatniego
     {
@@ -1952,6 +2037,10 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
         trackLength = player.performance.trackLength[row];
     }
 
+    trackLength = std::min(trackLength, player.songPart.last);
+    // A track that ends before the part begins goes round on its own.
+    const int firstStep = player.songPart.first <= trackLength ? player.songPart.first : 0;
+
     if (getPerformedLength(trackLength) != trackLength)
     {
         // Shorter for now: all such tracks go together with the last one, which steps after them,
@@ -1967,7 +2056,7 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
             }
             else if (playMode == PLAYMODE_BACKWARD)
             {
-                player.track[row].actual_pos = trackLength - pos;
+                player.track[row].actual_pos = trackLength - (pos - firstStep);
             }
         }
     }
@@ -1978,7 +2067,7 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
     {
         case PLAYMODE_FORWARD:
         {
-            int startPos = player.selectionModeLooped ? player.loopSelection.firstStep : 0;
+            int startPos = player.selectionModeLooped ? player.loopSelection.firstStep : firstStep;
             int lastPos = player.selectionModeLooped
                             ? std::min(player.loopSelection.lastStep, trackLength)
                             : trackLength;
@@ -2008,13 +2097,14 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
                 {
                     player.endOfPattern = true;
                 }
-                player.track[row].actual_pos_absolute = 0;
+                player.track[row].actual_pos_absolute = player.selectionModeLooped ? 0 : startPos;
             }
 
             player.track[row].actual_pos++;
             if ((player.track[row].actual_pos > trackLastPos) || (player.breakPattern))
             {
-                player.track[row].actual_pos = startPos;
+                player.track[row].actual_pos =
+                  ownLength && !player.selectionModeLooped ? 0 : startPos;
                 player.track[row].passCount++;
 
                 if (player.track[row].performanceSourcePattern != -1)
@@ -2037,7 +2127,7 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
             player.track[row].actual_pos_absolute++;
             if ((player.track[row].actual_pos_absolute > trackLength) || (player.breakPattern))
             {
-                player.track[row].actual_pos_absolute = 0;
+                player.track[row].actual_pos_absolute = firstStep;
                 if (row == kAllTracks - 1)
                 {
                     player.endOfPattern = true;
@@ -2045,7 +2135,7 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
             }
 
             player.track[row].actual_pos--;
-            if ((player.track[row].actual_pos < 0))
+            if (player.track[row].actual_pos < firstStep)
             {
                 player.track[row].actual_pos = trackLength;
                 player.track[row].passCount++;
@@ -2060,12 +2150,12 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
             break;
 
         case PLAYMODE_RANDOM:
-            player.track[row].actual_pos = utilMathRandom::random(0, trackLength + 1);
+            player.track[row].actual_pos = utilMathRandom::random(firstStep, trackLength + 1);
 
             player.track[row].actual_pos_absolute++;
             if ((player.track[row].actual_pos_absolute > trackLength) || (player.breakPattern))
             {
-                player.track[row].actual_pos_absolute = 0;
+                player.track[row].actual_pos_absolute = firstStep;
                 player.track[row].passCount++;
                 if (row == kAllTracks - 1)
                 {
@@ -2089,7 +2179,7 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
                 player.track[row].actual_pos_absolute++;
                 if ((player.track[row].actual_pos_absolute > trackLength) || (player.breakPattern))
                 {
-                    player.track[row].actual_pos_absolute = 0;
+                    player.track[row].actual_pos_absolute = firstStep;
                     player.track[row].passCount++;
                     if (row == kAllTracks - 1)
                     {
@@ -2105,18 +2195,19 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
                 }
 
                 uint8_t nextStepInOrder =
-                  player.track[row].actual_pos_absolute % playOrderWithFxLength;
+                  (player.track[row].actual_pos_absolute - firstStep) % playOrderWithFxLength;
 
                 // 0 nie mozna
                 if (playOrderWithFx[customPlayMode][nextStepInOrder].stepNumberToPlay != 0)
                 {
                     player.track[row].actual_pos =
                       playOrderWithFx[customPlayMode][nextStepInOrder].stepNumberToPlay - 1;
-                    player.track[row].actual_pos = player.track[row].actual_pos % (trackLength + 1);
+                    player.track[row].actual_pos =
+                      firstStep + player.track[row].actual_pos % (trackLength - firstStep + 1);
                 }
                 else
                 {
-                    player.track[row].actual_pos = 0;
+                    player.track[row].actual_pos = firstStep;
                 }
 
                 applyRowCustomFx(row, nextStepInOrder);
@@ -2152,6 +2243,8 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
             }
 
             player.songMode = 0;
+            player.isSlotLooping = false;
+            refreshSongPart();
 
             reset_actual_pos();
             if (reuseCurrent)
@@ -2202,6 +2295,12 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
                     player.performance.trackLength[a] = getPerformanceStartLength(a);
                 }
             }
+            goToSongPart();
+        }
+        else if (player.songPart.isActive)
+        {
+            // Once more, with the shorter tracks as they are in the song
+            goToSongPart();
         }
 
         if (played.isOn)
@@ -2467,6 +2566,7 @@ AUDIO_CORE_RAM void Sequencer::reset_actual_pos(void)
     for (int row = 0; row < kAllTracks; row++)
     {
         reset_actual_pos(row);
+        player.track[row].actual_pos_absolute = 0;
     }
 
     player.globalPos = 0;
@@ -2621,7 +2721,7 @@ AUDIO_CORE_RAM void Sequencer::inc_uStepGlobal()
 
         if (player.globalPos > getPatternLengthWithSel())
         {
-            player.globalPos = 0;
+            player.globalPos = player.songPart.first;
         }
 
         player.onGlobalStep();
@@ -3682,6 +3782,7 @@ void Sequencer::launchPattern(uint8_t pattern, LaunchAt at)
     sequencialSwitch_Reset();
     player.onGlobalStep = nullCallback;
     player.songMode = 0;
+    player.isSlotLooping = false;
     player.launchPattern = isOther ? pattern : 0;
     player.launchAt = at;
     if (isOther)
@@ -4025,10 +4126,12 @@ void Sequencer::handleMidiInStart(bool continuePlay, bool songMode)
     clockSignalsToCompensate = externalClockCompensation_clockSignals;
 
     uint8_t startStep = 0;
+    int songBeats = -1;
     if (continuePlay)
     {
         if (hasPendingSongPosition)
         {
+            songBeats = pendingSongPositionBeats;
             uint8_t patLen = currentPattern->track[0].length + 1;
             startStep = patLen > 0 ? static_cast<uint8_t>(pendingSongPositionBeats % patLen) : 0;
             hasPendingSongPosition = false;
@@ -4057,8 +4160,14 @@ void Sequencer::handleMidiInStart(bool continuePlay, bool songMode)
             // when the next one is loaded.
             newFileManager.setSongPos(songPosToStart.value());
             player.songMode = 1;
+            player.isSlotLooping = false;
             play();
-            if (startStep > 0)
+            if (songBeats >= 0 && player.songPart.isActive)
+            {
+                const int steps = player.songPart.last - player.songPart.first + 1;
+                startStep = player.songPart.first + songBeats % steps;
+            }
+            if (startStep > player.songPart.first && startStep <= player.songPart.last)
             {
                 player.globalPos = startStep;
                 for (int trackIdx = 0; trackIdx < kAllTracks; trackIdx++)

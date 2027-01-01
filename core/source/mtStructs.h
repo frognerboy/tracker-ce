@@ -1,6 +1,7 @@
 #ifndef MT_STRUCTS_H
 #define MT_STRUCTS_H
 
+#include <string.h>
 #include "soundEqParams.h"
 #include "waveSynthParams.h"
 #include <cstddef>
@@ -1068,6 +1069,17 @@ inline constexpr TapeRange kTapeRanges[kTapeParametersCount] = {
     { 0, 100, 100 }, // mix
 };
 
+// A slot of the song that plays its pattern only from one step to another, both included
+struct SongPart
+{
+    static constexpr uint8_t kToEnd = 255; // as the last step: to the end, however long the pattern is
+    static constexpr int kMinSteps = 4; // the next pattern has to come from the card meanwhile
+
+    uint8_t slot; // from 1, 0 = not used
+    uint8_t first;
+    uint8_t last;
+};
+
 struct strMtValues
 {
     uint8_t lastUsedNote = 0;
@@ -1121,8 +1133,93 @@ struct strMtValues
     float globalTempo = DEFAULT_TEMPO;
     uint16_t patternLength = 32;
 
-    uint8_t instrumentsToSave[kSampleInstrumentsCount];
-    uint8_t patternsToSave[PATTERN_INDEX_MAX];
+    // In place of two lists that nothing used. Old projects can hold anything here, so what follows
+    // counts only behind the mark.
+    uint8_t songPartsMark[3];
+    SongPart songParts[100];
+    static_assert(sizeof(songPartsMark) + sizeof(songParts) ==
+                  kSampleInstrumentsCount + PATTERN_INDEX_MAX);
+
+    bool hasSongParts() const
+    {
+        return songPartsMark[0] == 'S' && songPartsMark[1] == 'P' && songPartsMark[2] == '1';
+    }
+    // Null: the slot, from 0, plays the whole pattern.
+    const SongPart* getSongPart(int slot) const
+    {
+        if (hasSongParts())
+        {
+            for (const SongPart& part : songParts)
+            {
+                if (part.slot == slot + 1)
+                {
+                    return &part;
+                }
+            }
+        }
+        return nullptr;
+    }
+    // The sequencer reads them in an interrupt: switch these off for the functions below.
+    void clearSongParts()
+    {
+        memset(songParts, 0, sizeof(songParts));
+        songPartsMark[0] = 'S';
+        songPartsMark[1] = 'P';
+        songPartsMark[2] = '1';
+    }
+    // False when there is no room for one more
+    bool setSongPart(int slot, uint8_t first, uint8_t last)
+    {
+        if (!hasSongParts())
+        {
+            clearSongParts();
+        }
+        SongPart* place = const_cast<SongPart*>(getSongPart(slot));
+        if (first == 0 && last == SongPart::kToEnd)
+        {
+            if (place != nullptr)
+            {
+                *place = {};
+            }
+            return true;
+        }
+        if (place == nullptr)
+        {
+            place = const_cast<SongPart*>(getSongPart(-1)); // one that is not used
+        }
+        if (place == nullptr)
+        {
+            return false;
+        }
+        *place = { (uint8_t)(slot + 1), first, last };
+        return true;
+    }
+    // Slots from this one on move by one, or the slot goes and those behind it close up.
+    void insertSongPart(int slot)
+    {
+        for (SongPart& part : songParts)
+        {
+            if (hasSongParts() && part.slot > slot)
+            {
+                part = part.slot < 255 ? SongPart{ (uint8_t)(part.slot + 1), part.first, part.last }
+                                       : SongPart{};
+            }
+        }
+    }
+    void removeSongPart(int slot)
+    {
+        for (SongPart& part : songParts)
+        {
+            if (hasSongParts() && part.slot == slot + 1)
+            {
+                part = {};
+            }
+            else if (hasSongParts() && part.slot > slot + 1)
+            {
+                part.slot--;
+            }
+        }
+    }
 
     // performance 2/2
     uint8_t perfSelectedValues[12] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };

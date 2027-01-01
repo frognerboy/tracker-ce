@@ -330,6 +330,7 @@ class cFileManager
 
     // Directly in the workspace. Not for the pattern that is loaded.
     void readSongPattern(uint8_t index, Sequencer::strPattern* pattern); // empty without a file
+    int getLastStepOfPattern(uint8_t index); // from its file, unless it is the one in memory
     bool writeSongPattern(uint8_t index, Sequencer::strPattern* pattern);
     void removeSongPattern(uint8_t index);
     std::optional<int> getPatternPosInSong(uint8_t patternToSearch);

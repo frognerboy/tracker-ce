@@ -25,17 +25,18 @@ SAVE_SRCS := $(addprefix FileManager/,ProjectSave FileManagerOperation fileTrans
                PatternsMetadata WorkspaceProjectSave WorkspaceProjectLoad AudioDataUtilities) \
              source/mtSequencer source/mtSequencer_patternEdit source/util_string source/util_math
 
-EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit
+EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit interface/songEditor/fSongPart
 
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
 	$(BUILD)/test_tracks
 	$(BUILD)/test_songtake
+	$(BUILD)/test_songparts
 	$(BUILD)/test_tape
 	$(BUILD)/test_perform
 	$(BUILD)/test_keys
@@ -140,6 +141,10 @@ CONSOLE_SRCS := $(addprefix libs/Audio/,console_eq bus_compressor mixer tape tap
 $(BUILD)/test_console: $(BUILD)/test_console.o $(patsubst %,$(BUILD)/core/%.o,$(CONSOLE_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_console_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_console_stubs.S
+
+$(BUILD)/test_songparts: $(BUILD)/test_songparts.o $(patsubst %,$(BUILD)/core/%.o,$(EDIT_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_songparts_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_songparts_stubs.S
 
 TAKE_SRCS := $(SAVE_SRCS) FileManager/songTake interface/songEditor/songRecorder
 $(BUILD)/test_songtake: $(BUILD)/test_songtake.o $(patsubst %,$(BUILD)/core/%.o,$(TAKE_SRCS)) stubs.py

@@ -108,6 +108,11 @@ void cSongEditor::initDisplayControls()
 
 void cSongEditor::refreshTempoField()
 {
+    if (isPartKeyShown())
+    {
+        showPartKey();
+        return;
+    }
     if (tapTempoActive && tapTempoCount > 1)
     {
         memset(tapText, 0, sizeof(tapText));
@@ -415,6 +420,10 @@ void cSongEditor::activateLabelsBorder()
 
 void cSongEditor::showTempoValue()
 {
+    if (isPartScreen || isPartKeyShown())
+    {
+        return;
+    }
     if (sequencer.isSetInternalClock())
     {
         sprintf(globalTempoVal, "%.1f BPM", mtProject.values.globalTempo);
