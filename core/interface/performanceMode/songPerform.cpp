@@ -62,11 +62,6 @@ const PerformState* SongPerform::get(int slot) const
     return number != 0 ? &states[number - 1] : nullptr;
 }
 
-bool SongPerform::isStateUsed(int number) const
-{
-    return memchr(lists, number, sizeof(lists)) != nullptr;
-}
-
 void SongPerform::noteChange()
 {
     isUsed = false;
@@ -82,10 +77,18 @@ bool SongPerform::set(int slot, const PerformState& state)
     int number = 0;
     if (!state.isEmpty())
     {
+        bool isInUse[kMaxStates + 1] = {};
+        for (const auto& list : lists)
+        {
+            for (const uint8_t used : list)
+            {
+                isInUse[used] = true;
+            }
+        }
         int unused = 0;
         for (int i = 1; i <= kMaxStates && number == 0; i++)
         {
-            if (!isStateUsed(i))
+            if (!isInUse[i])
             {
                 unused = unused == 0 ? i : unused;
             }

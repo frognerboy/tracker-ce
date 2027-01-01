@@ -75,7 +75,6 @@ class SongPerform
     void copyFromProject();
 
   private:
-    bool isStateUsed(int number) const;
     void noteChange();
     void switchTo(const PerformState& state);
     size_t writeImage();
