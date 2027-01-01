@@ -41,6 +41,9 @@ class MixerAndFxs
     AudioMixer<kTracksAndSynthVoices>* getTracksMixer(MixerAndFxChannelType channel);
     AudioMixer<kTrackAndSendsMixerInputs>* getTracksAndSendsMixer(MixerAndFxChannelType channel);
     AudioEffectShortDelay* getDelay();
+    Tape* getTape(MixerAndFxChannelType channel) { return &masterTape[(int)channel]; }
+    ConsoleEq* getConsole();
+    BusCompressor* getCompressor();
     AudioEffectPolyverb* getPolyverb();
     AudioAnalyzeRMS* getDelayRMS(MixerAndFxChannelType channel);
     AudioAnalyzeRMS* getPolyverbRMS(MixerAndFxChannelType channel);
@@ -55,6 +58,8 @@ class MixerAndFxs
       tracksAndSynthMixer[(int)MixerAndFxChannelType::kChannelCount];
     AudioMixer<kTrackAndSendsMixerInputs>
       tracksAndSendsMixer[(int)MixerAndFxChannelType::kChannelCount];
+
+    Tape masterTape[(int)MixerAndFxChannelType::kChannelCount];
 
     AudioAnalyzeRMS delayRMS[(int)MixerAndFxChannelType::kChannelCount];
     AudioAnalyzeRMS polyverbRMS[(int)MixerAndFxChannelType::kChannelCount];
