@@ -515,6 +515,10 @@ void cFileManager::getDefaultValues(struct strMtValues* source)
     }
     source->bassBoost = 0;
     source->stereoBoost = 0;
+    for (int i = 0; i < kTapeParametersCount; i++)
+    {
+        source->setTape((TapeParameter)i, kTapeRanges[i].standard);
+    }
 
     source->lineInVolume = DEFAULT_LINE_IN_VOLUME;
     source->lineInMute = mtAudioEngineConstans::MUTE_ENABLE;

@@ -108,11 +108,161 @@ uint8_t Keys::getKeyEventCount()
     return (count & 0x0F);
 }
 
+void Keys::press(uint8_t button)
+{
+    holdTimeMs[button] = millis();
+    holdFactor[button] = 0;
+    onPush(button);
+    buttonPush[button] = 1;
+}
+
+void Keys::letGo(uint8_t button)
+{
+    onRelease(button);
+    buttonPush[button] = 0;
+}
+
+void Keys::releaseAll()
+{
+    for (int button = 0; button < BUTTON_MAX; button++)
+    {
+        if (buttonPush[button])
+        {
+            letGo(button);
+        }
+    }
+}
+
+bool Keys::writeBytes(uint8_t reg, const uint8_t* data, int count)
+{
+    if (!i2cBusController->startTransmission(0x34))
+        return false;
+    i2cBusController->sendByte(reg);
+    for (int i = 0; i < count; i++)
+    {
+        i2cBusController->sendByte(data[i]);
+    }
+    return i2cBusController->finishTransmission() == I2cBusController::OperationResult::kOK;
+}
+
+// The columns are outputs that are low, or inputs. None is ever high, so two pads in a row cannot make
+// a short circuit.
+bool Keys::setupFast()
+{
+    constexpr uint8_t kConfig = AI | GPI_IEN;
+    constexpr uint8_t kNone[3] = { 0, 0, 0 }, kRowsOnly[3] = { 0xff, 0, 0 };
+    constexpr uint8_t kDirections[3] = { 0, PadScanner::kAllColumns & 0xff, PadScanner::kAllColumns >> 8 };
+    lowColumns = PadScanner::kAllColumns;
+    currentConfig = kConfig;
+    scanner.restart();
+    bool isRight = writeBytes(CFG, &kConfig, 1);
+    isRight = isRight && writeBytes(GPIO_DAT_OUT1, kNone, 3);
+    isRight = isRight && writeBytes(KP_GPIO1, kNone, 3);
+    isRight = isRight && writeBytes(GPIO_INT_LVL1, kNone, 3);
+    isRight = isRight && writeBytes(DEBOUNCE_DIS1, kRowsOnly, 3);
+    isRight = isRight && writeBytes(GPIO_DIR1, kDirections, 3);
+    isRight = isRight && writeBytes(GPIO_INT_EN1, kRowsOnly, 3);
+    clearInterrupt();
+    return isRight;
+}
+
+void Keys::changeWay()
+{
+    releaseAll();
+    isFast = isFastWanted;
+    failures = 0;
+    if (isFast)
+    {
+        if (!setupFast())
+        {
+            failures++;
+        }
+        return;
+    }
+    constexpr uint8_t kNone[3] = { 0, 0, 0 };
+    writeBytes(GPIO_INT_EN1, kNone, 3);
+    writeBytes(GPIO_DIR1, kNone, 3);
+    writeBytes(DEBOUNCE_DIS1, kNone, 3);
+    clearInterrupt();
+    setupKeys(rows, cols, config, true);
+    keyInt = 1; // in case something is waiting
+}
+
+int Keys::readRows(uint16_t columns)
+{
+    if (columns != lowColumns)
+    {
+        const uint8_t directions[2] = { (uint8_t)(columns & 0xff), (uint8_t)(columns >> 8) };
+        if (!writeBytes(GPIO_DIR1 + 1, directions, 2))
+            return -1;
+        lowColumns = columns;
+    }
+    if (!writeBytes(GPIO_DAT_STAT1, nullptr, 0) ||
+        i2cBusController->request(0x34, 1) != I2cBusController::OperationResult::kOK)
+        return -1;
+    return (uint8_t)~i2cBusController->read() & rows;
+}
+
+bool Keys::hasInterrupt()
+{
+    return digitalRead(intPin) == LOW;
+}
+
+void Keys::clearInterrupt()
+{
+    // The rows have to be read before the interrupt goes.
+    constexpr uint8_t kAllInterrupts = 0x1F;
+    if (writeBytes(GPIO_INT_STAT1, nullptr, 0))
+    {
+        i2cBusController->request(0x34, 1);
+        i2cBusController->read();
+    }
+    writeBytes(INT_STAT, &kAllInterrupts, 1);
+}
+
+void Keys::onPad(uint8_t number, bool isPressed)
+{
+    const uint8_t button = convertTable[number];
+    failures = 0; // it works
+    if (button < BUTTON_MAX)
+    {
+        isPressed ? press(button) : letGo(button);
+    }
+}
+
+uint8_t Keys::updateFast()
+{
+    const PadScanner::Result result = scanner.update(micros());
+    if (result == PadScanner::kFailed)
+    {
+        releaseAll();
+        if (++failures >= 20)
+        {
+            // Not on this unit: back to the scan of the chip
+            isFastWanted = false;
+            changeWay();
+            return 1;
+        }
+        if (resetTransmissionFunc != nullptr)
+            resetTransmissionFunc();
+        setupFast();
+    }
+    return result != PadScanner::kIdle;
+}
+
 uint8_t Keys::update()
 {
     uint8_t result = 0;
+    if (isFast != isFastWanted)
+    {
+        changeWay();
+    }
     // keyInt = 1; // debug i2c errors
-    if (keyInt)
+    if (isFast)
+    {
+        result = updateFast();
+    }
+    else if (keyInt)
     {
         result = 1;
         uint8_t eventCount = getKeyEventCount();
@@ -130,15 +280,11 @@ uint8_t Keys::update()
 
                     if (keyState)
                     {
-                        holdTimeMs[button] = millis();
-                        holdFactor[button] = 0;
-                        onPush(button);
-                        buttonPush[button] = 1;
+                        press(button);
                     }
                     else
                     {
-                        onRelease(button);
-                        buttonPush[button] = 0;
+                        letGo(button);
                     }
 
                     keyInt = 0;
@@ -195,14 +341,7 @@ void Keys::refreshConfig()
 
     if (cfg != currentConfig)
     {
-        for (int button = 0; button < BUTTON_MAX; button++)
-        {
-            if (buttonPush[button])
-            {
-                onRelease(button);
-                buttonPush[button] = 0;
-            }
-        }
+        releaseAll();
 
         setupKeys(rows, cols, config, true);
 
