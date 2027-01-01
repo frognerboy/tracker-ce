@@ -586,6 +586,8 @@ void cPerformEngine::changeSlotFx(uint8_t slot, int8_t change)
         fx = fxCount - 1;
     else
         fx = fx + change;
+    if (isHidden(fx))
+        fx += change > 0 ? 1 : -1;
 
     *(slotRowToValue + (4 * slot) + 0) = 0;
     *(slotRowToValue + (4 * slot) + 1) = 0;

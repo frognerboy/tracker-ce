@@ -28,6 +28,10 @@ float TapeTransport::flutterPhase1 = 0.0f;
 float TapeTransport::flutterPhase2 = 0.0f;
 float TapeTransport::random[2][2] = {};
 uint32_t TapeTransport::seed = 1;
+volatile float TapeTransport::recordHz = 0.0f;
+float TapeTransport::recordPhase = 0.0f;
+float TapeTransport::recordCurve = 0.0f;
+bool TapeTransport::isRecordOn = false;
 
 float TapeTransport::getWowHz(uint8_t speed)
 {
@@ -54,6 +58,10 @@ void TapeTransport::setWobble(const Wobble& settings)
 
 AUDIO_CORE_RAM void TapeTransport::nextBlock()
 {
+    if (isRecordOn)
+    {
+        turnRecord();
+    }
     const Depths& goal = goals[current];
     if (!goal.isOn && now.wow + now.flutter + now.drift < 1e-6f)
     {
@@ -94,6 +102,28 @@ void TapeTransport::setVarispeed(float semitones)
     target = powf(2.0f, semitones / 12.0f);
 }
 
+void TapeTransport::setRecord(int setting)
+{
+    static constexpr float kTurns[] = { 100.0f / 180.0f, 45.0f / 60.0f, 78.0f / 60.0f }; // in a second
+    static constexpr float kDepths[] = { 0.0046f, 0.0128f, 0.035f }; // 8, 22 and 60 cents each way
+    if (setting < 1 || setting > 9)
+    {
+        recordGoal = 0.0f;
+        return;
+    }
+    recordHz = kTurns[(setting - 1) / 3];
+    recordGoal = kDepths[(setting - 1) % 3];
+}
+
+AUDIO_CORE_RAM void TapeTransport::turnRecord()
+{
+    isRecordOn = false;
+    advance(recordPhase, recordHz);
+    // Mostly the hole, and some of the warp, which has more than one wave around the record
+    recordCurve = 0.9f * (sinf(recordPhase) + 0.3f * sinf(2.0f * recordPhase) +
+                          0.12f * sinf(3.0f * recordPhase));
+}
+
 void TapeTransport::setStop(float seconds)
 {
     if (seconds > 0.0f)
@@ -124,5 +154,16 @@ AUDIO_CORE_RAM float TapeTransport::next()
     }
     // Not quite still: the voices expect to move
     const float moving = run > 0.002f ? run : 0.002f;
-    return speed * moving;
+    const float goalDepth = recordGoal;
+    if (goalDepth == 0.0f && recordDepth == 0.0f)
+    {
+        return speed * moving;
+    }
+    isRecordOn = true;
+    recordDepth += 0.03f * (goalDepth - recordDepth);
+    if (goalDepth == 0.0f && recordDepth < 1e-5f)
+    {
+        recordDepth = 0.0f;
+    }
+    return speed * moving * (1.0f + recordDepth * recordCurve);
 }

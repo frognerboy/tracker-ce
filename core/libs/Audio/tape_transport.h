@@ -22,10 +22,14 @@ class TapeTransport
     static void nextBlock();
     static float getWobble() { return wobble; }
 
-    // One voice: varispeed and tape stop
+    // One voice: varispeed, a record and tape stop
     void setVarispeed(float semitones);
+    // A record that is warped and has its hole beside the middle: the pitch goes up and down once in each
+    // turn. 0 = off, 1-3 = more and more of it at 33 1/3, 4-6 at 45 and 7-9 at 78 turns a minute.
+    void setRecord(int setting);
     void setStop(float seconds); // to come to a halt; 0 = run again
-    bool isMoving() const { return speed != 1.0f || target != 1.0f || run != 1.0f || isStopping; }
+    bool isMoving() const { return speed != 1.0f || target != 1.0f || run != 1.0f || isStopping ||
+                                    recordGoal != 0.0f || recordDepth != 0.0f; }
 
     // Speed for the next block
     float next();
@@ -47,6 +51,14 @@ class TapeTransport
     static float wowPhase, flutterPhase1, flutterPhase2;
     static float random[2][2];
     static uint32_t seed;
+
+    // There is one turntable for all voices, so they go up and down together.
+    static void turnRecord();
+    static volatile float recordHz;
+    static float recordPhase, recordCurve;
+    static bool isRecordOn; // some voice has asked for it since the last block
+    volatile float recordGoal = 0.0f;
+    float recordDepth = 0.0f;
 
     float speed = 1.0f;
     volatile float target = 1.0f;

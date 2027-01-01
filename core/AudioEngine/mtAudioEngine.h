@@ -558,6 +558,7 @@ class playerEngine
     void changeTunePerformanceMode(int8_t value);
     void setVarispeed(float semitones);
     void setTapeStop(float seconds);
+    void setRecord(int setting);
     void changeDelaySendPerformanceMode(int8_t value);
     void changeReverbSendPerformanceMode(int8_t value);
     void changeStartPointPerformanceMode(int32_t value);

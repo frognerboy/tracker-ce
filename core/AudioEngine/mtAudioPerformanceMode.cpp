@@ -78,6 +78,13 @@ void playerEngine::setVarispeed(float semitones)
         playMemPtr[channel]->getTransport().setVarispeed(semitones);
     }
 }
+void playerEngine::setRecord(int setting)
+{
+    for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
+    {
+        playMemPtr[channel]->getTransport().setRecord(setting);
+    }
+}
 void playerEngine::setTapeStop(float seconds)
 {
     for (int channel = 0; channel < (int)playMemPtr.size(); channel++)

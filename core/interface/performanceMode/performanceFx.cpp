@@ -74,6 +74,7 @@ enum
 #endif
     mtPerfVarispeed,
     mtPerfTapeStop,
+    mtPerfRecord,
     //--- dodwac efekty powyzej /\ ---
     performanceFxesCount
 };
@@ -241,6 +242,24 @@ cPerformFx tapeStopPerfFx(mtPerfTapeStop,
                           tapeStopSet,
                           tapeStopClear,
                           &tapeStopSetup);
+
+// The wow of a record, at the speed that it turns: LP, single or shellac, and three sizes of it
+void recordSet(uint8_t track, int16_t value)
+{
+    if (isSampleTrack(track))
+    {
+        instrumentPlayer[track].setRecord(value);
+    }
+}
+void recordClear(uint8_t track)
+{
+    recordSet(track, 0);
+}
+const char recordPerfLabels[10][5] = { "Off",  "33 1", "33 2", "33 3", "45 1",
+                                       "45 2", "45 3", "78 1", "78 2", "78 3" };
+const fxSetup recordSetup = { 0, 9, &recordPerfLabels[0][0], 5 };
+
+cPerformFx recordPerfFx(mtPerfRecord, "Sample vinyl rpm", recordSet, recordClear, &recordSetup);
 
 //########## FILTER ########################################################################
 void lowPassSet(uint8_t track, int16_t value)
@@ -862,6 +881,12 @@ cPerformFx patternLengthPerfFx(mtPerfPatternLength,
                                patternLengthSet,
                                patternLengthClear,
                                &patternLengthSetup);
+
+// Varispeed is nearly the same as Tune. Projects that use it go on, but it cannot be chosen any more.
+bool cPerformEngine::isHidden(uint8_t fx)
+{
+    return fx == mtPerfVarispeed;
+}
 
 //########## SLOTS OF THE SONG #####################################################################
 bool cPerformEngine::hasPlayOrder(const PerformState& state)

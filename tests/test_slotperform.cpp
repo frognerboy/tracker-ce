@@ -15,6 +15,7 @@
 #include "core/interfacePopups.h"
 #include "performanceMode/performanceMode.h"
 #include "performanceMode/performanceEngine.h"
+#include "performanceMode/performanceFx.h"
 #include "performanceMode/songPerform.h"
 #include "songEditor/songEditor.h"
 #undef private
@@ -359,6 +360,15 @@ int main()
     songEditor.partLastStep = 31;
     songEditor.clearPerform();
     CHECK(songPerform.get(2) == nullptr);
+
+    printf("The effects to choose from\n");
+    const auto step = [&](int from, int by) { performance.slotToFx[0] = from; performance.changeSlotFx(0, by); return cPerformEngine::getFileNumber(performance.slotToFx[0]); };
+    const int last = performance.getFxCount() - 1;
+    CHECK(!strcmp(performance.fxList[last]->name, "Sample vinyl rpm") && !strcmp(performance.fxList[last - 2]->name, "Sample varispeed"));
+    CHECK(step(last - 1, -1) == cPerformEngine::getFileNumber(last - 3) && step(last - 3, 1) == 101 && step(last - 1, 1) == 102 && step(last, 1) == 0 && step(0, -1) == 102); // without Varispeed
+    performance.slotToFx[0] = last - 2;
+    CHECK(!strcmp(performance.getSlotFxName(0), "Sample varispeed")); // in a project that has it
+    performance.slotToFx[0] = 1;
 
     printf("Slots come, go and are copied\n");
     bool isList = true;

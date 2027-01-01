@@ -46,6 +46,7 @@ class cPerformEngine
 
     void setEditState(uint8_t state) { editState = (state ? true : false); }
     void changeSlotFx(uint8_t slot, int8_t change);
+    static bool isHidden(uint8_t fx);
 
     void swapSlotFx(uint8_t slotFrom, uint8_t slotTo);
     void copySlotFx(uint8_t slot);

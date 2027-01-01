@@ -517,6 +517,50 @@ int main()
         CHECK(!voice.isMoving() && voice.getGain() == 1);
     }
 
+    printf("A record\n");
+    {
+        TapeTransport voice, other;
+        const double turns[] = { 33.333, 45, 78 }, sizes[] = { 8, 22, 60 };
+        for (int setting = 1; setting <= 9; setting++)
+        {
+            voice.setRecord(setting);
+            double low = 0, high = 0, step = 0, before = 0, average = 0;
+            std::vector<double> cents;
+            for (int b = 0; b < 12000; b++)
+            {
+                TapeTransport::nextBlock();
+                const double c = 1200 * log2(voice.next());
+                if (b > 500) low = std::min(low, c), high = std::max(high, c), step = std::max(step, fabs(c - before)), cents.push_back(c);
+                before = c;
+            }
+            // How often it goes round: like itself after one turn, and not after half of one
+            const int turn = lround(60 / turns[(setting - 1) / 3] * 44100 / 128);
+            double same = 0, half = 0, all = 0;
+            for (size_t i = 0; i + turn < cents.size(); i++) same += cents[i] * cents[i + turn], half += cents[i] * cents[i + turn / 2], all += cents[i] * cents[i];
+            const int whole = cents.size() / turn * turn;
+            for (int i = 0; i < whole; i++) average += cents[i] / whole;
+            printf("  %d: %.1f to +%.1f cents, %.2f from block to block\n", setting, low, high, step);
+            const double size = sizes[(setting - 1) % 3];
+            if (same < 0.95 * all || half > 0 || high < 0.75 * size || high > 1.3 * size || -low < 0.75 * size || -low > 1.3 * size || fabs(average) > 1) failures++, printf("  FAIL\n");
+        }
+        other.setRecord(9);
+        for (int b = 0; b < 1000; b++) TapeTransport::nextBlock(), voice.next(), other.next();
+        TapeTransport::nextBlock();
+        CHECK(fabs(voice.next() - other.next()) < 1e-6); // together, whenever they began
+        voice.setRecord(0), other.setRecord(0);
+        double step = 0, before = voice.next();
+        for (int b = 0; b < 1000; b++)
+        {
+            TapeTransport::nextBlock();
+            const double now = voice.next();
+            other.next();
+            step = std::max(step, fabs(1200 * log2(now / before))), before = now;
+        }
+        CHECK(step < 3 && !voice.isMoving() && voice.next() == 1.0f);
+        voice.setRecord(99), voice.setRecord(-3);
+        CHECK(!voice.isMoving());
+    }
+
     printf(failures ? "\n%d FAILED\n" : "\nAll passed\n", failures);
     return failures != 0;
 }
