@@ -1,6 +1,7 @@
 #ifndef __ENCODER_H__
 #define __ENCODER_H__
 
+#include "WheelMotion.h"
 #include <stdint.h>
 
 class cEncoder
@@ -10,6 +11,7 @@ class cEncoder
     void setResolution(uint16_t value);
     void setAcceleration(uint8_t value);
     int32_t read();
+    int getSpeed() const { return motion.getSpeed(); }
 
   private:
     void clear();
@@ -17,12 +19,10 @@ class cEncoder
 
     struct strEncoder
     {
-        uint8_t lastDirection;
-        int16_t diffrenceBlur;
         uint16_t resolution = 24;
         uint8_t speed = 0;
-        int16_t globalDiff = 0;
     } encoder;
+    WheelMotion motion;
 
     static constexpr float ENCODER_PPR = 96.0f;
     static constexpr int MAX_16BIT = 0xFFFF;

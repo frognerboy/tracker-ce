@@ -1,4 +1,5 @@
 #include "mtEffectModular.h"
+#include "ptfx_loader.h"
 #include "mtStructs.h"
 #include "fileManager.h"
 #include <cstring>
@@ -18,6 +19,7 @@ void mtEffectModular::configurePlugin(const PtfxHeader& hdr,
                                      PtfxSetParamFunc setParamFunc,
                                      PtfxProcessBlockFunc processBlockFunc)
 {
+    PtfxLoader::leaveFastRam();
     m_flags            = hdr.flags;
     m_targetLength     = 88200;
     m_prependSamples   = 0;
@@ -73,6 +75,7 @@ void mtEffectModular::configurePlugin(const PtfxHeader& hdr,
 
 void mtEffectModular::unloadPlugin()
 {
+    PtfxLoader::leaveFastRam();
     m_initFunc         = nullptr;
     m_setParamFunc     = nullptr;
     m_processBlockFunc = nullptr;
@@ -123,20 +126,24 @@ bool mtEffectModular::startProcess()
     m_prependSamples = 0;
     m_appendSamples  = 0;
 
+    PtfxLoader::moveToFastRam();
     if (m_initFunc)
-        m_initFunc(m_scratchMem, m_scratchSize, m_hostApi);
+        PtfxLoader::inFastRam(m_initFunc)(m_scratchMem, m_scratchSize, m_hostApi);
 
     // Re-apply current parameter values after plugin_init()
     if (m_setParamFunc)
     {
         for (uint8_t i = 0; i < 12; i++)
-            m_setParamFunc(i, m_paramValues[i]);
+            PtfxLoader::inFastRam(m_setParamFunc)(i, m_paramValues[i]);
     }
 
     m_inputLength = isGenerator ? 0 : confirmed[0].selection.length;
     m_length = getExpectedProcessLength();
     if (m_length == 0)
+    {
+        PtfxLoader::leaveFastRam();
         return false;
+    }
 
     m_processedSamples = 0;
     m_state = true;
@@ -160,7 +167,9 @@ int32_t mtEffectModular::processBlock()
 
     bool isGenerator = (m_flags & PTFX_FLAG_GENERATOR) != 0;
     uint32_t remaining = m_length - m_processedSamples;
-    uint32_t blockSize = remaining > 8192 ? 8192 : remaining;
+    // Short, so that the pads and the screen do not wait for a slow effect
+    constexpr uint32_t kMaxBlock = 1024;
+    uint32_t blockSize = remaining > kMaxBlock ? kMaxBlock : remaining;
 
     const int16_t* inPtrs[kChannels] = { nullptr };
 
@@ -192,7 +201,7 @@ int32_t mtEffectModular::processBlock()
     }
 
     // Process block across active channels
-    int32_t count = m_processBlockFunc(
+    int32_t count = PtfxLoader::inFastRam(m_processBlockFunc)(
         isGenerator ? m_srcAddr : inPtrs,
         m_dstAddr,
         blockSize,
@@ -217,6 +226,10 @@ int32_t mtEffectModular::processBlock()
         }
     }
 
+    if (!m_state)
+    {
+        PtfxLoader::leaveFastRam();
+    }
     if (!m_state && m_processedSamples > 0)
     {
         bool wasEmpty = (confirmed[0].area.length == 0);

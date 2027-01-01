@@ -42,7 +42,9 @@ static uint8_t sense_key = 0x00;
 static uint8_t sense_asc = 0x00;
 static uint8_t sense_ascq = 0x00;
 
-static uint8_t msc_sector_buf[MSC_BUF_BYTES] __attribute__((aligned(4)));
+// In external memory, as the lower half of the internal one is nearly full.
+static uint8_t msc_sector_buf[MSC_BUF_BYTES]
+  __attribute__((section(".noinit.$EXTERNAL_RAM"), aligned(4)));
 
 static inline uint32_t read_be32(const uint8_t *p)
 {
