@@ -485,6 +485,35 @@ int main()
         CHECK(loudest <= 2);
     }
 
+    printf("Every cutoff and filter: no swinging by itself, and silence after the sound\n");
+    {
+        bool isQuiet = true, isLimited = true;
+        for (uint8_t type : { 0, 1, 2, 3 })
+            for (float q : { 0.7f, 2.0f, 5.0f })
+                for (int step = 0; step < AudioFilterStateVariable::kFrequencyLookupSize; step += step < 440 ? 20 : 1)
+                {
+                    AudioFilterStateVariable f;
+                    f.filterType = type;
+                    f.resonance(q);
+                    f.setCutoff((step + 0.5f) / (AudioFilterStateVariable::kFrequencyLookupSize - 1));
+                    int16_t x[128], y[128];
+                    int loudest = 0;
+                    for (int b = 0; b < 500; b++)
+                    {
+                        for (int i = 0; i < 128; i++)
+                            x[i] = b < 200 ? 2000 - (b * 128 + i) % 200 * 20 : 0;
+                        f.update_fixed(x, y, 128);
+                        for (int16_t s : y)
+                            loudest = std::max(loudest, abs(s));
+                    }
+                    isLimited = isLimited && loudest < 20000;
+                    for (int16_t s : y)
+                        isQuiet = isQuiet && abs(s) <= 2;
+                }
+        CHECK(isLimited);
+        CHECK(isQuiet);
+    }
+
     printf(failures ? "\n%d FAILED\n" : "\nAll passed\n", failures);
     return failures != 0;
 }

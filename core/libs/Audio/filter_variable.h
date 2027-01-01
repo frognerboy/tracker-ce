@@ -134,6 +134,20 @@ class AudioFilterStateVariable : public AudioStream
     // The first section of the 24 dB filter is always round. The second one has the resonance.
     static constexpr int32_t kFirstSectionDamp = (int32_t)(kUnityValue / 0.6f);
 
+    // So much damping makes this kind of filter swing by itself above 13.7 kHz, louder and louder: it has
+    // to stay below 2 / f - f / 2. With a little distance that is less than the above from 13.4 kHz on.
+    static int32_t getFirstDamp(int32_t fmult)
+    {
+        constexpr int32_t kLowest = (int32_t)(kUnityValue * 0.91f);
+        if (fmult < kLowest)
+        {
+            return kFirstSectionDamp;
+        }
+        const float f = fmult * (1.0f / kUnityValue);
+        const int32_t most = (int32_t)((3.9f - f * f) / (2.0f * f) * kUnityValue);
+        return most < kFirstSectionDamp ? most : kFirstSectionDamp;
+    }
+
     struct Section
     {
         int32_t inputprev = 0;

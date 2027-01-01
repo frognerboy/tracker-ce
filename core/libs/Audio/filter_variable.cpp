@@ -199,9 +199,10 @@ AUDIO_CORE_RAM void AudioFilterStateVariable::update_fixed(const int16_t* in,
                                                            int samples)
 {
     const bool isSteep = filterType == kFilterTypeLowPass24;
-    const int32_t damp = isSteep ? kFirstSectionDamp : setting_damp;
+    const int32_t damp = isSteep ? getFirstDamp(setting_fmult) : setting_damp;
     Section first = {
-        state_inputprev, state_lowpass, state_bandpass, lastupdate_fmult, isSteep ? damp : lastupdate_damp
+        state_inputprev, state_lowpass, state_bandpass, lastupdate_fmult,
+        isSteep ? getFirstDamp(lastupdate_fmult) : lastupdate_damp
     };
 
     run_section(in,
