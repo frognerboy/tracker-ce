@@ -56,6 +56,11 @@ class Platform
     virtual CrcCalculator* getCrcCalculator() = 0;
     virtual SystemInfo* getSystemInfo() = 0;
     virtual Usb* getUsb() = 0;
+
+    // How many blocks of audio are made ahead of the one that plays, where there is a choice, and how
+    // many were not ready in time since the start
+    virtual void setAudioBlocksAhead(int) {}
+    virtual uint32_t getLateAudioBlocks() { return 0; }
 };
 
 class CrcCalculator

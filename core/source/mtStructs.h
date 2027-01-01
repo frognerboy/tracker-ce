@@ -1274,6 +1274,17 @@ enum PadResponse
     kPadResponseDefault = kPadsNormal,
 };
 
+enum AudioBuffer // see getAudioBlocksAhead()
+{
+    kAudioBufferNormal,
+    kAudioBuffer6ms,
+    kAudioBuffer9ms,
+    kAudioBuffer15ms,
+
+    kAudioBufferCount,
+    kAudioBufferDefault = kAudioBufferNormal,
+};
+
 enum PlayButtonMode
 {
     kPlayButtonByScreen,
@@ -1401,6 +1412,7 @@ struct strMtConfig
         uint8_t confirmFileDelete;
         uint8_t playButtonMode;
         uint8_t padResponse;
+        uint8_t audioBuffer;
     } general;
 
     struct strInterfaceState

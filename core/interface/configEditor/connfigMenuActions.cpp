@@ -10,6 +10,7 @@
 #include "mtPadBoard.h"
 
 #include "Platform.h"
+#include "Profiler.h"
 #include "configEditor/configMenuActions.h"
 #include "ThemeManager.h"
 
@@ -28,6 +29,7 @@ void initConfigValuesAfterReadConfig()
     usbAudioChange();
     setDisplayBrightness();
     setPadResponse();
+    setAudioBuffer();
 }
 
 // reset config actions
@@ -39,6 +41,7 @@ void restartConfigAllActions()
     setDisplayBrightness();
     setPadsBrightness();
     setPadResponse();
+    setAudioBuffer();
 
     setPadBoardValues();
 
@@ -90,6 +93,30 @@ void setDisplayFont()
 void setPadResponse()
 {
     mtInterface.getPlatform()->getPads()->setFast(mtConfig.general.padResponse == kPadsFast);
+}
+
+void setAudioBuffer()
+{
+    static constexpr uint8_t kBlocksAhead[AudioBuffer::kAudioBufferCount] = { 1, 2, 3, 5 }; // of 2.9 ms
+    mtInterface.getPlatform()->setAudioBlocksAhead(
+      kBlocksAhead[std::min<int>(mtConfig.general.audioBuffer, AudioBuffer::kAudioBufferCount - 1)]);
+}
+
+// Since the last time that it was shown
+void showAudioLoad()
+{
+    static uint32_t lateBefore = 0;
+    static char lines[2][40];
+
+    Profiler::AudioProcessorUsage usage;
+    Profiler::getInstance()->getAudioProcessingUsagePercent(usage);
+    Profiler::getInstance()->resetMeasuringAudio();
+    const uint32_t late = mtInterface.getPlatform()->getLateAudioBlocks();
+
+    snprintf(lines[0], sizeof(lines[0]), "Load: average %d%%, peak %d%%", usage.average, usage.maximum);
+    snprintf(lines[1], sizeof(lines[1]), "Dropouts: %lu", (unsigned long)(late - lateBefore));
+    lateBefore = late;
+    mtPopups.show(0, lines[0], lines[1], 8);
 }
 
 void setPadsBrightness()
