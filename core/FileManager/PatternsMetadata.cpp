@@ -41,7 +41,8 @@ void PatternsMetadata::loadPatternsMetadata()
     {
         memset(externalRamPattensMetadata.pattern, 0, sizeof(externalRamPattensMetadata.pattern));
 
-        writeWorkspacePatternsMetadata();
+        // Nothing to save: a new project, or one from before patterns had names
+        writePatternsMetadata(cWorkspacePatternsMetadataFilePath);
     }
 }
 

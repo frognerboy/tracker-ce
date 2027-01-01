@@ -172,13 +172,28 @@ class FakeFileSystem : public FileSystem
         {
             if (it->second != (type == kFolders) || (filter && !filter(it->first.c_str())))
                 continue;
-            if ((int)it->first.size() + 1 > size)
+            if ((int)it->first.size() + 2 > size)
                 break;
-            list[n++] = strcpy(names, it->first.c_str());
+            list[n++] = names;
+            if (it->second)
+                *names++ = '/', size--;
+            strcpy(names, it->first.c_str());
             names += it->first.size() + 1;
             size -= it->first.size() + 1;
         }
     }
+    std::map<std::string, uint32_t> dates;
+    void readFolderDates(const char* dir, std::function<void(const char*, uint32_t)> onFolder) override
+    {
+        const std::string prefix = std::string(dir) + "/";
+        std::map<std::string, bool> found;
+        for (auto& [p, d] : files)
+            if (p.rfind(prefix, 0) == 0 && p.find('/', prefix.size()) != std::string::npos)
+                found[p.substr(prefix.size(), p.find('/', prefix.size()) - prefix.size())] = true;
+        for (auto& [name, is] : found)
+            onFolder(name.c_str(), dates.count(prefix + name) ? dates[prefix + name] : (38u << 25 | 1 << 21 | 1 << 16));
+    }
+    bool setDate(const char* p, uint32_t date) override { return dates[p] = date, true; }
     int readNbFiles(const char*) override { return 0; }
     bool nesDir_open(const char*) override { return false; }
     bool nesDir_readItem(char*, uint8_t*, uint8_t*, uint32_t*) override { return false; }

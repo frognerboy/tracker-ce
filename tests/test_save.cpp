@@ -1,12 +1,14 @@
 // Saving projects and patterns with the real file manager on a card that fails.
 #include "FakeFileSystem.h"
 #include "FakeTimer.h"
+#include "FileBrowser.h"
 #include "VoiceStreamManager.h"
 #include "fileManager.h"
 #include "fileManagerDefs.h"
 #include "fileTransfer.h"
 #include "mtSequencer.h"
 #include <cstdio>
+#include <string>
 
 strMtProject mtProject;
 VoiceStreamManager voiceStreamManager;
@@ -197,6 +199,70 @@ int main()
     newFileManager.createNewProjectInWorkspace();
     CHECK(newFileManager.moveWorkspaceToRecovered() == 2);
     CHECK(newFileManager.moveWorkspaceToRecovered() == 0);
+
+    start("A project that nobody has touched has nothing to save");
+    const auto isUntouched = [] { return !newFileManager.isProjectChanged() && !(mtProject.values.projectNotSavedFlag & 1); };
+    const auto later = [] { for (int i = 0; i < 50; i++) fakeTimer.now += 1000, newFileManager.update(); };
+    newFileManager.createNewProjectInWorkspace();
+    CHECK(newFileManager.openProjectFromWorkspace());
+    runUntilDone();
+    newFileManager.clearStatus();
+    CHECK(isUntouched());
+    later();
+    CHECK(isUntouched());
+    newFileManager.openProjectFromWorkspace(); // switched off and on
+    runUntilDone();
+    newFileManager.clearStatus();
+    CHECK(isUntouched());
+    sequencer.getActualPattern()->track[0].step[0].note = 7;
+    newFileManager.setActualPatternStructChanged();
+    CHECK(!isUntouched());
+    later();
+    newFileManager.clearStatus();
+    CHECK(!newFileManager.isProjectChanged() && !isUntouched()); // in Workspace, but not in Projects
+
+    save("Projects", "Zebra");
+    newFileManager.clearStatus();
+    CHECK(isUntouched());
+    for (bool hasNames : { true, false }) // the second one is from before patterns had names
+    {
+        if (!hasNames)
+            for (auto it = fs->files.begin(); it != fs->files.end();)
+                it = it->first.find("etadata") != std::string::npos ? fs->files.erase(it) : std::next(it);
+        char path[] = "Projects", name[] = "Zebra";
+        CHECK(newFileManager.openProject(path, name));
+        runUntilDone();
+        newFileManager.clearStatus();
+        if (newFileManager.getCurrentProjectName()[0] == 0 || mtProject.values.projectNotSavedFlag) printf("  flag %d\n", mtProject.values.projectNotSavedFlag);
+        CHECK(isUntouched());
+        later();
+        CHECK(isUntouched());
+    }
+
+    start("The newest project is on top");
+    for (const char* name : { "Zebra", "apple", "Mango" }) save("Projects", name), newFileManager.clearStatus();
+    fs->files["Projects/Old B/project.mt"] = { 1 }, fs->files["Projects/Old A/project.mt"] = { 1 }; // all with the same date
+    fs->files["Projects/From the Mac/project.mt"] = { 1 };
+    fs->dates["Projects/From the Mac"] = (2027u - 1980) << 25 | 12 << 21 | 31 << 16 | 23 << 11 | 59 << 5 | 29;
+    static char names[20000];
+    static char* browserList[256];
+    static char selection[256];
+    FileBrowserData data{};
+    data.mode = kProjectBrowser, data.selectionEnabled = true;
+    data.maxBrowserListLen = 256, data.fileNamesBufferSize = sizeof(names), data.fileNamesBuffer = names;
+    data.browserList = browserList, data.selectionList = selection;
+    strcpy(data.currentPath, "Projects");
+    FileBrowser browser;
+    const auto shown = [&] { browser.refresh(); std::string all; for (int i = 0; i < data.browserListLength; i++) all += data.browserList[i]; return all; };
+    browser.start(fs, &data);
+    CHECK(shown() == "/../apple/From the Mac/Mango/Old A/Old B/Zebra");
+    data.isNewestFirst = true;
+    CHECK(shown() == "/../From the Mac/Mango/apple/Zebra/Old B/Old A" && selection[1] && selection[6] && !selection[0]);
+    save("Projects", "Zebra"), newFileManager.clearStatus();
+    CHECK(shown() == "/../Zebra/From the Mac/Mango/apple/Old B/Old A");
+    CHECK(fs->dates["Projects/Zebra"] == ((2028u - 1980) << 25 | 1 << 21 | 1 << 16));
+    for (int i = 0; i < 100; i++) save("Projects", i % 2 ? "apple" : "Mango"), newFileManager.clearStatus();
+    CHECK(shown() == "/../apple/Mango/Zebra/From the Mac/Old B/Old A");
 
     printf(failures ? "\n%d FAILED\n" : "\nAll passed\n", failures);
     return failures != 0;

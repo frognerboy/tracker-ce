@@ -62,7 +62,7 @@ $(BUILD)/%.o: %.cpp FakeFileSystem.h FakeTimer.h host.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(FLAGS) -MMD -MP -c -o $@ $<
 
-$(BUILD)/test_save: $(BUILD)/test_save.o $(patsubst %,$(BUILD)/core/%.o,$(SAVE_SRCS)) stubs.py
+$(BUILD)/test_save: $(BUILD)/test_save.o $(patsubst %,$(BUILD)/core/%.o,$(SAVE_SRCS) source/FileBrowser FileManager/ProjectOpen) stubs.py
 	python3 stubs.py $(BUILD)/test_save_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_save_stubs.S
 
