@@ -3,6 +3,7 @@
 #define INTERFACE_PERFORMANCEMODE_PERFORMANCEENGINE_H_
 
 #include "mtStructs.h"
+#include "performanceMode/songPerform.h"
 #include <stdint.h>
 
 struct strPerformDataSource
@@ -83,6 +84,16 @@ class cPerformEngine
     void resetSlotsWithBlockedFx(uint8_t slot);
 
     void changeSlotFxValue(uint8_t slot, int16_t value);
+
+    // For the slots of the song (performanceFx.cpp knows the effects)
+    PerformState getState() const;
+    PerformState showState(const PerformState& state); // what of it there is a place for
+    bool isGlobalFx(uint8_t fx) const;
+    void setFxOnTrack(uint8_t fx, uint8_t track, int16_t value);
+    static bool hasPlayOrder(const PerformState& state);
+    static int getFileNumber(uint8_t fx); // the same on all models
+    static int fromFileNumber(uint8_t number);
+    int limitValue(uint8_t fx, int value) const;
 
     void readPerfData(uint8_t source_index)
     {

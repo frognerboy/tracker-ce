@@ -52,6 +52,8 @@ class mtEffect
     virtual bool getProcessState() = 0;
     virtual uint32_t getExpectedProcessLength() = 0;
     void update();
+    // The buffers of all effects are in sample memory. What is there has to be loaded again.
+    static void markWorkAreaOverwritten();
     void switchToThisEffect(mtEffect* lastEffect);
     void setBaseSampleLength(uint32_t val);
     LoadingResult startLoad(uint8_t instr_idx);

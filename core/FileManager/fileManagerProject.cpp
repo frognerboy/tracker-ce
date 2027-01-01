@@ -451,8 +451,7 @@ void cFileManager::getDefaultValues(struct strMtValues* source)
     source->globalTempo = DEFAULT_TEMPO;
     source->patternLength = 32;
 
-    memset(source->instrumentsToSave, 0, kSampleInstrumentsCount);
-    memset(source->patternsToSave, 0, PATTERN_INDEX_MAX);
+    source->clearSongParts();
 
     // instrumenty midi
 
@@ -515,6 +514,10 @@ void cFileManager::getDefaultValues(struct strMtValues* source)
     }
     source->bassBoost = 0;
     source->stereoBoost = 0;
+    for (int i = 0; i < kTapeParametersCount; i++)
+    {
+        source->setTape((TapeParameter)i, kTapeRanges[i].standard);
+    }
 
     source->lineInVolume = DEFAULT_LINE_IN_VOLUME;
     source->lineInMute = mtAudioEngineConstans::MUTE_ENABLE;

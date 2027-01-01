@@ -6,6 +6,7 @@
 #include "mtSequencer.h"
 
 #include "mtStructs.h"
+#include "synthPages.h"
 
 #undef MAX_SELECT_NODES
 #define MAX_SELECT_NODES 4
@@ -161,6 +162,41 @@ class cSamplePlayback : public ModuleBase
     uint8_t selectedPlace = 6;
 
     //----------------------------------
+    // The pages of a wavetable synth: press Sample Playback again to turn them
+    void createSynthControls();
+    void openSynthPage(int page); // 0 = the usual screen, 1 is the first of SynthPages
+    void nextSynthPage();
+    void showPageTitle(const char* title);
+    void showSynthPage();
+    void showSynthColumn(int column);
+    void showSynthFrame();
+    void hideSynthControls();
+    void setSynthFunct();
+    void changeSynth(int delta);
+    void moveSynthSelection(int direction);
+    void applySynthChange(uint32_t refresh);
+    bool isSynthPageOpen() const { return synthPage != 0; }
+    bool hasSynthPage(int page) const;
+    bool isCompareColumn(int column) const
+    {
+        return synthPage == kEqPage && column == SynthPages::kCompareColumn;
+    }
+    void toggleEqCompare();
+    void stepInstrument(int direction);
+
+    static constexpr int kEqPage = SynthPages::kEq + 1;
+
+    bool isOnScreen = false;
+    uint8_t synthPage = 0;
+    uint8_t synthColumn = 0;
+    strInstrument* synthInstrument = nullptr; // the presets chosen belong to this one
+    hControl synthBar[8];
+    strBarData synthBarData[8];
+    hControl synthFrame = -1;
+    strFrameData synthFrameData;
+    char synthText[8][12];
+
+    //----------------------------------
     // spectrum + points
 
     enum enOverwriteSliceSource
@@ -244,6 +280,11 @@ class cSamplePlayback : public ModuleBase
     char wavetableWindowSizeText[7];
     void showWavetablePosition();
     void showWavetableWindowSize();
+    char waveOsc2Text[8];
+    void showWaveSmooth();
+    void showWaveOsc2();
+    void modWaveSmooth(int16_t val);
+    void modWaveOsc2(int16_t val);
     uint16_t convertWavetableWindowsCounterToSize(uint8_t cnt);
     uint8_t convertWavetableWindowsSizeToCounter(uint16_t size);
     uint8_t wavetableWindowsCounter = 11;

@@ -83,7 +83,10 @@ bool cPerformEngine::turnOff()
         tracksPerformanceState[track] = 0;
     }
 
-    resetAllFx();
+    if (wasPerformanceMode) // otherwise they can be from the song
+    {
+        resetAllFx();
+    }
 
     return wasPerformanceMode;
 }
@@ -683,4 +686,74 @@ void cPerformEngine::clearCC(uint8_t slot)
 void cPerformEngine::clearCCMode(uint8_t slot)
 {
     slotToActiveCC[slot] = 0;
+}
+
+//======================================================================================
+// For the slots of the song
+bool cPerformEngine::isGlobalFx(uint8_t fx) const
+{
+    return fxList[fx]->setup->isGlobalFx;
+}
+
+void cPerformEngine::setFxOnTrack(uint8_t fx, uint8_t track, int16_t value)
+{
+    fxList[fx]->setFunct(track, value);
+}
+
+PerformState cPerformEngine::getState() const
+{
+    PerformState state;
+    for (int track = 0; track < kPerformanceTracks; track++)
+    {
+        state.tracks |= (tracksPerformanceState[track] != 0) << track;
+    }
+    for (int slot = 0; slot < PerformState::kMaxFx; slot++)
+    {
+        if (slotToRow[slot] > 0)
+        {
+            state.add(slotToFx[slot], limitValue(slotToFx[slot], slotsTempValues[slot]));
+        }
+    }
+    return state;
+}
+
+// Only what the screen shows. A value that none of the rows has is shown as one from a controller is.
+PerformState cPerformEngine::showState(const PerformState& state)
+{
+    constexpr uint8_t kOwnValueRow = 4;
+
+    PerformState shown;
+    shown.tracks = state.tracks;
+    for (int track = 0; track < kPerformanceTracks; track++)
+    {
+        tracksPerformanceState[track] = state.tracks >> track & 1;
+    }
+    for (int slot = 0; slot < PerformState::kMaxFx; slot++)
+    {
+        const uint8_t fx = slotToFx[slot];
+        const int place = fx != 0 && shown.find(fx) < 0 ? state.find(fx) : -1;
+        const int value = place >= 0 ? state.value[place] : 0;
+        clearCC(slot);
+        slotToRow[slot] = 0;
+        slotsTempValues[slot] = value;
+        if (value == 0)
+        {
+            continue;
+        }
+        shown.add(fx, value);
+        for (int row = 3; row > 0; row--)
+        {
+            if (slotRowToValue[slot * 4 + row] == value)
+            {
+                slotToRow[slot] = row;
+            }
+        }
+        if (slotToRow[slot] == 0)
+        {
+            slotToRow[slot] = kOwnValueRow;
+            slotToCCValue[slot] = value;
+            setCCMode(slot);
+        }
+    }
+    return shown;
 }

@@ -250,6 +250,8 @@ void cSongPlayer::showList()
     {
         API_CMD_SETBASE(10);
     }
+    // A digit count in the options fills up with zeros: 0C, as everywhere else
+    const uint16_t numberStyle = textStyle | OPT_CENTERY | (style & controlStyleHexNumbers ? 2 : 0);
 
     if (list->start == listPosition)
     {
@@ -311,7 +313,7 @@ void cSongPlayer::showList()
             API_CMD_NUMBER(x_pos + 25,
                            y_pos + (i * h_row),
                            font->handle,
-                           textStyle | OPT_CENTERY,
+                           numberStyle,
                            *(list->data + (i + textListPos)));
 
             if (list->names != nullptr)
@@ -484,7 +486,7 @@ void cSongPlayer::showList()
                     API_CMD_NUMBER(x_pos + 25,
                                    y_pos + (i * h_row),
                                    font->handle,
-                                   textStyle | OPT_CENTERY,
+                                   numberStyle,
                                    *(list->data + (i + textListPos)));
 
                     if (list->names != nullptr)
@@ -520,7 +522,7 @@ void cSongPlayer::showList()
                     API_CMD_NUMBER(x_pos + 25,
                                    y_pos + (i * h_row),
                                    font->handle,
-                                   textStyle | OPT_CENTERY,
+                                   numberStyle,
                                    *(list->data + (i + table_offset)));
 
                     if (list->names != nullptr)
@@ -552,7 +554,7 @@ void cSongPlayer::showList()
                 API_CMD_NUMBER(x_pos + 25,
                                y_pos + (i * h_row),
                                font->handle,
-                               textStyle | OPT_CENTERY,
+                               numberStyle,
                                *(list->data + (i + textListPos)));
 
                 if (list->names != nullptr)

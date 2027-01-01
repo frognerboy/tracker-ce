@@ -6,6 +6,7 @@
 #include "mtStructs.h"
 
 #include "mtAudioEngine.h"
+#include "performanceMode/songPerform.h"
 
 enum mtPerformanceMode
 {
@@ -96,6 +97,12 @@ class cPerformanceMode : public ModuleBase
 
     void toggleEditState();
     void setProjectSaveFlags();
+
+    // The settings of a slot of the song are changed here, by playing with them
+    void openForSlot(int slot); // before the screen comes up
+    void storeSlot();
+    bool leaveSlot(); // true: the song goes on with them
+    int getSongSlot() const { return songSlot; }
     //----------------------------------
     void showDefaultScreen();
 
@@ -150,12 +157,19 @@ class cPerformanceMode : public ModuleBase
 
     uint8_t dontClearPerformanceMode = 0;
 
+    int slotToOpen = -1;
+    int songSlot = -1; // -1: this is not about a slot
+    PerformState storedState;
+    char slotTitle[32];
+
     //--------performance values
     // gui
     char fxValuesText[12][5][7] = { 0 };
     char trackPaternText[8][12]; // do labeli przyciskow pod ekranem
 
     // funct
+    bool isToggledByPress[kMaxAllTracksInTrackers] = {}; // and the button is still down
+    void undoToggle(uint8_t track);
     uint8_t trackPatternChange[kMaxAllTracksInTrackers] = { 0 }; // zarzazdanie pattern-trackami
 
     // blinkowanie na zmienianycnm tracku

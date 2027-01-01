@@ -9,6 +9,7 @@
 #include "mtSequencer.h"
 
 #include "fileManager.h"
+#include "performanceMode/songPerform.h"
 #include "fileTransfer.h"
 #include "instrumentFileValidation.h"
 
@@ -28,6 +29,7 @@ cFileManager newFileManager;
 FileSystem::FileHandle wavfile = nullptr;
 
 elapsedMillis autoSaveTimer;
+static elapsedMillis saveRequestTimer;
 
 #ifdef FILEMANAGER_DEBUGLOG
 static char errorText[100];
@@ -48,6 +50,7 @@ void cFileManager::init(FileSystem* fileSystem, Synth* synth, bool stereoSampleM
 
     fileTransfer.init(fileSystem);
     patternsMetadata.init(fileSystem);
+    songPerform.init(fileSystem);
     FileManagerOperation::init(fileSystem);
 
     this->stereoSampleMode = stereoSampleMode;
@@ -234,14 +237,17 @@ bool cFileManager::importSamplesToProject(const char* sourceDirPath,
       loadMode);
 }
 
-bool cFileManager::importSampleToProject(char* filePath, char* fileName, uint8_t instrumentSlot)
+bool cFileManager::importSampleToProject(char* filePath,
+                                         char* fileName,
+                                         uint8_t instrumentSlot,
+                                         bool isStereoWanted)
 {
     stopAutosave();
 
     return sampleImport.importSampleToProject(filePath,
                                               fileName,
                                               instrumentSlot,
-                                              stereoSampleMode ? FileManagerOperation::kLeftAndRight
+                                              stereoSampleMode && isStereoWanted ? FileManagerOperation::kLeftAndRight
                                                                : FileManagerOperation::kLeft);
 }
 
@@ -410,14 +416,58 @@ bool cFileManager::reloadSamplesFromWorkspace()
 {
     stopAutosave();
 
-    return sampleMemoryReload.reload();
+    if (!sampleMemoryReload.reload())
+    {
+        return false;
+    }
+    overwrittenSlots = 0;
+    return true;
+}
+
+void cFileManager::markSampleMemoryOverwritten(const int16_t* begin, uint32_t samples)
+{
+    for (int slot = 0; slot < kSampleInstrumentsCount; slot++)
+    {
+        const uint32_t size = getSampleMemorySize(slot, slot);
+        const int16_t* const address = mtProject.instrument[slot].sample.address;
+        if (size > 0 && address < begin + samples && begin < address + size / sizeof(int16_t))
+        {
+            overwrittenSlots |= 1ull << slot;
+        }
+    }
+}
+
+bool cFileManager::reloadEditedSamples()
+{
+    stopAutosave();
+
+    if (!sampleMemoryReload.reload(overwrittenSlots, sampleMemorySave.getLastSave()))
+    {
+        return false;
+    }
+    overwrittenSlots = 0;
+    return true;
+}
+
+bool cFileManager::reloadOverwrittenSamples()
+{
+    stopAutosave();
+
+    if (!sampleMemoryReload.reload(overwrittenSlots, {}))
+    {
+        return false;
+    }
+    overwrittenSlots = 0;
+    return true;
 }
 
 //=================================================================================================
 //=================================================================================================
 void cFileManager::autoSaveProjectToWorkspace()
 {
-    if (autoSaveTimer > 10000 || changesFlags.save_asap)
+    // A screen asks for this when it is left. The next one is drawn first.
+    constexpr uint32_t kSaveDelayMs = 300;
+    if (autoSaveTimer > 10000 || (changesFlags.save_asap && saveRequestTimer > kSaveDelayMs))
     {
         autoSaveTimer = 0;
         saveProjectToWorkspace();
@@ -455,6 +505,14 @@ void cFileManager::stopOperationWithError(uint8_t error)
     debugLog.forceRefresh();
 #endif
 
+    if (currentOperation == fmSaveWorkspaceProject || currentOperation == fmCopyWorkspaceToProjects)
+    {
+        // The save cleared this flag before it wrote anything. Without it New and Open would
+        // not ask to save, and would remove the only complete copy, the one in Workspace.
+        mtProject.values.projectNotSavedFlag |= 1;
+        setProjectStructChanged();
+    }
+
     currentInstrument = 0;
     currentPattern = 1;
 
@@ -465,9 +523,36 @@ void cFileManager::stopOperationWithError(uint8_t error)
         error = fmError;
     }
 
+    const bool isAutosave =
+      currentOperation == fmSaveWorkspaceProject && status == fmSavingProjectToWorkspace;
+    // The waveform is only drawn for the file under the cursor while browsing.
+    if (currentOperation != fmDrawSampleWaveform && (!isAutosave || !isAutosaveFailureReported))
+    {
+        reportFailedOperation(currentOperation, error);
+    }
+    isAutosaveFailureReported |= isAutosave;
+
     status = error;
     currentOperationStep = 0;
     currentOperation = fmNoOperation;
+}
+
+void cFileManager::reportFailedOperation(uint8_t operation, uint8_t error)
+{
+    failedOperation = operation;
+    failedOperationError = error;
+}
+
+bool cFileManager::takeFailedOperation(uint8_t& operation, uint8_t& error)
+{
+    if (failedOperationError == 0)
+    {
+        return false;
+    }
+    operation = failedOperation;
+    error = failedOperationError;
+    failedOperationError = 0;
+    return true;
 }
 
 //-----------------------------------------------------------------------------------------------------
@@ -536,6 +621,7 @@ void cFileManager::setAllChangeFlags()
 void cFileManager::autosaveProjectStruct_ASAP()
 {
     changesFlags.save_asap = 1;
+    saveRequestTimer = 0;
 }
 
 void cFileManager::setActualPatternStructChanged()
