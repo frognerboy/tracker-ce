@@ -298,6 +298,7 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src)
     static Sample tape[kDouble];
     int32_t any = 0;
 
+    const int32_t* const plainSound = src; // what is in the buffer does not stay there for long
     if (m.preLow != 0.0f || m.preHigh != 0.0f)
     {
         // Into the second half of the buffer: below, two samples are written for each that is read,
@@ -475,7 +476,7 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src)
         for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
         {
             part += step;
-            const float plain = clamp<int32_t>(src[i], INT16_MIN, INT16_MAX);
+            const float plain = clamp<int32_t>(plainSound[i], INT16_MIN, INT16_MAX);
             dst[i] = (int32_t)(plain + part * (dst[i] - plain));
         }
         fade = to;

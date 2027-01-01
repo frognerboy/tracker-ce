@@ -493,6 +493,26 @@ int main()
         CHECK(TapeTransport::getWobble() == 1.0f);
     }
 
+    printf("Switched on and off, with the shelves before the tape\n");
+    {
+        Tape tape;
+        Tape::Settings settings;
+        settings.isPre = true, settings.low = 6, settings.high = 4;
+        int32_t sound[AUDIO_BLOCK_SAMPLES];
+        int16_t out[AUDIO_BLOCK_SAMPLES];
+        int peak = 0, n = 0;
+        for (int b = 0; b < 2000; b++)
+        {
+            settings.drive = b / 50 % 2 ? 50 : 0;
+            if (b % 50 == 0) Tape::set(settings);
+            for (int32_t& x : sound) x = 3000 * sin(2 * M_PI * 220 * n++ / 44100);
+            tape.process(out, sound);
+            for (int x : out) peak = std::max(peak, abs(x));
+        }
+        printf("  3000 goes in, %d comes out\n", peak);
+        CHECK(peak < 4500);
+    }
+
     printf("Varispeed and tape stop\n");
     {
         TapeTransport voice;
