@@ -31,7 +31,7 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit interface/songEditor/fS
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
@@ -40,6 +40,7 @@ test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tr
 	$(BUILD)/test_songparts
 	$(BUILD)/test_slotperform
 	$(BUILD)/test_editorpads
+	$(BUILD)/test_effects
 	$(BUILD)/test_tape
 	$(BUILD)/test_perform
 	$(BUILD)/test_keys
@@ -158,6 +159,18 @@ EDITOR_SRCS := interface/sampleEditor/fSampleEdit $(addprefix effector/,mtEffect
 $(BUILD)/test_editorpads: $(BUILD)/test_editorpads.o $(patsubst %,$(BUILD)/core/%.o,$(EDITOR_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_editorpads_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_editorpads_stubs.S
+
+# The effects are C and all have the same names inside.
+SDK := $(ROOT)/editor-fx-sdk
+$(BUILD)/effect_%.o: $(SDK)/effects/*.c $(SDK)/*.h
+	@mkdir -p $(BUILD)
+	$(or $(CC),gcc) -m32 -msse2 -mfpmath=sse -O1 -g -w -I$(SDK) -DPLUGIN_PARAMS=$*_params -Dplugin_init=$*_init -Dplugin_set_param=$*_set \
+	  -Dplugin_process_block=$*_process -c -o $@ $(SDK)/effects/$(EFFECT_$*).c
+EFFECT_echo := echo_machine
+EFFECT_shift := micro_shift
+EFFECT_robot := robot_voice
+$(BUILD)/test_effects: test_effects.cpp $(BUILD)/effect_echo.o $(BUILD)/effect_shift.o $(BUILD)/effect_robot.o
+	$(CXX) -m32 -std=gnu++20 -O1 -g -w -I$(SDK) -o $@ $^
 
 TAKE_SRCS := $(SAVE_SRCS) FileManager/songTake interface/songEditor/songRecorder
 $(BUILD)/test_songtake: $(BUILD)/test_songtake.o $(patsubst %,$(BUILD)/core/%.o,$(TAKE_SRCS)) stubs.py
