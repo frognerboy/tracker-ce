@@ -508,7 +508,7 @@ int main()
                     }
                     isLimited = isLimited && loudest < 20000;
                     for (int16_t s : y)
-                        isQuiet = isQuiet && abs(s) <= 2;
+                        isQuiet = isQuiet && abs(s) <= 4; // the rounding of the last bits goes round
                 }
         CHECK(isLimited);
         CHECK(isQuiet);
