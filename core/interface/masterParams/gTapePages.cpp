@@ -17,7 +17,10 @@ enum class Unit : uint8_t
     kDecibel,
     kHertz,
     kList,
+    kInput, // of the tape, "Off" or dB
     kTapeName,
+    kPlace, // of the shelves
+    kLink,
     kConsoleName,
     kHalfDecibel,
     kFrequency,
@@ -42,24 +45,35 @@ constexpr Knob ofChannel(const char* name, ConsoleChannelParameter parameter, Un
     return { name, (TapeParameter)(kConsoleChannel + parameter), unit, true };
 }
 constexpr Page kPages[] = {
-    { "Master Tape 1/2",
+    // In the order in which one sets the P821 plugin: how hard the tape is driven, what tape, how
+    // fast, and then the sound
+    { "Tape 1/3",
+      7,
+      cMasterParams::kTapeMoreScreen,
+      0,
+      { { "Input", kTapeDrive, Unit::kInput },
+        { "Speed", kTapeSpeed, Unit::kList },
+        { "Type", kTapeType, Unit::kTapeName },
+        { "Tone", kTapeTone, Unit::kSigned },
+        { "Low", kTapeLow, Unit::kSigned },
+        { "High", kTapeHigh, Unit::kSigned },
+        { "Output", kTapeOutput, Unit::kDecibel } } },
+    { "Tape 2/3",
       7,
       cMasterParams::kWobbleScreen,
-      0,
-      { { "Drive", kTapeDrive, Unit::kOnOff },
-        { "Speed", kTapeSpeed, Unit::kList },
-        { "Bump", kTapeBump, Unit::kNumber },
-        { "Tone", kTapeTone, Unit::kSigned },
-        { "Mix", kTapeMix, Unit::kPercent },
-        { "Output", kTapeOutput, Unit::kDecibel },
-        { "Hiss", kTapeHiss, Unit::kOnOff } } },
-    { "Master Tape 2/2",
-      7,
-      0,
       cMasterParams::kTapeScreen,
-      { { "Type", kTapeType, Unit::kTapeName },
-        { "Bias", kTapeBias, Unit::kDecibel },
-        { "Wobble", kTapeWobble, Unit::kOnOff },
+      { { "Low Bias", kTapeLoBias, Unit::kSigned },
+        { "High Bias", kTapeHiBias, Unit::kSigned },
+        { "Bump", kTapeBump, Unit::kNumber },
+        { "Hiss", kTapeHiss, Unit::kOnOff },
+        { "Low/High", kTapeIsPre, Unit::kPlace },
+        { "Link", kTapeIsFree, Unit::kLink },
+        { "Dry/Wet", kTapeMix, Unit::kPercent } } },
+    { "Tape 3/3 Wobble",
+      5,
+      0,
+      cMasterParams::kTapeMoreScreen,
+      { { "Wobble", kTapeWobble, Unit::kOnOff },
         { "Wow", kTapeWow, Unit::kNumber },
         { "Wow Speed", kTapeWowSpeed, Unit::kHertz },
         { "Flutter", kTapeFlutter, Unit::kNumber },
@@ -121,6 +135,25 @@ int getHertz(const Knob& knob, int value)
     }
 }
 const char* const kTapeNames[] = { "456", "900" };
+const char* const kPlaceNames[] = { "After", "Before" }; // the tape
+const char* const kLinkNames[] = { "On", "Off" };
+
+// The level of the input as the tape sees it: -12 to +10 dB
+void writeTapeInput(char* text, int value)
+{
+    if (value == 0)
+    {
+        strcpy(text, "Off");
+        return;
+    }
+    const int tenths = value < 50 ? ((value - 50) * 24 - 5) / 10 : (value - 50) * 2;
+    sprintf(text, "%s%d.%d dB", tenths < 0 ? "-" : tenths > 0 ? "+" : "", abs(tenths) / 10, abs(tenths) % 10);
+}
+bool isOfNames(Unit unit) // to be stepped through with the button
+{
+    return unit == Unit::kTapeName || unit == Unit::kConsoleName || unit == Unit::kPlace ||
+           unit == Unit::kLink;
+}
 const char* const kConsoleNames[] = { "Off", "N Type", "S Type" };
 const char* const kChannelNames[] = { "Stereo", "Middle", "Sides" };
 
@@ -152,6 +185,18 @@ void functBack()
     }
 }
 } // namespace
+
+void cMasterParams::showTape()
+{
+    const int input = mtProject.values.getTape(kTapeDrive);
+    writeTapeInput(tapeVal[6], input);
+
+    display.setControlValue(barControl[6], input);
+    display.refreshControl(barControl[6]);
+
+    display.setControlText2(label[6], tapeVal[6]);
+    display.refreshControl(label[6]);
+}
 
 const char* cMasterParams::getConsoleName() const
 {
@@ -313,7 +358,10 @@ void cMasterParams::showTapeValue(int column)
             sprintf(text, "%d.%02d Hz", hundredths / 100, hundredths % 100);
             break;
         }
+        case Unit::kInput: writeTapeInput(text, value); break;
         case Unit::kTapeName: strcpy(text, kTapeNames[value]); break;
+        case Unit::kPlace: strcpy(text, kPlaceNames[value]); break;
+        case Unit::kLink: strcpy(text, kLinkNames[value]); break;
         case Unit::kConsoleName: strcpy(text, kConsoleNames[value]); break;
         case Unit::kChannels:
             value = getChannels();
@@ -362,7 +410,7 @@ void cMasterParams::refreshTapeFrame()
 static void setValue(TapeParameter parameter, int value)
 {
     mtProject.values.setTape(parameter, value);
-    if (parameter < kConsoleType)
+    if (parameter < kConsoleType || parameter >= kTapeLoBias)
     {
         engine.refreshTape();
     }
@@ -419,7 +467,8 @@ void cMasterParams::changeTapeValue(int value, bool isWheel)
         return;
     }
     const TapeRange& range = kTapeRanges[knob.parameter];
-    if (knob.unit != Unit::kList && range.max - range.min <= 5 && value != 0) // a few names or frequencies: one at a time
+    // A few names or frequencies: one at a time
+    if (knob.unit != Unit::kList && range.max - range.min <= 5 && value != 0)
     {
         value = value > 0 ? 1 : -1;
     }
@@ -454,8 +503,7 @@ void cMasterParams::selectTapeColumn(uint8_t column)
         showTapeValue(column);
     }
     else if (column == selectedPlaceTape[tapeScreen] &&
-             (knob.unit == Unit::kTapeName || knob.unit == Unit::kConsoleName ||
-              knob.unit == Unit::kChannels))
+             (isOfNames(knob.unit) || knob.unit == Unit::kChannels))
     {
         const bool isChannels = knob.unit == Unit::kChannels;
         const int value = isChannels ? getChannels() : mtProject.values.getTape(knob.parameter);

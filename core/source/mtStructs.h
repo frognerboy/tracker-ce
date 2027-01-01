@@ -979,7 +979,7 @@ enum TapeParameter : uint8_t
     kTapeFlutter,
     kTapeDrift,
     kTapeType,
-    kTapeBias,
+    kTapeHiBias,
 
     kConsoleType,
     kConsoleColour,
@@ -987,7 +987,12 @@ enum TapeParameter : uint8_t
     kConsoleSplit, // see ConsoleSplit
     kConsoleChannel,                                              // both, or the middle
     kConsoleSide = kConsoleChannel + kConsoleChannelParametersCount, // the same again
-    kTapeParametersCount = kConsoleSide + kConsoleChannelParametersCount
+    kTapeLoBias = kConsoleSide + kConsoleChannelParametersCount,
+    kTapeLow,
+    kTapeHigh,
+    kTapeIsPre,
+    kTapeIsFree, // the output does not follow the input
+    kTapeParametersCount
 };
 enum ConsoleSplit : uint8_t
 {
@@ -1013,7 +1018,7 @@ inline constexpr TapeRange kTapeRanges[kTapeParametersCount] = {
     { 0, 100, 50 },  // flutter
     { 0, 100, 50 },  // drift
     { 0, 1, 0 },     // 456, 900
-    { -5, 5, 0 },    // bias, dB
+    { -10, 10, 0 },  // high bias
 
     { 0, 2, 0 },     // off, N, S
     { 0, 100, 50 },  // colour
@@ -1041,6 +1046,12 @@ inline constexpr TapeRange kTapeRanges[kTapeParametersCount] = {
     { 0, 5, 1 },
     { 0, 5, 3 },
     { 0, 2, 1 },
+
+    { -10, 10, 0 },  // low bias
+    { -10, 10, 0 },  // low shelf
+    { -10, 10, 0 },  // high shelf
+    { 0, 1, 0 },     // after or before the tape
+    { 0, 1, 0 },     // linked or free
 };
 
 struct strMtValues

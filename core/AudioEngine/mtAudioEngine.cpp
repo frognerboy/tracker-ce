@@ -1574,7 +1574,12 @@ void audioEngine::refreshTape()
 
     Tape::Settings tape;
     tape.type = value(kTapeType);
-    tape.bias = value(kTapeBias);
+    tape.loBias = value(kTapeLoBias);
+    tape.hiBias = value(kTapeHiBias);
+    tape.low = value(kTapeLow);
+    tape.high = value(kTapeHigh);
+    tape.isPre = value(kTapeIsPre);
+    tape.isLinked = !value(kTapeIsFree);
     tape.drive = value(kTapeDrive);
     tape.speed = value(kTapeSpeed);
     tape.bump = value(kTapeBump);

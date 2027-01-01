@@ -12,6 +12,7 @@ namespace
 constexpr float kReversible = 0.9f;
 constexpr float kInverseWidth = 1.0f / 0.6f;
 constexpr float kRelease = 0.0015f;
+constexpr float kDeepPole = 0.01063f, kLowPole = 0.03499f, kHighPole = 0.19246f; // 75, 250, 1500 Hz
 constexpr float kReference = 0.903f; // field at full scale with 3 % of third harmonic 2 dB below
 
 struct SpeedValues
@@ -96,10 +97,11 @@ Tape::Machine Tape::makeMachine(const Settings& settings)
 
     // -12 dB to +10 dB, 0 at 50
     const float recorded = (knob < 50 ? 0.24f : 0.2f) * (knob - 50);
-    // A modern tape, as BASF SM 900, takes 3 dB more before it bends. With less bias than it should
-    // have, a tape is brighter and bends earlier; with more it is darker and cleaner.
+    // A modern tape, as BASF SM 900, takes 3 dB more before it bends and is quieter. The knobs for the
+    // bias go the way of the sound, as on the P821 plugin: in the machine itself less bias makes a tape
+    // brighter and lets it bend earlier, and more makes it darker and cleaner.
     const bool isModern = settings.type == k900;
-    const float bias = clamp<int>(settings.bias, -5, 5);
+    const float bias = -0.5f * clamp<int>(settings.hiBias, -10, 10);
     const float drive = recorded + speed.headroom - (isModern ? 3.0f : 0.0f) - 0.5f * bias;
 
     Machine m;
@@ -111,6 +113,10 @@ Tape::Machine Tape::makeMachine(const Settings& settings)
     const int below = (int)place;
     const float loss = kLoss[below] + (place - below) * (kLoss[below + 1] - kLoss[below]);
     m.level = ratio(loss - 1.5f) * output;
+    if (!settings.isLinked)
+    {
+        m.level *= ratio(recorded);
+    }
 
     m.emphasis = speed.emphasis;
     m.bias = speed.bias;
@@ -136,10 +142,16 @@ Tape::Machine Tape::makeMachine(const Settings& settings)
     m.toneHigh = high;
     m.toneLow = low - high;
 
+    const auto share = [](float dB) { return dB == 0.0f ? 0.0f : ratio(dB) - 1.0f; };
+    (settings.isPre ? m.preLow : m.postLow) = share(0.7f * clamp<int>(settings.low, -10, 10));
+    (settings.isPre ? m.preHigh : m.postHigh) = share(0.7f * clamp<int>(settings.high, -10, 10));
+    const float pushed = clamp((recorded + 12.0f) * (1.0f / 15.0f), 0.0f, 1.0f);
+    m.postDeep = share(0.1f * clamp<int>(settings.loBias, -10, 10) * (1.0f + 3.0f * pushed) * mix);
+
     if (settings.hiss > 0)
     {
         // On a tape that is recorded louder there is less of it.
-        const float dB = speed.hiss + (isModern ? 0.5f : 0.0f) + (std::min<uint8_t>(settings.hiss, 100) - 50) * 0.36f - recorded;
+        const float dB = speed.hiss + (isModern ? -2.0f : 0.0f) + (std::min<uint8_t>(settings.hiss, 100) - 50) * 0.36f - recorded;
         m.hiss = 32768.0f * 1.38f * ratio(dB) * output * mix;
     }
     return m;
@@ -192,6 +204,11 @@ void Tape::glide()
         approach(machine.toneHigh, goal.toneHigh);
         approach(machine.toneLow, goal.toneLow);
         approach(machine.hiss, goal.hiss);
+        approach(machine.preLow, goal.preLow);
+        approach(machine.preHigh, goal.preHigh);
+        approach(machine.postLow, goal.postLow);
+        approach(machine.postHigh, goal.postHigh);
+        approach(machine.postDeep, goal.postDeep);
     }
     // What is on its way already, in the units of the new drive
     const float scale = machine.drive / driveBefore;
@@ -277,8 +294,27 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src)
     State& s = state;
 
     // At twice the sample rate. All mixers run one after another in the audio interrupt.
-    static float tape[kDouble];
+    typedef float __attribute__((may_alias)) Sample; // can hold whole numbers, too
+    static Sample tape[kDouble];
     int32_t any = 0;
+
+    if (m.preLow != 0.0f || m.preHigh != 0.0f)
+    {
+        // Into the second half of the buffer: below, two samples are written for each that is read,
+        // and they get here after it has been read.
+        int32_t* const shaped = (int32_t*)(tape + AUDIO_BLOCK_SAMPLES);
+        float low = s.preLow, high = s.preHigh;
+        for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+        {
+            const float x = (float)src[i];
+            low += kLowPole * (x - low);
+            high += kHighPole * (x - high);
+            shaped[i] = (int32_t)(x + m.preLow * low + m.preHigh * (x - high));
+        }
+        s.preLow = low;
+        s.preHigh = high;
+        src = shaped;
+    }
 
     // Record equaliser: the highs are recorded louder, so the tape gives way to them first.
     // Then two samples for each one, through a half-band filter made of two allpass chains.
@@ -287,7 +323,7 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src)
         const int32_t* in = src;
         float before = s.before;
         float x1 = s.upA[0], a1 = s.upA[1], a2 = s.upA[2], b1 = s.upB[1], b2 = s.upB[2];
-        float* out = tape;
+        Sample* out = tape;
         const int32_t* const end = in + AUDIO_BLOCK_SAMPLES;
         do
         {
@@ -322,7 +358,7 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src)
         const float bias = m.bias, dry = m.dry;
         const float reversible = m.wet * kReversible, remanent = m.wet * (1.0f - kReversible);
         const float rest = m.wet * anhysteretic(bias); // without a sound
-        float* sample = tape;
+        Sample* sample = tape;
         do
         {
             const float x = *sample;
@@ -339,8 +375,8 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src)
         float before = s.deemphasis;
         float a0 = s.downA[0], a1 = s.downA[1], a2 = s.downA[2];
         float b0 = s.downB[0], b1 = s.downB[1], b2 = s.downB[2];
-        const float* in = tape;
-        float* out = tape;
+        const Sample* in = tape;
+        Sample* out = tape;
         do
         {
             const float first = in[0], second = in[1];
@@ -368,14 +404,14 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src)
     if (m.hiss > 0.0f)
     {
         const bool isLast = blocksToRing < kHissFadeBlocks && !any;
-        addHiss(tape, isLast ? m.hiss * blocksToRing * (1.0f / kHissFadeBlocks) : m.hiss);
+        addHiss((float*)tape, isLast ? m.hiss * blocksToRing * (1.0f / kHissFadeBlocks) : m.hiss);
     }
 
     // Playback head: less at the very top, nothing at 0 Hz, the low bump, and then the tone
     {
         const float topA = m.topA, topB = m.topB;
         float t = s.top, dc = s.dc;
-        float* sample = tape;
+        Sample* sample = tape;
         do
         {
             const float last = t;
@@ -387,12 +423,29 @@ AUDIO_CORE_RAM void Tape::process(int16_t* dst, const int32_t* src)
         s.top = t;
         s.dc = dc;
     }
+    if (m.postLow != 0.0f || m.postHigh != 0.0f || m.postDeep != 0.0f)
+    {
+        float low = s.postLow, high = s.postHigh, deep = s.postDeep;
+        const float lowShare = m.postLow, highShare = m.postHigh, deepShare = m.postDeep;
+        Sample* sample = tape;
+        do
+        {
+            const float x = *sample;
+            low += kLowPole * (x - low);
+            high += kHighPole * (x - high);
+            deep += kDeepPole * (x - deep);
+            *sample = x + lowShare * low + highShare * (x - high) + deepShare * deep;
+        } while (++sample < tape + AUDIO_BLOCK_SAMPLES);
+        s.postLow = low;
+        s.postHigh = high;
+        s.postDeep = deep;
+    }
     {
         const float g = m.lowG, damping = m.lowR + g, scale = 1.0f / (1.0f + g * damping);
         const float bump = m.bump, cut = m.lowCut;
         const float toneA = m.toneA, toneHigh = m.toneHigh, toneLow = m.toneLow;
         float s1 = s.low1, s2 = s.low2, tone = s.tone;
-        const float* in = tape;
+        const Sample* in = tape;
         int16_t* out = dst;
         do
         {

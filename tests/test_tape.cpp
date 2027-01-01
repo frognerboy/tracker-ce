@@ -2,6 +2,7 @@
 // What it is checked against is in tape.h.
 #include "FakeTimer.h"
 #include "tape.h"
+#include "tape_build9.h"
 #include "tape_transport.h"
 #include <cmath>
 #include <cstdio>
@@ -231,6 +232,76 @@ int main()
         CHECK(peak > 0.99 && peak <= 1.0001); // stops at full scale and does not fold over
     }
 
+    printf("The sound of a project from build 9\n");
+    {
+        int furthest = 0;
+        for (int i = 0; i < kBuild9Cases; i++)
+        {
+            Tape tape;
+            Settings s;
+            setBuild9Case(s, i);
+            Tape::set(s);
+            int16_t now[kBuild9Samples];
+            playBuild9Case(tape, i, now);
+            for (int k = 0; k < kBuild9Samples; k++)
+                furthest = std::max(furthest, abs(now[k] - kBuild9Sound[i][k]));
+        }
+        printf("  biggest difference %d\n", furthest);
+        CHECK(furthest <= 1); // the last bit, for other compilers
+    }
+
+    printf("Type, bias, shelves and link\n");
+    {
+        const Settings start = machine(Tape::k15ips);
+        const auto difference = [&](const Settings& s, double hz) { return gain(s, hz, -24) - gain(start, hz, -24); };
+        const auto third = [&](const Settings& s) {
+            const auto y = play(s, 1000, -6);
+            return level(y, 3000) / level(y, 1000);
+        };
+        Settings s = start;
+        s.type = Tape::k900;
+        printf("  900: %.2f of the third harmonic\n", third(s) / third(start));
+        CHECK(third(s) < 0.7 * third(start) && fabs(difference(s, 1000)) < 0.3);
+        for (bool isPre : { false, true })
+            for (int by : { -10, 10 })
+            {
+                s = start;
+                s.isPre = isPre;
+                s.low = by;
+                CHECK(fabs(difference(s, 60) - 0.7 * by) < 1 && fabs(difference(s, 5000)) < 0.6);
+                s.low = 0;
+                s.high = by;
+                CHECK(fabs(difference(s, 10000) - 0.7 * by) < 1.5 && fabs(difference(s, 100)) < 0.3);
+            }
+        s = start;
+        s.low = 10;
+        const auto thirdOfBass = [](const Settings& s) {
+            const auto y = play(s, 100, -12);
+            return level(y, 300) / level(y, 100);
+        };
+        const double after = thirdOfBass(s);
+        s.isPre = true;
+        printf("  more low before the tape: %.1f times the harmonics of after\n", thirdOfBass(s) / after);
+        CHECK(thirdOfBass(s) > 2 * after);
+        s = start;
+        s.loBias = 10;
+        const double driven = difference(s, 40);
+        CHECK(driven > 2 && driven < 4 && fabs(difference(s, 1000)) < 0.3);
+        s.drive = 1;
+        Settings quiet = start;
+        quiet.drive = 1;
+        CHECK(gain(s, 40, -24) - gain(quiet, 40, -24) < 1.2);
+        s = start;
+        s.hiBias = 10;
+        CHECK(difference(s, 10000) > 1.5 && third(s) > third(start));
+        s.hiBias = -10;
+        CHECK(difference(s, 10000) < -0.5 && third(s) < third(start));
+        s = machine(Tape::k15ips, 75);
+        const double linked = gain(s, 1000, -24);
+        s.isLinked = false;
+        CHECK(fabs(gain(s, 1000, -24) - linked - 5) < 0.05);
+    }
+
     printf("Hiss\n");
     {
         double last = -200;
@@ -319,6 +390,12 @@ int main()
             { "tone", [](Settings& s, int i) { s.tone = i % 2 ? 50 : -50; } },
             { "mix", [](Settings& s, int i) { s.mix = i % 2 ? 100 : 0; } },
             { "output", [](Settings& s, int i) { s.output = i % 2 ? 6 : -12; } },
+            { "low", [](Settings& s, int i) { s.low = i % 2 ? 10 : -10; } },
+            { "high before", [](Settings& s, int i) { s.high = i % 2 ? 10 : -10, s.isPre = true; } },
+            { "before and after", [](Settings& s, int i) { s.low = 10, s.isPre = i % 2; } },
+            { "low bias", [](Settings& s, int i) { s.loBias = i % 2 ? 10 : -10; } },
+            { "high bias", [](Settings& s, int i) { s.hiBias = i % 2 ? 10 : -10; } },
+            { "link", [](Settings& s, int i) { s.drive = 30, s.isLinked = i % 2; } },
         };
         for (const auto& knob : knobs)
         {

@@ -128,14 +128,15 @@ class cMasterParams : public ModuleBase
     {
         kNoTapeScreen,
         kTapeScreen,
-        kWobbleScreen, // with the type and the bias of the tape
+        kTapeMoreScreen,
+        kWobbleScreen,
         kConsoleScreen,
         kConsoleMoreScreen,
         kTapeScreensCount
     };
     uint8_t tapeScreen = kNoTapeScreen;
     uint8_t tapeScreenBeforeMasterPress = kNoTapeScreen;
-    uint8_t selectedPlaceTape[kTapeScreensCount] = { 0, 0, 2 }; // by TapeScreen
+    uint8_t selectedPlaceTape[kTapeScreensCount] = {}; // by TapeScreen
     void switchToTapeScreen(uint8_t screen);
     void showTapeScreen();
     const char* getConsoleName() const;

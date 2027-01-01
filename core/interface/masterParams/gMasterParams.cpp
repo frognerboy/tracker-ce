@@ -1254,22 +1254,10 @@ void cMasterParams::showSaturationType()
     display.refreshControl(label[5]);
 }
 
-void cMasterParams::showTape()
-{
-    const int drive = mtProject.values.getTape(kTapeDrive);
-    sprintf(tapeVal[6], "%d", drive);
-
-    display.setControlValue(barControl[6], drive);
-    display.refreshControl(barControl[6]);
-
-    display.setControlText2(label[6], tapeVal[6]);
-    display.refreshControl(label[6]);
-}
-
 void cMasterParams::showWobble()
 {
     const int wobble = mtProject.values.getTape(kTapeWobble);
-    sprintf(tapeVal[7], "%d", wobble);
+    sprintf(tapeVal[7], wobble == 0 ? "Off" : "%d", wobble);
 
     display.setControlValue(barControl[7], wobble);
     display.refreshControl(barControl[7]);

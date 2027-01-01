@@ -25,7 +25,12 @@ class Tape
     struct Settings
     {
         uint8_t type = k456;
-        int8_t bias = 0;     // -5 to 5 dB away from what the tape asks for
+        int8_t loBias = 0;   // -10 to 10: more fills the lows, and more so the more it is driven
+        int8_t hiBias = 0;   // -10 to 10: more is brighter and bends earlier
+        int8_t low = 0;      // shelves of the electronics, -10 to 10 for 7 dB either way:
+        int8_t high = 0;     // below 250 Hz and above 1.5 kHz
+        bool isPre = false;  // the shelves are before the tape and drive it
+        bool isLinked = true; // the level stays as it is when it is driven harder
         uint8_t drive = 0;   // 0-100, 0 = no tape at all, 50 = as in the manual
         uint8_t speed = k15ips;
         uint8_t bump = 50;   // 0-100, 0 = level, 50 = like the machine
@@ -63,6 +68,8 @@ class Tape
         float topA = 1.0f, topB = 0.0f; // losses of the heads
         float lowG = 0.01f, lowR = 1.4f, bump = 0.0f, lowCut = 0.0f;
         float toneA = 0.1f, toneHigh = 1.0f, toneLow = 0.0f;
+        float preLow = 0.0f, preHigh = 0.0f; // shelves, as the share to add
+        float postLow = 0.0f, postHigh = 0.0f, postDeep = 0.0f;
         float hiss = 0.0f;
         bool isOn = false;
     };
@@ -82,6 +89,8 @@ class Tape
         float downA[3] = {}, downB[3] = {};
         float deemphasis = 0, top = 0, topBefore = 0, dc = 0;
         float low1 = 0, low2 = 0, tone = 0;
+        float preLow = 0, preHigh = 0;
+        float postLow = 0, postHigh = 0, postDeep = 0;
     } state;
 
     void rest();
