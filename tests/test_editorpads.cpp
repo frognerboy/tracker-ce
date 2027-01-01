@@ -2,6 +2,7 @@
 #include "FakeTimer.h"
 #include "Platform.h"
 #include <map>
+#include <tuple>
 #include <string>
 #include <vector>
 #define private public
@@ -50,13 +51,15 @@ static int16_t source[60000];
 
 // An effect that turns the sample over in value, and takes a while
 static float msPerBlock = 1;
-static int biggestBlock = 0;
+static int biggestBlock = 0, blocks = 0;
+static float msForAny = 0; // whatever the length of the block
 static int32_t process(const int16_t** in, int16_t** out, uint32_t n, uint8_t channels)
 {
     static float ms = 0;
     for (int c = 0; c < channels; c++) for (uint32_t i = 0; i < n; i++) out[c][i] = -in[c][i];
     biggestBlock = std::max<int>(biggestBlock, n);
-    for (ms += msPerBlock * n / 1024; ms >= 1; ms--) fakeTimer.now++;
+    blocks++;
+    for (ms += msForAny + msPerBlock * n / 1024; ms >= 1; ms--) fakeTimer.now++;
     return n;
 }
 static bool isRight()
@@ -102,7 +105,21 @@ int main()
     pads(20, buttonRelease, 0);
     CHECK(stopped == std::vector<int>({ 20 }));
     finish();
-    CHECK(notes.size() == 2 && isRight() && e.previewState == cSampleEditor::previewStatePlay && biggestBlock == 1024);
+    CHECK(notes.size() == 2 && isRight() && e.previewState == cSampleEditor::previewStatePlay && biggestBlock == 8192);
+
+    printf("Short blocks for a slow effect, long ones where short ones take as much time\n");
+    for (auto [any, perBlock, size] : { std::tuple(0, 40, 2048), std::tuple(0, 12, 2048), std::tuple(150, 0, 8192), std::tuple(150, 1, 8192), std::tuple(0, 0, 8192) })
+    {
+        msForAny = any, msPerBlock = perBlock, biggestBlock = blocks = 0;
+        reset();
+        button[interfaceButton6]();
+        finish();
+        printf("  %d + %d ms: %d blocks, up to %d\n", any, perBlock, blocks, biggestBlock);
+        if (biggestBlock != size || !isRight()) failures++;
+    }
+    msForAny = 0, msPerBlock = 1;
+    e.playingInProgress = 0;
+    notes.assign(2, {});
 
     printf("All pads play it once it is there\n");
     for (int pad = 0; pad < 48; pad++) pads(pad, buttonPress, 100), pads(pad, buttonRelease, 0);

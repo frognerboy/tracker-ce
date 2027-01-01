@@ -146,6 +146,8 @@ bool mtEffectModular::startProcess()
     }
 
     m_processedSamples = 0;
+    m_blockSize = kMinBlock;
+    m_halfBlockMicros = 0;
     m_state = true;
 
     for (int ch = 0; ch < kChannels; ch++)
@@ -160,6 +162,22 @@ bool mtEffectModular::startProcess()
     return true;
 }
 
+// Short blocks, so that the pads and the screen do not wait for a slow effect. But some do the same work for
+// a short block as for a long one, such as the convolution reverbs: these get long ones.
+void mtEffectModular::adaptBlockSize(uint32_t size, uint32_t micros)
+{
+    constexpr uint32_t kQuick = 10000;
+    if (size != m_blockSize || size >= kMaxBlock)
+    {
+        return;
+    }
+    if (micros < kQuick || m_halfBlockMicros == 0 || micros < m_halfBlockMicros + m_halfBlockMicros / 2)
+    {
+        m_blockSize = 2 * size;
+        m_halfBlockMicros = micros > 0 ? micros : 1;
+    }
+}
+
 int32_t mtEffectModular::processBlock()
 {
     if (!m_state)
@@ -167,9 +185,7 @@ int32_t mtEffectModular::processBlock()
 
     bool isGenerator = (m_flags & PTFX_FLAG_GENERATOR) != 0;
     uint32_t remaining = m_length - m_processedSamples;
-    // Short, so that the pads and the screen do not wait for a slow effect
-    constexpr uint32_t kMaxBlock = 1024;
-    uint32_t blockSize = remaining > kMaxBlock ? kMaxBlock : remaining;
+    uint32_t blockSize = remaining > m_blockSize ? m_blockSize : remaining;
 
     const int16_t* inPtrs[kChannels] = { nullptr };
 
@@ -200,6 +216,8 @@ int32_t mtEffectModular::processBlock()
         }
     }
 
+    const elapsedMicros blockTime;
+
     // Process block across active channels
     int32_t count = PtfxLoader::inFastRam(m_processBlockFunc)(
         isGenerator ? m_srcAddr : inPtrs,
@@ -219,6 +237,7 @@ int32_t mtEffectModular::processBlock()
             m_dstAddr[ch] += count;
         }
         m_processedSamples += count;
+        adaptBlockSize(blockSize, blockTime);
 
         if (m_processedSamples >= m_length)
         {
