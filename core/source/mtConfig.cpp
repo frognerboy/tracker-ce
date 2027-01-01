@@ -441,6 +441,9 @@ void checkConfig()
     if (mtConfig.general.performButtons >= PerformButtons::kPerformButtonsCount)
         mtConfig.general.performButtons = PerformButtons::kPerformButtonsDefault;
 
+    if (mtConfig.general.newestProjectsFirst > 1)
+        mtConfig.general.newestProjectsFirst = 0;
+
     mtConfig.general.lineInOutType = 0;
 
     if (mtConfig.general.theme >= ThemeManager::kMaxCustomThemes)
@@ -609,6 +612,7 @@ void resetConfig()
     mtConfig.general.padResponse = PadResponse::kPadResponseDefault;
     mtConfig.general.audioBuffer = AudioBuffer::kAudioBufferDefault;
     mtConfig.general.performButtons = PerformButtons::kPerformButtonsDefault;
+    mtConfig.general.newestProjectsFirst = 0;
 
     // interface ----------------------------------------
     mtConfig.interface.fxPopupDescription = 0;

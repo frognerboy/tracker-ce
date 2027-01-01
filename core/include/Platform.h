@@ -413,6 +413,12 @@ class FileSystem
                                 uint16_t max_used_memory,
                                 enListFileFilter filter = enListFileFilter_all) = 0;
 
+    // Dates as FAT has them: year from 1980 << 25, month << 21, day << 16, hour << 11, minute << 5,
+    // seconds / 2. The Trackers have no clock, so what they write themselves is not the real time.
+    virtual void readFolderDates(const char* dirPath,
+                                 std::function<void(const char* name, uint32_t date)> onFolder) = 0;
+    virtual bool setDate(const char* path, uint32_t date) = 0;
+
     virtual void listDirContents(const char* dirpath,
                                  DirContentType contentType,
                                  std::function<bool(const char* name)> nameFilter,

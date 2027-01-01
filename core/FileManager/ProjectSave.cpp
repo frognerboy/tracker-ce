@@ -534,6 +534,56 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
     return false;
 }
 
+// Two seconds later. All months have 28 days here.
+static uint32_t getNextDate(uint32_t date)
+{
+    struct Part
+    {
+        int shift;
+        uint32_t first, last;
+    };
+    constexpr Part kParts[] = { { 0, 0, 29 },  { 5, 0, 59 },  { 11, 0, 23 },
+                                { 16, 1, 28 }, { 21, 1, 12 }, { 25, 0, 127 } };
+    constexpr uint32_t kMasks[] = { 31, 63, 31, 31, 15, 127 };
+    for (size_t i = 0; i < std::size(kParts); i++)
+    {
+        const Part& part = kParts[i];
+        const uint32_t value = date >> part.shift & kMasks[i];
+        date &= ~(kMasks[i] << part.shift);
+        if (value < part.last)
+        {
+            return date | (value + 1) << part.shift;
+        }
+        date |= part.first << part.shift;
+    }
+    return date;
+}
+
+// There is no clock. So that a list by date has this project on top, its folder gets a date after
+// those of all others next to it, whether they are from a Tracker or from a computer.
+void ProjectSave::markAsNewest()
+{
+    constexpr uint32_t kFirst = (2027 - 1980) << 25 | 1 << 21 | 1 << 16;
+    constexpr uint32_t kTooLate = (2100 - 1980) << 25;
+
+    uint32_t newest = kFirst;
+    fileSystem->readFolderDates(newFileManager.getCurrentProjectPath(),
+                                [&](const char*, uint32_t date)
+                                {
+                                    if (date > newest && date < kTooLate)
+                                    {
+                                        newest = date;
+                                    }
+                                });
+    char path[PATCH_SIZE];
+    snprintf(path,
+             sizeof(path),
+             cProjectsPathFormat,
+             newFileManager.getCurrentProjectPath(),
+             newFileManager.getCurrentProjectName());
+    fileSystem->setDate(path, getNextDate(newest));
+}
+
 void ProjectSave::saveProjectFinish()
 {
     clearExistingInstrumentList();
@@ -562,6 +612,8 @@ void ProjectSave::saveProjectFinish()
 #endif
 
     //-----------------------------------
+
+    markAsNewest();
 
     mtProject.values.projectNotSavedFlag = 0;
 
