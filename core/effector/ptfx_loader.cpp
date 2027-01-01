@@ -466,7 +466,8 @@ void PtfxLoader::moveToFastRam()
 #ifndef PLATFORM_IMX
     // Between the heap and the stack. Asking malloc() for more, to see whether it is there, would leave
     // the heap that large, and something else could be put where the stack needs to go.
-    constexpr int32_t kLeftForStack = 10 * 1024;
+    // The screen alone needs 5 KB of it, and the audio interrupt can come on top of that.
+    constexpr int32_t kLeftForStack = 16 * 1024;
     const char* const stack = static_cast<const char*>(__builtin_frame_address(0));
     const int32_t room = stack - static_cast<const char*>(_sbrk(0));
     if (s_loadedSize == 0 || room < static_cast<int32_t>(s_loadedSize) + kLeftForStack)
