@@ -281,9 +281,18 @@ void InputProcessor::processPotsInput(uint8_t pot, int16_t value, uint8_t state)
     {
         bool upDir = value >= 0;
         int16_t boostVal = upDir ? value : -value;
-        boostVal = boostVal > 49 ? 49 : boostVal;
+        const int speed = mtInterface.getPlatform()->getEncoder()->getSpeed();
+        if (speed > boostVal)
+        {
+            // The table is made for the steps of a tenth of a second, and these are a part of them.
+            boostVal = (boostVal * encoderBoost[speed > 49 ? 49 : speed] + speed / 2) / speed;
+        }
+        else
+        {
+            boostVal = encoderBoost[boostVal > 49 ? 49 : boostVal];
+        }
 
-        value = upDir ? encoderBoost[boostVal] : -encoderBoost[boostVal];
+        value = upDir ? boostVal : -boostVal;
     }
 #endif
 

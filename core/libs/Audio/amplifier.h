@@ -28,6 +28,7 @@
 #define mixer_h_
 
 #include "AudioStream.h"
+#include "sound_eq.h"
 #include "util_math.h"
 
 class AudioAmplifier : public AudioStream
@@ -52,10 +53,23 @@ class AudioAmplifier : public AudioStream
         multiplier = gain * kUnityGain;
     }
 
-  private:
+  protected:
     int32_t multiplier;
     int32_t previousMultiplier;
     audio_block_t* inputQueueArray[1];
+};
+
+// The one of a voice, with the equaliser of its sound
+class VoiceAmplifier : public AudioAmplifier
+{
+  public:
+    virtual void update(void) override;
+    SoundEq& getEq() { return eq; }
+
+  private:
+    void updateWithEq();
+
+    SoundEq eq;
 };
 
 #endif

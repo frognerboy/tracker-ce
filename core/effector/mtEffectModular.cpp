@@ -1,4 +1,5 @@
 #include "mtEffectModular.h"
+#include "ptfx_loader.h"
 #include "mtStructs.h"
 #include "fileManager.h"
 #include <cstring>
@@ -18,6 +19,7 @@ void mtEffectModular::configurePlugin(const PtfxHeader& hdr,
                                      PtfxSetParamFunc setParamFunc,
                                      PtfxProcessBlockFunc processBlockFunc)
 {
+    PtfxLoader::leaveFastRam();
     m_flags            = hdr.flags;
     m_targetLength     = 88200;
     m_prependSamples   = 0;
@@ -73,6 +75,7 @@ void mtEffectModular::configurePlugin(const PtfxHeader& hdr,
 
 void mtEffectModular::unloadPlugin()
 {
+    PtfxLoader::leaveFastRam();
     m_initFunc         = nullptr;
     m_setParamFunc     = nullptr;
     m_processBlockFunc = nullptr;
@@ -123,22 +126,28 @@ bool mtEffectModular::startProcess()
     m_prependSamples = 0;
     m_appendSamples  = 0;
 
+    PtfxLoader::moveToFastRam();
     if (m_initFunc)
-        m_initFunc(m_scratchMem, m_scratchSize, m_hostApi);
+        PtfxLoader::inFastRam(m_initFunc)(m_scratchMem, m_scratchSize, m_hostApi);
 
     // Re-apply current parameter values after plugin_init()
     if (m_setParamFunc)
     {
         for (uint8_t i = 0; i < 12; i++)
-            m_setParamFunc(i, m_paramValues[i]);
+            PtfxLoader::inFastRam(m_setParamFunc)(i, m_paramValues[i]);
     }
 
     m_inputLength = isGenerator ? 0 : confirmed[0].selection.length;
     m_length = getExpectedProcessLength();
     if (m_length == 0)
+    {
+        PtfxLoader::leaveFastRam();
         return false;
+    }
 
     m_processedSamples = 0;
+    m_blockSize = kMinBlock;
+    m_halfBlockMicros = 0;
     m_state = true;
 
     for (int ch = 0; ch < kChannels; ch++)
@@ -153,6 +162,22 @@ bool mtEffectModular::startProcess()
     return true;
 }
 
+// Short blocks, so that the pads and the screen do not wait for a slow effect. But some do the same work for
+// a short block as for a long one, such as the convolution reverbs: these get long ones.
+void mtEffectModular::adaptBlockSize(uint32_t size, uint32_t micros)
+{
+    constexpr uint32_t kQuick = 10000;
+    if (size != m_blockSize || size >= kMaxBlock)
+    {
+        return;
+    }
+    if (micros < kQuick || m_halfBlockMicros == 0 || micros < m_halfBlockMicros + m_halfBlockMicros / 2)
+    {
+        m_blockSize = 2 * size;
+        m_halfBlockMicros = micros > 0 ? micros : 1;
+    }
+}
+
 int32_t mtEffectModular::processBlock()
 {
     if (!m_state)
@@ -160,7 +185,7 @@ int32_t mtEffectModular::processBlock()
 
     bool isGenerator = (m_flags & PTFX_FLAG_GENERATOR) != 0;
     uint32_t remaining = m_length - m_processedSamples;
-    uint32_t blockSize = remaining > 8192 ? 8192 : remaining;
+    uint32_t blockSize = remaining > m_blockSize ? m_blockSize : remaining;
 
     const int16_t* inPtrs[kChannels] = { nullptr };
 
@@ -191,8 +216,10 @@ int32_t mtEffectModular::processBlock()
         }
     }
 
+    const elapsedMicros blockTime;
+
     // Process block across active channels
-    int32_t count = m_processBlockFunc(
+    int32_t count = PtfxLoader::inFastRam(m_processBlockFunc)(
         isGenerator ? m_srcAddr : inPtrs,
         m_dstAddr,
         blockSize,
@@ -210,6 +237,7 @@ int32_t mtEffectModular::processBlock()
             m_dstAddr[ch] += count;
         }
         m_processedSamples += count;
+        adaptBlockSize(blockSize, blockTime);
 
         if (m_processedSamples >= m_length)
         {
@@ -217,6 +245,10 @@ int32_t mtEffectModular::processBlock()
         }
     }
 
+    if (!m_state)
+    {
+        PtfxLoader::leaveFastRam();
+    }
     if (!m_state && m_processedSamples > 0)
     {
         bool wasEmpty = (confirmed[0].area.length == 0);
