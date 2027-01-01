@@ -100,6 +100,12 @@ const strItemTypeListText setupPadPreviewInPatternEdit{ &mtConfig.general.padPre
 const strItemTypeListText setupPatternArrangement{ &mtConfig.general.patternArrangement, 3, patternArrangementTexts };
 const strItemTypeListText setupPatternInfo{ &mtConfig.general.patternInfo, 3, patternInfoTexts };
 const strItemTypeListText setupNoteDisplayMode{ &mtConfig.general.noteDisplayMode, std::size(noteDisplayModeTexts), noteDisplayModeTexts };
+const strItemTypeListText setupPlayButtonMode{ &mtConfig.general.playButtonMode, std::size(playButtonModeTexts), playButtonModeTexts };
+#ifndef PLATFORM_IMX
+const strItemTypeListTextWithAction setupAudioBuffer{ &mtConfig.general.audioBuffer, std::size(audioBufferTexts), audioBufferTexts, setAudioBuffer };
+const strItemTypeActionButton setupAudioLoad{ showAudioLoad, nullptr };
+const strItemTypeListTextWithAction setupPadResponse{ &mtConfig.general.padResponse, std::size(padResponseTexts), padResponseTexts, setPadResponse };
+#endif
 const strItemTypeListText setupConfirmFileDelete{ &mtConfig.general.confirmFileDelete, std::size(fileManagerConfirmTexts), fileManagerConfirmTexts };
 
 #ifndef TRACKER_MINI
@@ -167,6 +173,28 @@ cMenuItem melNoteDisplayMode(menuGeneral,
                              noteDisplayModeDesc,
                              menuTypeItemListText,
                              &setupNoteDisplayMode);
+cMenuItem melPlayButtonMode(menuGeneral,
+                            "Play button",
+                            playButtonModeDesc,
+                            menuTypeItemListText,
+                            &setupPlayButtonMode);
+#ifndef PLATFORM_IMX
+cMenuItem melPadResponse(menuGeneral,
+                         "Pad response",
+                         padResponseDesc,
+                         menuTypeItemListTextWithAction,
+                         &setupPadResponse);
+cMenuItem melAudioBuffer(menuGeneral,
+                         "Audio buffer",
+                         audioBufferDesc,
+                         menuTypeItemListTextWithAction,
+                         &setupAudioBuffer);
+cMenuItem melAudioLoad(menuGeneral,
+                       "Audio load",
+                       audioLoadDesc,
+                       menuTypeItemActionButton,
+                       &setupAudioLoad);
+#endif
 cMenuItem melConfirmFileDelete(menuGeneral,
                                "File Manager",
                                confirmFileDeleteDesc,

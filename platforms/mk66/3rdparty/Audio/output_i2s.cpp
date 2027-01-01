@@ -28,13 +28,37 @@
 #include "config.h"
 #include "memcpy_audio.h"
 
-int16_t AudioOutputI2S::buffer_left[kAudioBlockSamples * 2];
-int16_t AudioOutputI2S::buffer_right[kAudioBlockSamples * 2];
+int16_t AudioOutputI2S::buffer_left[kAudioBlockSamples];
+int16_t AudioOutputI2S::buffer_right[kAudioBlockSamples];
+BlockRing AudioOutputI2S::ring;
 void (*AudioOutputI2S::updateBuffersFunc)(void* left, void* right) = nullptr;
 
-DMAMEM static uint32_t i2s_tx_buffer[kAudioBlockSamples * 2];
+DMAMEM static uint32_t i2s_tx_buffer[kAudioBlockSamples * BlockRing::kBlocks];
+// One for each block, and each leads to the next, so there is an interrupt after every block
+static DMASetting blockSettings[BlockRing::kBlocks];
 
 DMAChannel AudioOutputI2S::dma(false);
+
+void AudioOutputI2S::setupBlocks()
+{
+    memset(i2s_tx_buffer, 0, sizeof(i2s_tx_buffer));
+    for (int i = 0; i < BlockRing::kBlocks; i++)
+    {
+        auto* const tcd = blockSettings[i].TCD;
+        tcd->SADDR = &i2s_tx_buffer[i * kAudioBlockSamples];
+        tcd->SOFF = 2;
+        tcd->ATTR = DMA_TCD_ATTR_SSIZE(1) | DMA_TCD_ATTR_DSIZE(1);
+        tcd->NBYTES_MLNO = 2;
+        tcd->SLAST = 0;
+        tcd->DADDR = (void*)((uint32_t)&I2S0_TDR0 + 2);
+        tcd->DOFF = 0;
+        tcd->CITER_ELINKNO = kAudioBlockSamples * 2;
+        tcd->BITER_ELINKNO = kAudioBlockSamples * 2;
+        tcd->CSR = DMA_TCD_CSR_INTMAJOR;
+        blockSettings[i].replaceSettingsOnCompletion(blockSettings[(i + 1) % BlockRing::kBlocks]);
+    }
+    dma = blockSettings[0];
+}
 
 void AudioOutputI2S::begin(void (*updateBuffersFunc)(void* left, void* right))
 {
@@ -46,19 +70,7 @@ void AudioOutputI2S::begin(void (*updateBuffersFunc)(void* left, void* right))
     // CORE_PIN22_CONFIG = PORT_PCR_MUX(6); // pin 22, PTC1, I2S0_TXD0
     PORTE_PCR10 = PORT_PCR_MUX(4);
 
-#if defined(KINETISK)
-    dma.TCD->SADDR = i2s_tx_buffer;
-    dma.TCD->SOFF = 2;
-    dma.TCD->ATTR = DMA_TCD_ATTR_SSIZE(1) | DMA_TCD_ATTR_DSIZE(1);
-    dma.TCD->NBYTES_MLNO = 2;
-    dma.TCD->SLAST = -sizeof(i2s_tx_buffer);
-    dma.TCD->DADDR = (void*)((uint32_t)&I2S0_TDR0 + 2);
-    dma.TCD->DOFF = 0;
-    dma.TCD->CITER_ELINKNO = sizeof(i2s_tx_buffer) / 2;
-    dma.TCD->DLASTSGA = 0;
-    dma.TCD->BITER_ELINKNO = sizeof(i2s_tx_buffer) / 2;
-    dma.TCD->CSR = DMA_TCD_CSR_INTHALF | DMA_TCD_CSR_INTMAJOR;
-#endif
+    setupBlocks();
     dma.triggerAtHardwareEvent(DMAMUX_SOURCE_I2S0_TX);
     dma.enable();
 
@@ -68,33 +80,47 @@ void AudioOutputI2S::begin(void (*updateBuffersFunc)(void* left, void* right))
     dma.setInterruptPriority(kAudioOutputInterruptLevel);
 }
 
+int AudioOutputI2S::getPlaying()
+{
+    // At the very end of a block it is where the next one begins.
+    const uint32_t at = (uint32_t)dma.TCD->SADDR - (uint32_t)i2s_tx_buffer;
+    return at / (kAudioBlockSamples * sizeof(uint32_t)) % BlockRing::kBlocks;
+}
+
 void AudioOutputI2S::isr(void)
 {
-    int16_t* dest;
-    uint32_t saddr, offset;
-
-    saddr = (uint32_t)(dma.TCD->SADDR);
     dma.clearInterrupt();
-    if (saddr < (uint32_t)i2s_tx_buffer + sizeof(i2s_tx_buffer) / 2)
+
+    static int pause = 0;
+    if (pause > 0)
     {
-        // DMA is transmitting the first half of the buffer
-        // so we must fill the second half
-        dest = (int16_t*)&i2s_tx_buffer[kAudioBlockSamples];
-        offset = kAudioBlockSamples;
-    }
-    else
-    {
-        // DMA is transmitting the second half of the buffer
-        // so we must fill the first half
-        dest = (int16_t*)i2s_tx_buffer;
+        pause--;
+        return;
     }
 
-    if (updateBuffersFunc != nullptr)
+    // One each time, or more to make up for late ones
+    for (int i = 0;; i++)
     {
-        (*updateBuffersFunc)(buffer_left + offset, buffer_right + offset);
+        ring.onPlaying(getPlaying());
+        if (!ring.isWanted())
+        {
+            break;
+        }
+        if (i >= BlockRing::kMostAtOnce && ring.isLate())
+        {
+            // Too much for the processor. The buttons and the screen get some time, so that something
+            // can be done about it, and do not wait for a pause that never comes.
+            pause = 2; // the interrupt that waits already, and the next one
+            break;
+        }
+        if (updateBuffersFunc != nullptr)
+        {
+            (*updateBuffersFunc)(buffer_left, buffer_right);
+        }
+        ring.onPlaying(getPlaying());
+        const int block = ring.onMade();
+        memcpy_tointerleaveLR((int16_t*)&i2s_tx_buffer[block * kAudioBlockSamples], buffer_left, buffer_right);
     }
-
-    memcpy_tointerleaveLR(dest, buffer_left + offset, buffer_right + offset);
 }
 
 // MCLK needs to be 48e6 / 1088 * 256 = 11.29411765 MHz -> 44.117647 kHz sample rate
@@ -200,19 +226,7 @@ void AudioOutputI2Sslave::begin(void)
 
     AudioOutputI2Sslave::config_i2s();
     CORE_PIN22_CONFIG = PORT_PCR_MUX(6); // pin 22, PTC1, I2S0_TXD0
-#if defined(KINETISK)
-    dma.TCD->SADDR = i2s_tx_buffer;
-    dma.TCD->SOFF = 2;
-    dma.TCD->ATTR = DMA_TCD_ATTR_SSIZE(1) | DMA_TCD_ATTR_DSIZE(1);
-    dma.TCD->NBYTES_MLNO = 2;
-    dma.TCD->SLAST = -sizeof(i2s_tx_buffer);
-    dma.TCD->DADDR = (void*)((uint32_t)&I2S0_TDR0 + 2);
-    dma.TCD->DOFF = 0;
-    dma.TCD->CITER_ELINKNO = sizeof(i2s_tx_buffer) / 2;
-    dma.TCD->DLASTSGA = 0;
-    dma.TCD->BITER_ELINKNO = sizeof(i2s_tx_buffer) / 2;
-    dma.TCD->CSR = DMA_TCD_CSR_INTHALF | DMA_TCD_CSR_INTMAJOR;
-#endif
+    setupBlocks();
     dma.triggerAtHardwareEvent(DMAMUX_SOURCE_I2S0_TX);
     dma.enable();
 

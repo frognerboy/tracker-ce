@@ -429,6 +429,15 @@ void checkConfig()
     if (mtConfig.general.confirmFileDelete > 2)
         mtConfig.general.confirmFileDelete = 1;
 
+    if (mtConfig.general.playButtonMode >= PlayButtonMode::kPlayButtonModeCount)
+        mtConfig.general.playButtonMode = PlayButtonMode::kPlayButtonModeDefault;
+
+    if (mtConfig.general.padResponse >= PadResponse::kPadResponseCount)
+        mtConfig.general.padResponse = PadResponse::kPadResponseDefault;
+
+    if (mtConfig.general.audioBuffer >= AudioBuffer::kAudioBufferCount)
+        mtConfig.general.audioBuffer = AudioBuffer::kAudioBufferDefault;
+
     mtConfig.general.lineInOutType = 0;
 
     if (mtConfig.general.theme >= ThemeManager::kMaxCustomThemes)
@@ -593,6 +602,9 @@ void resetConfig()
     mtConfig.general.recThreshold = recThreshold_default;
     mtConfig.general.noteDisplayMode = NoteDisplayMode::kNoteDisplayModeDefault;
     mtConfig.general.confirmFileDelete = 1;
+    mtConfig.general.playButtonMode = PlayButtonMode::kPlayButtonModeDefault;
+    mtConfig.general.padResponse = PadResponse::kPadResponseDefault;
+    mtConfig.general.audioBuffer = AudioBuffer::kAudioBufferDefault;
 
     // interface ----------------------------------------
     mtConfig.interface.fxPopupDescription = 0;

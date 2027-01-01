@@ -1,4 +1,5 @@
 #include "PlatformImpl.h"
+#include "AudioHardware.h"
 #include "EEPROM.h"
 #include "PowerControl.h"
 #include "config.h"
@@ -257,4 +258,14 @@ CrcCalculator* PlatformImpl::getCrcCalculator()
 PlatformImpl::SystemInfo* PlatformImpl::getSystemInfo()
 {
     return &systemInfo;
+}
+
+void PlatformImpl::setAudioBlocksAhead(int blocks)
+{
+    audioHardware.setAhead(blocks);
+}
+
+uint32_t PlatformImpl::getLateAudioBlocks()
+{
+    return audioHardware.getLate();
 }
