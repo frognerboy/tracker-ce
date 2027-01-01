@@ -4,16 +4,28 @@
 #include "mtDataCopyier.h"
 #include "mtStructs.h"
 #include "string.h"
+#include <algorithm>
 
 extern int16_t* externalRamSampleMemoryBegin;
 
 void mtEffect::update()
 {
-    switch (operationType)
+    // As much as there is time for: between two calls is a whole round of the main loop.
+    constexpr uint32_t kMaxMs = 12;
+    const elapsedMillis time;
+    const OperationType type = operationType;
+    bool isGoingOn = true;
+    while (isGoingOn)
     {
-        case OperationType::operationTypeLoading: updateLoading(); break;
-        case OperationType::operationTypeProcessing: updateProcessingSelection(); break;
-        default: break;
+        switch (type)
+        {
+            case OperationType::operationTypeLoading: updateLoading(); break;
+            case OperationType::operationTypeProcessing: updateProcessingSelection(); break;
+            default: return;
+        }
+        isGoingOn = operationType == type && time < kMaxMs &&
+                    (type == OperationType::operationTypeLoading ? getLoadingState()
+                                                                 : getProcessingSelectionState());
     }
 }
 
@@ -299,6 +311,7 @@ bool mtEffect::processSelection()
     }
     markWorkAreaOverwritten(); // a generator starts without loading anything
 
+    producedSamples = 0;
     processing.processParams.currentProgressValue = 0;
     processing.processParams.maxProgressValue = expectedSelectLen;
     processing.processParams.state = true;
@@ -413,8 +426,14 @@ bool mtEffect::getProcessingSelectionState()
 void mtEffect::updateProcessing()
 {
 
+    if (producedSamples == 0)
+    {
+        producingTime = 0;
+    }
     int32_t blockSize = processBlock();
 
+    if (blockSize > 0)
+        producedSamples += blockSize;
     if (blockSize != -1)
         processing.processParams.currentProgressValue += blockSize;
 
@@ -438,6 +457,22 @@ void mtEffect::updateCopying()
     {
         endProcessingState = true;
     }
+}
+
+uint32_t mtEffect::getPlayableLength()
+{
+    if (applyParams.isProcessedData)
+    {
+        return processed[0].selection.length;
+    }
+    return getProcessingSelectionState() && isWritingInOrder()
+             ? std::min(producedSamples, processed[0].selection.length)
+             : 0;
+}
+
+bool mtEffect::isFasterThanPlaying(float speed)
+{
+    return producedSamples > speed * 44.1f * producingTime;
 }
 
 bool mtEffect::isDataProcessed()

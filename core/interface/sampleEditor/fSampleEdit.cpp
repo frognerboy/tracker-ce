@@ -93,6 +93,7 @@ static void functSelectParameter(uint8_t button);
 static void functParamsScreenMore();
 static void functBack();
 static void functPreview();
+static void playPreview(uint8_t note);
 static void functPlay();
 static void functStop();
 static void functSave();
@@ -362,6 +363,10 @@ void cSampleEditor::update()
     else if (!currentEffect->isDataProcessed() && currentEffect->getProcessingSelectionState())
     {
         currentEffect->update();
+        if (waitingPad >= 0 && isWaitingPadHeld && startPreviewNote(waitingPad))
+        {
+            waitingPad = -1;
+        }
         if (!currentEffect->getProcessingSelectionState())
         {
             if (currentEffect->isDataLoaded() || applyingProgress)
@@ -421,7 +426,15 @@ void cSampleEditor::update()
             {
                 processingInProgress = false; // kasowanie dopiero  tutaj zeby moc odpalic play po
                                               // przeprocesowaniu wszystkich danych
-                functPlay();
+                if (waitingPad >= 0)
+                {
+                    playPreview(mtPadBoard.getNoteFromPad(waitingPad)); // it was only tapped
+                    waitingPad = -1;
+                }
+                else if (!arePadsPlaying)
+                {
+                    functPlay();
+                }
             }
         }
     }
@@ -1832,6 +1845,7 @@ void cSampleEditor::setPlayFunction()
 void cSampleEditor::setStopFunction()
 {
     ip->clearAll();
+    ip->setPadsGlobal(functPads);
     ip->clearButton(interfaceButton6);
     ip->setButtonObj(interfaceButton6, buttonPress, functStop);
 
@@ -1957,6 +1971,11 @@ static void functPads(uint8_t pad, uint8_t state, [[maybe_unused]] int16_t velo)
         return;
     }
 
+    if (SE->screenType == cSampleEditor::enScreenType::effectScreen)
+    {
+        SE->onPreviewPad(pad, state);
+        return;
+    }
     if (SE->screenType != cSampleEditor::enScreenType::mainScreen)
     {
         return;
@@ -1974,6 +1993,81 @@ static void functPads(uint8_t pad, uint8_t state, [[maybe_unused]] int16_t velo)
         uint8_t noteFromPad = mtPadBoard.getNoteFromPad(pad);
         SE->noteOffHandle(Sequencer::GRID_OUTSIDE_PATTERN, noteFromPad, 0, pad);
     }
+}
+
+// On the screen of an effect the pads play what it has made. Without a preview yet, a pad starts one and
+// is heard as soon as there is enough of it, while the rest is still being made.
+void cSampleEditor::onPreviewPad(uint8_t pad, uint8_t state)
+{
+    if (state == buttonPress)
+    {
+        padsBacklight.setFrontLayer(1, mtConfig.values.padsLightFront, pad);
+        if (applyingInProgress)
+        {
+            return;
+        }
+        waitingPad = -1;
+        if (!startPreviewNote(pad))
+        {
+            if (!processingInProgress)
+            {
+                functPreview();
+            }
+            if (processingInProgress)
+            {
+                waitingPad = pad;
+                isWaitingPadHeld = true;
+            }
+        }
+        arePadsPlaying = true;
+    }
+    else if (state == buttonRelease)
+    {
+        padsBacklight.setFrontLayer(0, 0, pad);
+        if (waitingPad == pad)
+        {
+            isWaitingPadHeld = false;
+        }
+        else
+        {
+            mtPadBoard.stopInstrument(pad);
+        }
+    }
+}
+
+// False when there is not enough to play yet
+bool cSampleEditor::startPreviewNote(uint8_t pad)
+{
+    constexpr uint32_t kMinSamples = 44100 / 5;
+    constexpr float kReserve = 1.5f; // playing takes time from the effect, too
+
+    const int note = mtPadBoard.getNoteFromPad(pad) + editorInstrument->tuneResample;
+    uint32_t length = currentEffect->getPlayableLength();
+    if (!currentEffect->isDataProcessed())
+    {
+        if (length < kMinSamples)
+        {
+            return false;
+        }
+        if (currentEffect->isFasterThanPlaying(kReserve * exp2f((note - 60) / 12.0f)))
+        {
+            length = currentEffect->getSampleLengthToPreview(); // it will be there in time
+        }
+    }
+    startPreviewVoice(note, length, pad);
+    return true;
+}
+
+void cSampleEditor::startPreviewVoice(uint8_t note, uint32_t length, int16_t source)
+{
+    std::vector<int16_t*> addresses;
+    for (int channel = 0; channel < mtEffect::kChannels; channel++)
+    {
+        addresses.push_back(currentEffect->getSampleAddresToPreview((mtEffect::Channel)channel));
+    }
+    const uint8_t volume = mtProject.instrument[mtProject.values.lastUsedInstrument].volume;
+    mtPadBoard.startNoteWithoutInstrument(
+      note, addresses, length, volume != 0 ? volume : DEFAULT_INSTRUMENT_VOLUME, source);
 }
 
 static void functInstrument(uint8_t state)
@@ -3476,6 +3570,10 @@ static void functPreview()
         SE->showPopupProcessing();
         SE->processingInProgress = 1;
         SE->ip->clearAll();
+        SE->ip->setPadsGlobal(functPads);
+        SE->waitingPad = -1;
+        SE->arePadsPlaying = false;
+        mtPadBoard.cutAllInstrument(); // it is made where the last one was
     }
 
     SE->processingProgress = 0;
@@ -3494,28 +3592,16 @@ static void functPreview()
 
 static void functPlay()
 {
+    playPreview(60);
+}
+
+static void playPreview(uint8_t note)
+{
     mtPadBoard.cutAllInstrument();
 
-    std::vector<int16_t*> addresses;
-
-    for (int channel = 0; channel < mtEffect::kChannels; channel++)
-    {
-        addresses.push_back(
-          SE->currentEffect->getSampleAddresToPreview((mtEffect::Channel)channel));
-    }
-
-    uint8_t vol = mtProject.instrument[mtProject.values.lastUsedInstrument].volume;
-    if (vol == 0)
-    {
-        vol = DEFAULT_INSTRUMENT_VOLUME;
-    }
-
-    mtPadBoard.startNoteWithoutInstrument(
-      60 + SE->editorInstrument->tuneResample,
-      addresses,
-      SE->currentEffect->getSampleLengthToPreview(),
-      vol,
-      INTERFACE_BUTTON_PREVIEW); // tego nie moze robic midi
+    SE->startPreviewVoice(note + SE->editorInstrument->tuneResample,
+                          SE->currentEffect->getSampleLengthToPreview(),
+                          INTERFACE_BUTTON_PREVIEW); // tego nie moze robic midi
     SE->playingInProgress = 1;
     SE->playingProgress = 0;
     SE->showPopupPlaying();

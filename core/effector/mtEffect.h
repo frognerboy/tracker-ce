@@ -3,6 +3,7 @@
 
 #include "mtDataCopyier.h"
 #include "mtStructs.h"
+#include <elapsedMillis.h>
 #include "polyassert.h"
 #include "stdint.h"
 
@@ -64,6 +65,10 @@ class mtEffect
     void apply();
     void undo();
     bool processSelection();
+    // What can be heard already, also while the rest is being made
+    uint32_t getPlayableLength();
+    bool isFasterThanPlaying(float speed); // at this multiple of the usual speed
+
     uint8_t getProcessingSelectionProgress();
     bool getProcessingSelectionState();
     bool isDataProcessed();
@@ -109,6 +114,7 @@ class mtEffect
     } processing;
 
     bool processingWithoutCopying;
+    virtual bool isWritingInOrder() const { return false; } // from the first sample to the last
 
     struct strMemoryAreaWithSelection
     {
@@ -160,6 +166,9 @@ class mtEffect
     mtDataCopyier* dataCopyier[kChannels];
     uint8_t processingState;
     bool endProcessingState = false;
+
+    uint32_t producedSamples = 0;
+    elapsedMillis producingTime;
 };
 
 #endif /* EFFECTOR_MTEFFECT_H_ */

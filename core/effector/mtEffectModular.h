@@ -36,6 +36,9 @@ class mtEffectModular : public mtEffect
     }
     void setLoadedData(bool loaded) { processing.isLoadedData = loaded; }
 
+  protected:
+    virtual bool isWritingInOrder() const override { return true; }
+
   private:
     uint16_t m_flags = 0;
     uint32_t m_targetLength = 44100;

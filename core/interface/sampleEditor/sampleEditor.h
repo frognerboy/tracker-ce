@@ -249,6 +249,13 @@ class cSampleEditor : public ModuleBase
     void reloadParameterBarValue(uint8_t n);
     //*******************
     //*******************PREVIEW/PLAY/STOP
+    void onPreviewPad(uint8_t pad, uint8_t state);
+    bool startPreviewNote(uint8_t pad);
+    void startPreviewVoice(uint8_t note, uint32_t length, int16_t source);
+    int waitingPad = -1; // for the preview that is being made
+    bool isWaitingPadHeld = false;
+    bool arePadsPlaying = false;
+
     void setPreviewFunction();
     void setPlayFunction();
     void setStopFunction();
