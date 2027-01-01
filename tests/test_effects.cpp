@@ -1,4 +1,4 @@
-// Effects for the Sample Editor, the same sources as on the card: echo, width and the robot voice
+// Effects for the Sample Editor, the same sources as on the card: echo, width, the robot voice and the record
 #include "tracker_plugin.h"
 #include <algorithm>
 #include <cmath>
@@ -13,7 +13,7 @@
     void name##_init(void*, uint32_t, const PtfxHostApi*); \
     void name##_set(uint8_t, float); \
     int32_t name##_process(const int16_t**, int16_t**, uint32_t, uint8_t); }
-EFFECT(echo) EFFECT(shift) EFFECT(robot)
+EFFECT(echo) EFFECT(shift) EFFECT(robot) EFFECT(vinyl)
 
 static int failures = 0;
 #define CHECK(x) \
@@ -63,6 +63,7 @@ struct Effect
 };
 static const Effect echo = { echo_params, 12, echo_init, echo_set, echo_process };
 static const Effect shift = { shift_params, 8, shift_init, shift_set, shift_process };
+static const Effect vinyl = { vinyl_params, 12, vinyl_init, vinyl_set, vinyl_process };
 static const Effect robot = { robot_params, 12, robot_init, robot_set, robot_process };
 
 static int peakAt(const Sound& s, int from, int to)
@@ -155,6 +156,38 @@ int main()
     CHECK(isTuned);
     text = "HELLO WORLD";
     CHECK(robot.run(nullptr, { { "Chord", 3 } }, 1024).side[0] == robot.run(nullptr, { { "Chord", 3 } }, 77).side[0]);
+
+    printf("Record: the pitch at the speed of the turntable, and scratches that come round\n");
+    using Values = std::vector<std::pair<std::string, float>>;
+    const auto with = [](Values more) { Values v = { { "Crackle", 0 }, { "Surface", 0 }, { "Rumble", 0 }, { "Warp", 0 }, { "Drive", 0 }, { "Inside", 0 } }; v.insert(v.begin(), more.begin(), more.end()); std::reverse(v.begin(), v.end()); return v; };
+    const Stereo tone = sine(1000, 8 * 44100, 8000);
+    for (int speed = 0; speed < 3; speed++)
+    {
+        const Sound o = vinyl.run(&tone, with({ { "Speed", speed }, { "Warp", 100 } })).side[0];
+        std::vector<double> cents;
+        for (int i = 2000; i + 4410 < (int)o.size(); i += 1102) cents.push_back(1200 * log2(crossings(o, i, i + 2205) / 1000));
+        int turns = 0;
+        for (size_t i = 1; i < cents.size(); i++) turns += cents[i - 1] < 0 && cents[i] >= 0;
+        const double wanted = (speed == 0 ? 33.333 : speed == 1 ? 45 : 78) / 60 * 8, most = *std::max_element(cents.begin(), cents.end());
+        printf("  %d turns in 8 s, %.0f cents\n", turns, most);
+        if (fabs(turns - wanted) > 1.2 || most < 45 || most > 100) failures++;
+    }
+    CHECK(fabs(1200 * log2(crossings(vinyl.run(&tone, with({})).side[0], 5000, 300000) / 1000)) < 0.01); // and no more than that
+    const Stereo silence = { { Sound(6 * 44100), Sound(6 * 44100) } };
+    const Sound none = vinyl.run(&silence, with({})).side[0], dust = vinyl.run(&silence, with({ { "Crackle", 50 } })).side[0];
+    CHECK(*std::max_element(none.begin(), none.end()) == 0 && abs(dust[peakAt(dust, 0, dust.size())]) > 1000);
+    CHECK(vinyl.run(&tone, with({ { "SpinUp", 1000 } })).side[0].size() == 8 * 44100 + 22050);
+    bool isSafe = true;
+    for (int record = 0; record < 4; record++)
+        for (int needle = 0; needle < 4; needle++)
+        {
+            const Sound o = vinyl.run(&loud, { { "Record", record }, { "Needle", needle }, { "Inside", 100 }, { "Warp", 100 }, { "Crackle", 100 }, { "Surface", 100 }, { "Rumble", 100 }, { "Drive", 100 }, { "SpinUp", 2000 } }).side[1];
+            double sum = 0;
+            for (int16_t v : o) sum += v;
+            isSafe &= o.size() == 22050 + 44100 && fabs(sum / o.size()) < 200;
+        }
+    CHECK(isSafe);
+    CHECK(vinyl.run(&loud, {}, 1024).side[1] == vinyl.run(&loud, {}, 77).side[1]);
 
     printf(failures ? "\n%d FAILED\n" : "\nAll passed\n", failures);
     return failures != 0;

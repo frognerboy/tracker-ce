@@ -169,7 +169,8 @@ $(BUILD)/effect_%.o: $(SDK)/effects/*.c $(SDK)/*.h
 EFFECT_echo := echo_machine
 EFFECT_shift := micro_shift
 EFFECT_robot := robot_voice
-$(BUILD)/test_effects: test_effects.cpp $(BUILD)/effect_echo.o $(BUILD)/effect_shift.o $(BUILD)/effect_robot.o
+EFFECT_vinyl := vinyl_record
+$(BUILD)/test_effects: test_effects.cpp $(BUILD)/effect_echo.o $(BUILD)/effect_shift.o $(BUILD)/effect_robot.o $(BUILD)/effect_vinyl.o
 	$(CXX) -m32 -std=gnu++20 -O1 -g -w -I$(SDK) -o $@ $^
 
 TAKE_SRCS := $(SAVE_SRCS) FileManager/songTake interface/songEditor/songRecorder
