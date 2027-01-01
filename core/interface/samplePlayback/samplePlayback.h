@@ -166,6 +166,7 @@ class cSamplePlayback : public ModuleBase
     void createSynthControls();
     void openSynthPage(int page); // 0 = the usual screen, 1 is the first of SynthPages
     void nextSynthPage();
+    void showPageTitle(const char* title);
     void showSynthPage();
     void showSynthColumn(int column);
     void showSynthFrame();

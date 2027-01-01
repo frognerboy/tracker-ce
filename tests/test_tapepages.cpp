@@ -236,6 +236,10 @@ int main()
     CHECK(label(3).text2 == "+12" && bar(3).value == 62);
 
     printf("Back, and the lists of the other pages are as they were\n");
+    withState[interfaceButtonShift](buttonPress);
+    CHECK(label(7).text == "Back"); // straight to Master
+    withState[interfaceButtonShift](buttonRelease);
+    CHECK(label(7).text == "More");
     press(interfaceButton7);
     CHECK(title == "Tape 2/3" && !list.isShown);
     for (int i = 0; i < 8; i++)

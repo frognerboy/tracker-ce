@@ -70,6 +70,28 @@ bool cSamplePlayback::hasSynthPage(int page) const
     return page == 0 || page == kEqPage || editorInstrument->playMode == playModeWavetable;
 }
 
+// "Sample Playback 1/2": there is more when the button of this screen is pressed again, as on Master.
+void cSamplePlayback::showPageTitle(const char* title)
+{
+    static char text[40];
+    int count = 0, current = 0;
+    for (int page = 0; page <= SynthPages::kPageCount; page++)
+    {
+        if (hasSynthPage(page))
+        {
+            count++;
+            current = page == synthPage ? count : current;
+        }
+    }
+    if (count < 2 || current == 0)
+    {
+        titleBar->setTitle(title);
+        return;
+    }
+    snprintf(text, sizeof(text), "%s %d/%d", title, current, count);
+    titleBar->setTitle(text);
+}
+
 void cSamplePlayback::nextSynthPage()
 {
     // Shift goes back.
@@ -113,7 +135,7 @@ void cSamplePlayback::showSynthPage()
     }
 
     titleBar->show(true);
-    titleBar->setTitle(SynthPages::title(synthPage - 1));
+    showPageTitle(SynthPages::title(synthPage - 1));
     titleBar->showCurrentInstrumentOnRightLabel();
 
     for (int i = 0; i < 8; i++)

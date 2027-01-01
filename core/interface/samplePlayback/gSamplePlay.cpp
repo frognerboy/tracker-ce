@@ -138,7 +138,7 @@ void cSamplePlayback::initDisplayControls()
 void cSamplePlayback::showTitleBar()
 {
     titleBar->show(true);
-    titleBar->setTitle("Sample Playback");
+    showPageTitle("Sample Playback");
     titleBar->showCurrentInstrumentOnRightLabel();
 }
 

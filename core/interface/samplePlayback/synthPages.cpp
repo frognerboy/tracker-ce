@@ -13,10 +13,10 @@ namespace
 constexpr int kStages = WaveSynthParams::kStages;
 constexpr float kTimeStep = 1.0867f; // one setting of a stage of the wave envelope
 
-const char* const kTitles[kPageCount] = { "Synth 1/7 Quick Edit",    "Synth 2/7 Waves",
-                                          "Synth 3/7 Wave Levels",   "Synth 4/7 Wave Times",
-                                          "Synth 5/7 Wave Envelope", "Synth 6/7 LFO",
-                                          "Synth 7/7 Transient",
+const char* const kTitles[kPageCount] = { "Synth Quick Edit",    "Synth Waves",
+                                          "Synth Wave Levels",   "Synth Wave Times",
+                                          "Synth Wave Envelope", "Synth LFO",
+                                          "Synth Transient",
                                           "Sound EQ" };
 
 const char* const kLabels[kPageCount][kColumns] = {

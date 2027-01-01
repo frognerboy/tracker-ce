@@ -208,10 +208,26 @@ void functSelectColumn(uint8_t column, uint8_t state)
     }
 }
 
+// More goes through the pages. With Shift the same key goes straight back to Master.
+void showMoreKey(bool isShift)
+{
+    const bool isMore = getPage(MP->tapeScreen).next != 0 && !isShift;
+    display.setControlText(MP->label[7], isMore ? "More" : "Back");
+    display.refreshControl(MP->label[7]);
+}
+
+void functShift(uint8_t state)
+{
+    if (MP->getTapeColumns() == 7 && state != buttonHold)
+    {
+        showMoreKey(state == buttonPress);
+    }
+}
+
 void functBack()
 {
     const uint8_t next = getPage(MP->tapeScreen).next;
-    if (next != 0)
+    if (next != 0 && !MP->buttons->isButtonPressed(interfaceButtonShift))
     {
         MP->switchToTapeScreen(next);
     }
@@ -281,6 +297,7 @@ void cMasterParams::switchToTapeScreen(uint8_t screen)
         ip->setButtonObj(interfaceButton0 + i, functSelectColumn);
     }
     ip->setButtonObj(interfaceButton7, buttonPress, functBack);
+    ip->setButtonObj(interfaceButtonShift, functShift);
 
     keyboardManager.deactivateKeyboard();
 
