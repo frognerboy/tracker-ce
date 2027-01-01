@@ -349,6 +349,11 @@ class cSampleEditor : public ModuleBase
     void openModularPresetLoadBrowser();
     void openModularPresetSaveBrowser();
     void resetModularEffectParams();
+    void loadStartModularPreset();
+    void stepModularPreset(int direction);
+    void restoreLastModularEffect();
+    void rememberLastModularEffect();
+    void reloadParamsScreenLabel();
 
     //*******************
     float samplePosToTime(uint32_t pos);
