@@ -149,6 +149,54 @@ int main()
     CHECK(newFileManager.readPatternFile("Workspace/patterns/pattern_01.mtp", &loaded));
     CHECK(Sequencer::getTrackLastStep(&loaded, 3) == 11);
 
+    const auto setLength = [](int choice) { sequencer.setPerformancePatternLengthFromFxVal(choice); };
+    const auto setPlayMode = [](int mode) {
+        for (auto& track : sequencer.player.track)
+            track.performancePlayMode = mode;
+    };
+    for (int choice = 1; choice <= 8; choice++)
+        for (int from : { 1, 2, 7, 15 })
+        {
+            const int length = 1 << (choice - 1), steps = std::min(length, 16);
+            bool isRight = true;
+            for (bool isBackward : { false, true })
+            {
+                char title[90];
+                sprintf(title, "Performance: length %d after %d steps%s", length, from, isBackward ? ", backward" : "");
+                start(title, 16);
+                Sequencer::setOwnTrackLength(pattern, 3, 12);
+                sequencer.enterPerformanceMode();
+                setPlayMode(isBackward ? Sequencer::PLAYMODE_BACKWARD : Sequencer::PLAYMODE_FORWARD);
+                sequencer.playPattern();
+                step(from);
+                setLength(choice);
+                int at = from;
+                for (int i = 0; i < 70; i++)
+                {
+                    const int ends = patternEnds;
+                    step();
+                    at = at + 1 < steps ? at + 1 : 0;
+                    for (int track : { 0, 7, kAllTracks - 1 })
+                        // Backward it began at the first step and goes on from the last
+                        isRight &= pos(track) == (isBackward ? steps == 16 ? (16 - (from + 1 + i) % 16) % 16 : steps - 1 - at : at);
+                    isRight &= patternEnds - ends == (at == 0);
+                    // The shorter one keeps its own length, and goes with the others when that is longer
+                    isRight &= pos(3) < std::min(steps, 12) && (steps >= 12 || pos(3) == pos(0));
+                }
+                setLength(0);
+                // All of the pattern again
+                int highest = 0, highestShort = 0;
+                for (int i = 0; i < 40; i++)
+                {
+                    step();
+                    highest = std::max(highest, pos(0)), highestShort = std::max(highestShort, pos(3));
+                }
+                isRight &= highest == 15 && highestShort == 11;
+            }
+            CHECK(isRight);
+        }
+    setPlayMode(Sequencer::PLAYMODE_FORWARD);
+
     printf(failures ? "\n%d FAILED\n" : "\nAll passed\n", failures);
     return failures != 0;
 }

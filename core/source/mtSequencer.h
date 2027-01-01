@@ -722,18 +722,19 @@ class Sequencer
         return SEQ_STATE_STOP;
     }
 
+    // With Pattern length of Performance mode. It makes tracks shorter, never longer: behind their end
+    // are only steps that nobody sees. The last step, as all lengths here
+    uint8_t getPerformedLength(uint8_t length) const
+    {
+        const int performed = player.performance.patternLength;
+        return performed > -1 && performed < length ? performed : length;
+    }
+
     uint8_t getPatternLengthWithSel()
     {
         if (player.performanceMode)
         {
-            if (player.performance.patternLength > -1)
-            {
-                return player.performance.patternLength;
-            }
-            else
-            {
-                return player.performance.trackLength[0];
-            }
+            return getPerformedLength(player.performance.trackLength[0]);
         }
         else if (player.selectionMode)
         {

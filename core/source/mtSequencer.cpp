@@ -353,10 +353,7 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
         {
             effectiveTrackLength = player.performance.trackLength[row];
         }
-        if (player.performance.patternLength > -1)
-        {
-            effectiveTrackLength = player.performance.patternLength;
-        }
+        effectiveTrackLength = getPerformedLength(effectiveTrackLength);
 
         // stepPeriodMs = 15000 / BPM  =>  200 / stepPeriodMs = BPM * (200 / 15000).
         static constexpr float kPreloadLookaheadMs = 200.0f;
@@ -1955,9 +1952,24 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
         trackLength = player.performance.trackLength[row];
     }
 
-    if (player.performance.patternLength > -1)
+    if (getPerformedLength(trackLength) != trackLength)
     {
-        trackLength = player.performance.patternLength;
+        // Shorter for now: all such tracks go together with the last one, which steps after them,
+        // wherever each of them was when that began.
+        trackLength = getPerformedLength(trackLength);
+        if (!player.selectionModeLooped)
+        {
+            const int pos = player.track[kAllTracks - 1].actual_pos_absolute;
+            player.track[row].actual_pos_absolute = pos;
+            if (playMode == PLAYMODE_FORWARD)
+            {
+                player.track[row].actual_pos = pos;
+            }
+            else if (playMode == PLAYMODE_BACKWARD)
+            {
+                player.track[row].actual_pos = trackLength - pos;
+            }
+        }
     }
 
     player.endOfPattern = false;
@@ -2035,7 +2047,7 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
             player.track[row].actual_pos--;
             if ((player.track[row].actual_pos < 0))
             {
-                reset_actual_pos(row);
+                player.track[row].actual_pos = trackLength;
                 player.track[row].passCount++;
 
                 if (player.track[row].performanceSourcePattern != -1)
@@ -2044,9 +2056,6 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
                     cancelFxes(row);
                     player.track[row].performanceSourcePattern = -1;
                 }
-
-                if ((player.onPatternOrSelectionEnd != NULL) && (row == kAllTracks - 1))
-                    player.onPatternOrSelectionEnd();
             }
             break;
 
