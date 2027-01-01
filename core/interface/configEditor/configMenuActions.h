@@ -10,6 +10,7 @@ void setDisplayTheme();
 void setDisplayFont();
 void refreshThemeAndFontMenuOptions();
 void setPadsBrightness();
+void setPadResponse();
 
 void setPadBoardValues();
 void setAntialiasingEnable();

@@ -27,6 +27,7 @@ void initConfigValuesAfterReadConfig()
 {
     usbAudioChange();
     setDisplayBrightness();
+    setPadResponse();
 }
 
 // reset config actions
@@ -37,6 +38,7 @@ void restartConfigAllActions()
     setRadioRegion();
     setDisplayBrightness();
     setPadsBrightness();
+    setPadResponse();
 
     setPadBoardValues();
 
@@ -83,6 +85,11 @@ void setDisplayFont()
     ThemeManager::applyFont(mtConfig.general.font);
     mtInterface.deactivateModule(&configEditor);
     mtInterface.activateModule(&configEditor, 0);
+}
+
+void setPadResponse()
+{
+    mtInterface.getPlatform()->getPads()->setFast(mtConfig.general.padResponse == kPadsFast);
 }
 
 void setPadsBrightness()

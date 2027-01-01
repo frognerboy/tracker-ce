@@ -50,6 +50,7 @@ const char* const filterModeFunctLabels[filterModeCount] = {
     "Low-pass",
     "High-pass",
     "Band-pass",
+    "LP 24 dB",
 };
 
 const char* const ccNameLabels[ccNumbersCount] = {
@@ -96,6 +97,14 @@ const char* const lfoSpeedLabels[ENVELOPE_SPEED_OTHER_COUNT] = {
     "2 steps",   "3/2 step",  "1 step",    "3/4 step",  "1/2 step", "3/8 step",
     "1/3 step",  "1/4 step",  "3/16 step", "1/6 step",  "1/8 step", "1/12 step",
     "1/16 step", "1/24 step", "1/32 step", "1/48 step", "1/64 step"
+};
+
+// As freeLfoRatesHz
+const char* const lfoFreeSpeedLabels[ENVELOPE_SPEED_OTHER_COUNT] = {
+    "0.05 Hz", "0.07 Hz", "0.1 Hz", "0.15 Hz", "0.2 Hz", "0.3 Hz", "0.4 Hz", "0.5 Hz",
+    "0.6 Hz",  "0.7 Hz",  "0.8 Hz", "1 Hz",    "1.2 Hz", "1.5 Hz", "2 Hz",   "2.5 Hz",
+    "3 Hz",    "3.5 Hz",  "4 Hz",   "4.5 Hz",  "5 Hz",   "5.5 Hz", "6 Hz",   "7 Hz",
+    "8 Hz",    "10 Hz",   "12 Hz",  "15 Hz",   "20 Hz"
 };
 
 const char* const instrSynthNoteText = "Note: To use MIDI Mapping, the sequence must be stopped.";
@@ -547,7 +556,9 @@ void cInstrumentEditor::showInstrumentEnv()
         }
         else
         {
-            list4Data.data = (char**)lfoSpeedLabels;
+            list4Data.data = editorInstrument->lfo[envSlot].isFreeSpeed()
+                               ? (char**)lfoFreeSpeedLabels
+                               : (char**)lfoSpeedLabels;
             list4Data.length = ENVELOPE_SPEED_OTHER_COUNT;
         }
         list4Data.start = curSpeed;
@@ -560,10 +571,22 @@ void cInstrumentEditor::showInstrumentEnv()
         display.setControlShow(list3Control);
         display.setControlShow(list4Control);
 
-        display.setControlPosition(blankSpaceCover[0], (800 / 8) * 6 + 1, -1);
-        display.setControlSize(blankSpaceCover[0], 800 / 4 - 3, 394);
-        display.setControlShow(blankSpaceCover[0]);
-        display.refreshControl(blankSpaceCover[0]);
+        if (hasPitchLfoOptions())
+        {
+            display.setControlText(label[6], "Range");
+            display.setControlText(label[7], "Free Speed");
+            display.setControlShow(barControl[6]);
+            display.setControlShow(barControl[7]);
+            showLfoPitchRange();
+            showLfoFreeSpeed();
+        }
+        else
+        {
+            display.setControlPosition(blankSpaceCover[0], (800 / 8) * 6 + 1, -1);
+            display.setControlSize(blankSpaceCover[0], 800 / 4 - 3, 394);
+            display.setControlShow(blankSpaceCover[0]);
+            display.refreshControl(blankSpaceCover[0]);
+        }
     }
     else if (curLoop == 2) // WT Env
     {
@@ -1288,7 +1311,7 @@ void cInstrumentEditor::showWtWarpY()
 void cInstrumentEditor::showWtSustain()
 {
     const uint8_t envSlot = automationDestToEnvSlot(selectedEnvelope);
-    uint8_t sust = editorInstrument->lfo[envSlot].wtSust;
+    uint8_t sust = editorInstrument->lfo[envSlot].getSustainPoint();
     if (sust == 0)
         sprintf(labelText[6], "Off");
     else
@@ -1488,12 +1511,50 @@ void cInstrumentEditor::showLfoSpeed()
     {
         selectedLabel = 0;
     }
-    display.setControlText2(label[4], lfoSpeedLabels[selectedLabel]);
+    const bool isFree = editorInstrument->envelope[envSlot].loop == 1 &&
+                        editorInstrument->lfo[envSlot].isFreeSpeed();
+    display.setControlText2(label[4],
+                            isFree ? lfoFreeSpeedLabels[selectedLabel]
+                                   : lfoSpeedLabels[selectedLabel]);
     display.refreshControl(label[4]);
 
     display.setControlValue(list4Control, speed);
     display.refreshControl(list4Control);
 }
+// Only the pitch LFO has these, and only the plain one: WT LFO uses the columns for its shape.
+bool cInstrumentEditor::hasPitchLfoOptions() const
+{
+    const uint8_t envSlot = automationDestToEnvSlot(selectedEnvelope);
+    return envSlot == envFinetune && editorInstrument->isAutomationDestEnabled(selectedEnvelope) &&
+           editorInstrument->envelope[envSlot].loop == 1;
+}
+
+int cInstrumentEditor::getLastAutomationPlace() const
+{
+    const uint8_t envSlot = automationDestToEnvSlot(selectedEnvelope);
+    return editorInstrument->envelope[envSlot].loop == 1 && !hasPitchLfoOptions() ? 4 : 6;
+}
+
+void cInstrumentEditor::showLfoPitchRange()
+{
+    const uint8_t range = editorInstrument->lfo[envFinetune].getPitchRange();
+    snprintf(labelText[6], sizeof(labelText[6]), "%d semi", range);
+    display.setControlText2(label[6], labelText[6]);
+    display.refreshControl(label[6]);
+    display.setControlValue(barControl[6],
+                            range * 100 / strInstrument::strEnvBasedLfo::kMaxPitchRange);
+    display.refreshControl(barControl[6]);
+}
+
+void cInstrumentEditor::showLfoFreeSpeed()
+{
+    const bool isFree = editorInstrument->lfo[envFinetune].isFreeSpeed();
+    display.setControlText2(label[7], isFree ? "On" : "Off");
+    display.refreshControl(label[7]);
+    display.setControlValue(barControl[7], isFree ? 100 : 0);
+    display.refreshControl(barControl[7]);
+}
+
 void cInstrumentEditor::showLfoAmount()
 {
     const uint8_t envSlot = automationDestToEnvSlot(selectedEnvelope);
@@ -1630,6 +1691,8 @@ void cInstrumentEditor::showFilterType()
             filterModeListPos = 1;
         else if (editorInstrument->filterType == highPass)
             filterModeListPos = 2;
+        else if (editorInstrument->filterType == lowPass24)
+            filterModeListPos = 4;
         else
             filterModeListPos = 3;
     }
