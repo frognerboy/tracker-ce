@@ -1,6 +1,6 @@
 // PTFX_NAME: Tape Machine
 // PTFX_AUTHOR: frognerboy
-// PTFX_FLAGS: EFFECT, STEREO
+// PTFX_FLAGS: EFFECT, STEREO, MONO_ONCE
 // PTFX_SCRATCH: 65536
 
 // Analog tape: record equaliser, magnetic hysteresis at 8 x 44.1 kHz, playback head and transport.
@@ -63,6 +63,7 @@ static const PtfxHostApi* s_host = 0;
 static Channel* s_ch = 0;
 static float s_param[8];
 static uint8_t s_dirty = 1u;
+static uint8_t s_is_mono = 1u;
 static uint32_t s_pos = 0u, s_seed = 1u;
 static float s_wow, s_flut1, s_flut2, s_drift, s_drift_lp;
 
@@ -268,6 +269,7 @@ void plugin_init(void* scratch_mem, uint32_t scratch_size, const PtfxHostApi* ho
     s_seed = 1u;
     s_wow = s_flut1 = s_flut2 = s_drift = s_drift_lp = 0.0f;
     s_dirty = 1u;
+    s_is_mono = 1u;
 }
 
 void plugin_set_param(uint8_t index, float value) {
@@ -282,6 +284,14 @@ int32_t plugin_process_block(const int16_t** in, int16_t** out, uint32_t samples
     if (!out || !out[0] || !s_ch) return 0;
     if (nch == 2u && !out[1]) nch = 1u;
     if (s_dirty) update();
+
+    // While both sides are the same, one is enough. Hiss is different on both sides.
+    if (s_is_mono && (s_hiss > 0.0f || (in && in[1] && in[1] != in[0]))) {
+        s_is_mono = 0u;
+        s_host->memcpy(&s_ch[1], &s_ch[0], sizeof(Channel));
+    }
+    const int is_copied = s_is_mono && nch == 2u;
+    if (is_copied) nch = 1u;
 
     for (uint32_t i = 0u; i < samples; i++) {
         float back = 0.0f;
@@ -316,5 +326,6 @@ int32_t plugin_process_block(const int16_t** in, int16_t** out, uint32_t samples
         }
         s_pos++;
     }
+    if (is_copied) s_host->memcpy(out[1], out[0], samples * sizeof(int16_t));
     return (int32_t)samples;
 }

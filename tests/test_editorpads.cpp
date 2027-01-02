@@ -1,6 +1,7 @@
 // The pads on the screen of a Sample Editor effect: they play the preview, also while it is being made
 #include "FakeTimer.h"
 #include "Platform.h"
+#include <algorithm>
 #include <map>
 #include <tuple>
 #include <string>
@@ -150,6 +151,41 @@ int main()
     finish();
     CHECK(notes.size() == 1 && notes[0].note == 78 && notes[0].source == INTERFACE_BUTTON_PREVIEW && notes[0].length == 60000);
     CHECK(pads != nullptr && button[interfaceButton6] != nullptr && e.playingInProgress); // the pads go on, too
+
+    printf("A mono sample is given to an effect that can use it with one pointer for both sides\n");
+    {
+        static std::vector<int> isOne;
+        const auto look = [](const int16_t** in, int16_t** out, uint32_t n, uint8_t channels) -> int32_t
+        {
+            isOne.push_back(in[0] == in[1]);
+            return process(in, out, n, channels);
+        };
+        const auto run = [&](uint16_t flags, int differsAt)
+        {
+            static int16_t other[60000];
+            memcpy(other, source, sizeof(other));
+            if (differsAt >= 0) other[differsAt] ^= 1;
+            mtProject.sampleMemory[0].address[1] = other;
+            header.flags = flags;
+            sampleEditorModular.configurePlugin(header, nullptr, 0, nullptr, nullptr, nullptr, look);
+            sampleEditorModular.clearLoadedData();
+            reset();
+            isOne.clear();
+            e.playingInProgress = 0;
+            button[interfaceButton6]();
+            finish();
+            bool isOther = true;
+            for (int i = 0; i < 60000; i++) isOther &= sampleEditorModular.processed[1].selection.addr[i] == (int16_t)-other[i];
+            return isOther && isRight();
+        };
+        CHECK(run(PTFX_FLAG_STEREO | PTFX_FLAG_MONO_ONCE, -1) && std::count(isOne.begin(), isOne.end(), 1) == (int)isOne.size());
+        CHECK(run(PTFX_FLAG_STEREO, -1) && std::count(isOne.begin(), isOne.end(), 1) == 0);
+        CHECK(run(PTFX_FLAG_STEREO | PTFX_FLAG_MONO_ONCE, 30000)); // the same again behind it, but not for the effect
+        CHECK(isOne.front() == 1 && isOne.back() == 0 && std::is_sorted(isOne.rbegin(), isOne.rend()));
+        mtProject.sampleMemory[0].address[1] = source;
+        sampleEditorModular.configurePlugin(header, nullptr, 0, nullptr, nullptr, nullptr, process);
+        sampleEditorModular.clearLoadedData();
+    }
 
     printf("The Preview button as before\n");
     e.playingInProgress = 0;

@@ -60,9 +60,7 @@ SD Card Root/
     ├── analog_kick_gen.ptfx
     ├── chiptune_gen.ptfx
     ├── cross_mod.ptfx
-    ├── haas.ptfx
     ├── multimode_filter.ptfx
-    ├── stereo_delay.ptfx
     └── stereo_to_mono.ptfx
 ```
 
@@ -78,7 +76,6 @@ All plugins in [`editor-fx-sdk/effects/`](../editor-fx-sdk/effects) can be compi
 | [`analog_kick_gen.c`](../editor-fx-sdk/effects/analog_kick_gen.c)   | `Analog Kick Gen`    | `GENERATOR`                 | `0 B`       | `TopFreq` (`60–250 Hz`), `SubFreq` (`30–80 Hz`), `Decay` (`100–900 ms`), `Click` (`0.0–1.0`). Synthesizes analog-style kick drums onto any slot.                                                                                                                |
 | [`chiptune_gen.c`](../editor-fx-sdk/effects/chiptune_gen.c)         | `Chiptune Voice Gen` | `GENERATOR`                 | `0 B`       | `Voice` (List: `Kick\|Snare\|HiHat\|Pulse12\|Pulse25\|Pulse50\|Triangle\|NESNoise`), `Note` (`24–84 st`), `Arp` (List), `Speed` (`10–60 Hz`), `Decay` (`30–1500 ms`), `Sweep` (`-24..+24 st`), `Crush` (List), `Length` (List: `DecayLen\|SingleCyc`).          |
 | [`cross_mod.c`](../editor-fx-sdk/effects/cross_mod.c)               | `Sample Cross-Mod`   | `EFFECT \| STEREO`          | `0 B`       | `Mod WAV` (File `.wav`), `Mode` (List: `Layer Mix\|Ring Mod\|FM Scrub\|Amp Follow\|Sidechain`), `Pitch` (`-24..+24 st`), `Mix` (`0–100 %`). Cross-modulates or layers the sample with a secondary `.wav` file from SD.                                          |
-| [`haas.c`](../editor-fx-sdk/effects/haas.c)                         | `Haas Effect`        | `EFFECT \| STEREO`          | `8,820 B`   | `Delay` (`1–100 ms`, default `10 ms`), `Chan` (List: `Left\|Right`). Psychoacoustic stereo Haas widener delaying L or R channel with appended tail fade-out.                                                                                                    |
 | [`multimode_filter.c`](../editor-fx-sdk/effects/multimode_filter.c) | `Multi-Mode Filter`  | `EFFECT \| STEREO`          | `0 B`       | `Mode` (List: `LPF 24dB\|LPF 12dB\|BPF 12dB\|HPF 12dB\|Notch\|Peak`), `Cutoff` (`40–16000 Hz`), `Reso` (`0–95 %`), `Drive` (List: `Clean\|SoftSat\|WarmTube\|HardClip\|Foldback`). Zero-delay feedback Cytomic SVF filter.                                      |
 | [`echo_machine.c`](../editor-fx-sdk/effects/echo_machine.c) | `Echo Machine` | `EFFECT \| STEREO` | `374,000 B` | `Style` (List: `Studio\|Tape\|Worn Tape\|Tube\|Analog\|Lo-Fi\|Phone\|Diffuse`), `Sync` (List: `Time` or a note), `Time` (`5–2000 ms`), `BPM`, `Fdbk` (`0–120 %`, never runs away), `Mix`, `Mode` (List: `Single\|Wide\|Dual 3:4\|PingPong`), `Tail`, `Drive`, `Wobble`, `LowCut`, `HighCut`. Filters, saturation and wobble are inside the loop. |
 | [`micro_shift.c`](../editor-fx-sdk/effects/micro_shift.c) | `Micro Shift Width` | `EFFECT \| STEREO` | `66,000 B` | `Style` (List: `Tight\|Moving\|Wide`), `Detune`, `Delay` (`0–200 %`), `Focus` (`20–4000 Hz`, below it nothing changes), `Mix`, `Warmth`, `Source` (List: `Each Side\|Mono`), `Tail`. One side a few cents lower, the other higher. |
@@ -87,7 +84,6 @@ All plugins in [`editor-fx-sdk/effects/`](../editor-fx-sdk/effects) can be compi
 | [`tape_machine.c`](../editor-fx-sdk/effects/tape_machine.c) | `Tape Machine` | `EFFECT \| STEREO` | `65,536 B` | `Drive`, `Speed`, `Tone`, `Mix`, `Bias`, `Wobble`, `Hiss`, `Output`. Analog tape. |
 | [`vinyl_record.c`](../editor-fx-sdk/effects/vinyl_record.c) | `Vinyl Record` | `EFFECT \| STEREO` | `232,000 B` | `Speed` (List: `33 LP\|45 Single\|78`), `Record` (List: `Lacquer\|Vinyl\|Worn\|Shellac`), `Needle` (List: `Studio\|Club\|Home\|Crystal`), `Inside` (how far in the groove is), `Warp`, `Crackle`, `Surface`, `Rumble`, `Drive`, `Width`, `SpinUp`, `Output`. The pitch goes up and down once in each turn, and scratches come round with it. |
 | [`speech_gen.c`](../editor-fx-sdk/effects/speech_gen.c)             | `Speech Gen`         | `GENERATOR`                 | `16,384 B`  | `Text` (`PARAM_TEXT`), `Voice` (`Male\|Female`), `Mode` (`Natural\|Robot\|Whisper`), `Pitch` (`65–320 Hz`), `Speed` (`40–400 WPM`), `Mouth` (`50–200 %`), `Throat` (`50–200 %`), `Grime` (`Clean\|Amiga 8b\|Lo-Fi`). Formant speech synthesizer (Amiga homage). |
-| [`echo_machine.c`](../editor-fx-sdk/effects/echo_machine.c)         | `Stereo Delay`       | `EFFECT \| STEREO`          | `176,404 B` | `Time` (`10–1000 ms`), `Fdbk` (`0–95 %`), `Mix` (`0–100 %`), `Tail` (List: `Ring Out\|Cut Off`). Stereo delay line with optional tail ring-out.                                                                                                                 |
 | [`stereo_to_mono.c`](../editor-fx-sdk/effects/stereo_to_mono.c)     | `Stereo to Mono`     | `STEREO \| CONVERT_TO_MONO` | `0 B`       | `Source` (List: `Merge L+R\|Left Only\|Right Only\|Side L-R`), `Gain` (`-12.0 to +6.0 dB`). Converts a stereo sample into a true mono sample, reclaiming 50% sample RAM.                                                                     |
 
 ---
@@ -201,7 +197,7 @@ int32_t plugin_process_block(const int16_t** in, int16_t** out, uint32_t samples
 | Directive | Max Length / Limit | Description |
 | :--- | :--- | :--- |
 | `// PTFX_NAME:` | 31 ASCII chars | Display name shown in the Sample Editor effect list and title bar. |
-| `// PTFX_FLAGS:` | Comma/pipe list | Combination of `EFFECT`, `GENERATOR`, `STEREO`, `WAVETABLE`, `CONVERT_TO_MONO`, `IMX_ONLY`. |
+| `// PTFX_FLAGS:` | Comma/pipe list | Combination of `EFFECT`, `GENERATOR`, `STEREO`, `WAVETABLE`, `CONVERT_TO_MONO`, `IMX_ONLY`, `MONO_ONCE`. |
 | `// PTFX_SCRATCH:` | Up to `384 KB` (`393,216 B`) | Working scratch RAM size in bytes requested by the plugin (pre-zeroed `[128 KB .. 512 KB]` region before `plugin_init`). |
 | `// PTFX_AUTHOR:` | 15 ASCII chars | Optional author handle or credit stored in the header. |
 
@@ -215,6 +211,7 @@ int32_t plugin_process_block(const int16_t** in, int16_t** out, uint32_t samples
 | `WAVETABLE` | `PTFX_FLAG_WAVETABLE` (`0x0004`) | Automatically sets `instrument.playMode = playModeWavetable` when committed. |
 | `CONVERT_TO_MONO` | `PTFX_FLAG_CONVERT_TO_MONO` (`0x0008`) | Signals `cSampleEditor::isCurrentSampleStereo()` to export only the Left channel (`memoryAddressR = memoryAddressL`) when saving back to project sample memory, reclaiming 50% sample RAM. |
 | `IMX_ONLY` | `PTFX_FLAG_IMX_ONLY` (`0x0010`) | Requires Cortex-M7 speeds or `> 32 KB` code/BSS size; blocked from executing on Original Tracker (`MK66`). |
+| `MONO_ONCE` | `PTFX_FLAG_MONO_ONCE` (`0x0020`) | For effects that take time: as long as both sides of the sample are the same, `in[1]` is the same pointer as `in[0]`, so one side can be calculated and copied to the other. Once they differ, `in[1]` is never the same again: copy the state of the first side to the second then. Older firmware ignores the flag and always gives two pointers. |
 
 ---
 

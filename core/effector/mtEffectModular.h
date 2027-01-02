@@ -54,6 +54,7 @@ class mtEffectModular : public mtEffect
     uint32_t m_length = 0;
     uint32_t m_processedSamples = 0;
     bool     m_state = false;
+    bool     m_isMono = false; // so far, both sides are the same
     float    m_paramValues[12] = { 0.0f };
     const int16_t* m_srcAddr[kChannels] = { nullptr };
     int16_t*       m_dstAddr[kChannels] = { nullptr };

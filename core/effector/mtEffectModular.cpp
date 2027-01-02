@@ -149,6 +149,7 @@ bool mtEffectModular::startProcess()
     m_blockSize = kMinBlock;
     m_halfBlockMicros = 0;
     m_state = true;
+    m_isMono = kChannels == 2 && (m_flags & PTFX_FLAG_MONO_ONCE) != 0;
 
     for (int ch = 0; ch < kChannels; ch++)
     {
@@ -212,6 +213,12 @@ int32_t mtEffectModular::processBlock()
                                         ? confirmed[ch].selection.addr
                                         : confirmed[0].selection.addr;
                 inPtrs[ch] = base + inOffset;
+            }
+            // A mono sample is here twice. Which samples are mono is not known after an effect, so look.
+            m_isMono = m_isMono && memcmp(inPtrs[0], inPtrs[1], blockSize * sizeof(int16_t)) == 0;
+            if (m_isMono)
+            {
+                inPtrs[1] = inPtrs[0];
             }
         }
     }
