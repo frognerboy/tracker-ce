@@ -362,11 +362,17 @@ const char* PtfxLoader::getSelectedFilePath(uint8_t paramIndex)
     return s_selectedFilePaths[paramIndex];
 }
 
-void PtfxLoader::clearSelectedFiles()
+void PtfxLoader::clearSelectedFiles(uint16_t kept)
 {
     s_secondarySampleFrames = 0;
     s_secondarySampleChannels = 0;
-    memset(s_selectedFilePaths, 0, sizeof(s_selectedFilePaths));
+    for (uint8_t i = 0; i < 12; i++)
+    {
+        if (!(kept >> i & 1))
+        {
+            setSelectedFilePath(i, nullptr);
+        }
+    }
 }
 
 uint8_t* PtfxLoader::getCodeBuffer()

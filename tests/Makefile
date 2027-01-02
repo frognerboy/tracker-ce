@@ -31,7 +31,7 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit interface/songEditor/fS
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects $(BUILD)/test_slices $(BUILD)/test_headphones $(BUILD)/test_filepads $(BUILD)/test_load $(BUILD)/test_drift $(BUILD)/test_themes
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects $(BUILD)/test_slices $(BUILD)/test_headphones $(BUILD)/test_filepads $(BUILD)/test_load $(BUILD)/test_drift $(BUILD)/test_themes $(BUILD)/test_effectpresets
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
@@ -47,6 +47,7 @@ test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tr
 	$(BUILD)/test_load
 	$(BUILD)/test_drift
 	$(BUILD)/test_themes $(ROOT)/sd-card/System/Themes/*.json
+	$(BUILD)/test_effectpresets $(ROOT)/sd-card/System/Effects/Presets/*/*.ptp
 	$(BUILD)/test_tape
 	$(BUILD)/test_perform
 	$(BUILD)/test_keys
@@ -204,7 +205,17 @@ EFFECT_echo := echo_machine
 EFFECT_shift := micro_shift
 EFFECT_robot := robot_voice
 EFFECT_vinyl := vinyl_record
+EFFECT_filter := multimode_filter
+EFFECT_tape := tape_machine
+EFFECT_transient := transient_shaper
+EFFECT_kick := analog_kick_gen
+EFFECT_chip := chiptune_gen
+EFFECT_speech := speech_gen
+EFFECT_waves := wave_maker
 $(BUILD)/test_effects: test_effects.cpp $(BUILD)/effect_echo.o $(BUILD)/effect_shift.o $(BUILD)/effect_robot.o $(BUILD)/effect_vinyl.o
+	$(CXX) -m32 -std=gnu++20 -O1 -g -w -I$(SDK) -o $@ $^
+
+$(BUILD)/test_effectpresets: test_effectpresets.cpp $(patsubst %,$(BUILD)/effect_%.o,echo shift robot vinyl filter tape transient kick chip speech waves)
 	$(CXX) -m32 -std=gnu++20 -O1 -g -w -I$(SDK) -o $@ $^
 
 TAKE_SRCS := $(SAVE_SRCS) FileManager/songTake interface/songEditor/songRecorder

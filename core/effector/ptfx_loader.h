@@ -23,7 +23,7 @@ public:
     static const int16_t* getSecondarySample(uint32_t* outFrames, uint8_t* outChannels);
     static void setSelectedFilePath(uint8_t paramIndex, const char* filepath);
     static const char* getSelectedFilePath(uint8_t paramIndex);
-    static void clearSelectedFiles();
+    static void clearSelectedFiles(uint16_t kept = 0); // bits: these stay
 
     static void syncInstructionCache(void* addr, uint32_t size);
 

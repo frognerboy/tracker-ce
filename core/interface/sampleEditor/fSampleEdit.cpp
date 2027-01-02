@@ -2617,7 +2617,13 @@ static PresetReadResult readModularPreset(const std::string& path, PtfxPresetFil
         return PresetReadResult::kWrongPlugin;
     }
 
-    PtfxLoader::clearSelectedFiles();
+    // A preset without a text leaves the one that is there.
+    uint16_t texts = 0;
+    for (int i = 0; i < 12; i++)
+    {
+        texts |= (PtfxManager::getActiveHeader().params[i].display_type == PARAM_TEXT) << i;
+    }
+    PtfxLoader::clearSelectedFiles(texts);
     for (uint8_t i = 0; i < 12; i++)
     {
         if ((hdr.fileMask & (1u << i)) != 0)
