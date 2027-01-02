@@ -2,6 +2,11 @@
 #define LIBS_AUDIO_EFFECT_SHORTDELAY_H_
 #include "AudioStream.h"
 
+#if !defined(PLATFORM_IMX) && !defined(ONLY_CLASSIC_DELAY)
+#define HAS_STUDIO_DELAY
+#include "studio_delay.h"
+#endif
+
 constexpr uint8_t MAX_SHORT_DELAY_VOICES = 12;
 constexpr uint16_t MAX_SHORT_DELAY_TIME = 3500;
 constexpr uint32_t MAX_DELAYLINE_LENGTH = 262144;
@@ -32,14 +37,38 @@ class AudioEffectShortDelay : public AudioStream
     virtual void update(void);
     bool process(int16_t input[], int16_t outputLeft[], int16_t outputRight[], int sampleCount);
     void clear();
+#ifdef HAS_STUDIO_DELAY
+    // From the main loop: the other styles of the delay
+    void setStudio(const StudioDelay::Settings& settings)
+    {
+        studio.set(settings);
+        isStudioWanted = true;
+    }
+    void setClassic() { isStudioWanted = false; }
+    void setFreeze(bool isOn) { studio.setFreeze(isOn && isStudioWanted); }
+    bool isFrozen() const { return studio.isFrozen(); }
+#endif
     void blockUpdate();
     void unblockUpdate();
     bool isSilent() const
     {
+#ifdef HAS_STUDIO_DELAY
+        if (isStudio)
+        {
+            return studio.isResting();
+        }
+#endif
         return silentSamplesCount >= timeInSamples;
     }
 
   private:
+#ifdef HAS_STUDIO_DELAY
+    StudioDelay studio; // in the first two of the three lines
+    volatile bool isStudioWanted = false;
+    bool isStudio = false, isBack = false; // isBack: the classic one begins again
+    bool updateStudio();
+    void forgetLines();
+#endif
     struct FilterCoeffs
     {
         int32_t a0;

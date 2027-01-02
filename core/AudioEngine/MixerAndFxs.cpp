@@ -23,6 +23,8 @@ MixerAndFxs<voicesCount>::MixerAndFxs()
         reverbRight.gain(input, 0.0f);
     }
     connections.push_back(new AudioConnection(&reverbRight, 0, &polyverb, 2));
+    connections.push_back(new AudioConnection(&shortDelay, 0, &polyverb, 3));
+    connections.push_back(new AudioConnection(&shortDelay, 1, &polyverb, 4));
 #endif
     connections.push_back(new AudioConnection(&preFxMixer[FxType::kDelay], &shortDelay));
 

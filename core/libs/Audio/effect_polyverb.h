@@ -49,6 +49,8 @@ class AudioEffectPolyverb : public AudioStream
         isStudioWanted = true;
     }
     void setClassic() { isStudioWanted = false; }
+    // How much of the delay goes in as well, 0 to 1. Its two sides are the last two inputs.
+    void setDelaySend(float gain) { delaySend = (int32_t)(gain * 65536.0f); }
 #endif
 
     void blockUpdate()
@@ -65,13 +67,15 @@ class AudioEffectPolyverb : public AudioStream
 
   private:
 #ifdef HAS_STUDIO_REVERB
-    static constexpr int kInputs = 3;
+    static constexpr int kInputs = 5;
     audio_block_t* inputQueueArray[kInputs];
     StudioReverb studio;
     volatile bool isStudioWanted = false, isStereoIn = false;
     bool isStudio = false, isBack = false; // isBack: the classic one begins again
     int classicToClear = 0; // samples of its two buffers, after it was left
-    bool updateStudio();
+    bool updateStudio(audio_block_t* delay[2]);
+    volatile int32_t delaySend = 0;
+    void addDelay(int16_t* data, audio_block_t* const delay[2], bool isMono, int side) const;
 #else
     static constexpr int kInputs = 2;
     audio_block_t* inputQueueArray[kInputs];

@@ -1082,6 +1082,14 @@ enum TapeParameter : uint8_t
     kReverbLowCut,
     kReverbHighCut,
     kReverbIsMono,
+    kDelayType, // 0 = the classic one
+    kDelayLowCut,
+    kDelayWow,
+    kDelayDrive,
+    kDelayWidth,
+    kDelayRight, // see StudioDelay::getRight()
+    kDelayDucking,
+    kDelayReverb, // the send to the reverb, of all styles
     kTapeParametersCount
 };
 enum ConsoleSplit : uint8_t
@@ -1169,6 +1177,15 @@ inline constexpr TapeRange kTapeRanges[kTapeParametersCount] = {
     { 0, 5, 0 },    // low cut
     { 0, 5, 0 },    // high cut
     { 0, 1, 0 },    // its input: stereo, mono
+
+    { 0, 3, 0 },      // delay: classic, digital, tape, bucket brigade
+    { 0, 5, 0 },      // low cut
+    { 0, 100, 0 },    // wow
+    { 0, 100, 0 },    // drive
+    { 0, 100, 100 },  // width
+    { 0, 8, 4 },      // time of the right side
+    { 0, 100, 0 },    // ducking
+    { 0, 100, 0 },    // send to the reverb
 };
 
 // A slot of the song that plays its pattern only from one step to another, both included

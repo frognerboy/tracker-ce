@@ -235,6 +235,7 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
     refreshConsole();
     refreshCompressor();
     refreshReverb();
+    refreshDelayStyle();
 
     codec->setMasterVolume(mtConfig.audioCodecConfig.volume / 100.0f);
     setPreviewVolume(mtConfig.general.previewVolume);
@@ -854,6 +855,7 @@ void audioEngine::refreshTrackVolume()
 }
 void audioEngine::refreshReverbVolume()
 {
+    refreshDelayStyle();
     for (uint8_t track = 0; track < 8; track++)
     {
         instrumentPlayer[track].setRefreshBit(REVERB_SEND_MASK);
@@ -1715,6 +1717,39 @@ void audioEngine::refreshReverb()
         }
         refreshLineInStreamReverbSend();
     }
+#endif
+}
+
+// The style of the delay, and its send to the reverb. The time, the feedback and the filter are for all styles.
+void audioEngine::refreshDelayStyle()
+{
+#ifdef HAS_STUDIO_DELAY
+    if (delay == nullptr || polyverb == nullptr)
+    {
+        return; // not there yet
+    }
+    const auto value = [](TapeParameter parameter) { return mtProject.values.getTape(parameter); };
+    const int type = value(kDelayType);
+    if (type != 0)
+    {
+        StudioDelay::Settings settings;
+        settings.style = type - 1;
+        settings.lowCut = value(kDelayLowCut);
+        settings.wow = value(kDelayWow);
+        settings.drive = value(kDelayDrive);
+        settings.width = value(kDelayWidth);
+        settings.right = value(kDelayRight);
+        settings.ducking = value(kDelayDucking);
+        delay->setStudio(settings);
+    }
+    else
+    {
+        delay->setFreeze(false);
+        delay->setClassic();
+    }
+    polyverb->setDelaySend(mtProject.values.reverbMute ? 0.0f
+                                                       : sendsAmpLogValues[value(kDelayReverb)] *
+                                                           mixAmpLogValues[mtProject.values.reverbVolume]);
 #endif
 }
 

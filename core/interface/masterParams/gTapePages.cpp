@@ -1,9 +1,10 @@
-// The pages behind Tape and Wobble on the Master screen, Console on its EQ page, Style on its Reverb page
-// and Bus Comp on its Limiter page. One table says which knob is where.
+// The pages behind Tape and Wobble on the Master screen, Console on its EQ page, Style on its Reverb page,
+// More on its Delay page and Bus Comp on its Limiter page. One table says which knob is where.
 #include "masterParams.h"
 #include "fileManager.h"
 #include "mtAudioEngine.h"
 #include "studio_reverb.h"
+#include "studio_delay.h"
 
 static cMasterParams* const MP = &masterParams;
 
@@ -34,6 +35,9 @@ enum class Unit : uint8_t
     kReverbLowCut,
     kReverbHighCut,
     kReverbInput,
+    kDelayName,
+    kRightTime,
+    kFreeze, // of the delay. Not in the project
     kHalfDecibel,
     kFrequency,
     kChannels // both sides together, or the one that the knobs are for
@@ -148,6 +152,22 @@ constexpr Page kPages[] = {
       { { "Mod Rate", kReverbModRate, Unit::kNumber },
         { "Mod Depth", kReverbModDepth, Unit::kNumber },
         { "Input", kReverbIsMono, Unit::kReverbInput } } },
+    { "Delay Style 1/2",
+      7,
+      cMasterParams::kDelayMoreScreen,
+      0,
+      { { "Style", kDelayType, Unit::kDelayName },
+        { "Low Cut", kDelayLowCut, Unit::kReverbLowCut },
+        { "Wow", kDelayWow, Unit::kOnOff },
+        { "Drive", kDelayDrive, Unit::kOnOff },
+        { "Width", kDelayWidth, Unit::kPercent },
+        { "Right", kDelayRight, Unit::kRightTime },
+        { "Ducking", kDelayDucking, Unit::kOnOff } } },
+    { "Delay Style 2/2",
+      2,
+      0,
+      cMasterParams::kDelayStyleScreen,
+      { { "To Reverb", kDelayReverb, Unit::kOnOff }, { "Freeze", kDelayType, Unit::kFreeze } } },
 };
 const Page& getPage(uint8_t screen)
 {
@@ -208,6 +228,12 @@ const char* const kReverbColourNames[] = { "1970s", "1980s", "Clean" };
 const char* const kReverbLowCutNames[] = { "Off", "60 Hz", "120 Hz", "200 Hz", "350 Hz", "600 Hz" };
 const char* const kReverbHighCutNames[] = { "Off", "12 kHz", "8 kHz", "6 kHz", "4 kHz", "2.5 kHz" };
 const char* const kReverbInputNames[] = { "Stereo", "Mono" };
+const char* const kDelayNames[] = { "Classic", "Digital", "Tape", "Bucket" };
+const char* const kRightNames[] = { "x 1/4", "x 1/3", "x 1/2", "x 3/4", "Same", "x 4/3", "x 3/2", "x 2", "x 3" };
+const char* const kOffOnNames[] = { "Off", "On" };
+static_assert(std::size(kDelayNames) == 1 + StudioDelay::kStyles);
+static_assert(std::size(kRightNames) == StudioDelay::kRights);
+static_assert(std::size(kReverbLowCutNames) == StudioDelay::kLowCuts); // the same ones
 static_assert(std::size(kReverbNames) == 1 + StudioReverb::kTypes);
 static_assert(std::size(kReverbColourNames) == StudioReverb::kColours);
 static_assert(std::size(kReverbLowCutNames) == StudioReverb::kLowCuts);
@@ -236,6 +262,8 @@ const char* const* getNames(Unit unit)
         case Unit::kReverbLowCut: return kReverbLowCutNames;
         case Unit::kReverbHighCut: return kReverbHighCutNames;
         case Unit::kReverbInput: return kReverbInputNames;
+        case Unit::kDelayName: return kDelayNames;
+        case Unit::kRightTime: return kRightNames;
         default: return nullptr;
     }
 }
@@ -254,6 +282,20 @@ void writeSeconds(char* text, int decay)
     const int hundredths = (int)(StudioReverb::getSeconds(settings) * 100.0f + 0.5f);
     hundredths < 1000 ? sprintf(text, "%d.%02d s", hundredths / 100, hundredths % 100)
                       : sprintf(text, "%d.%d s", hundredths / 100, hundredths % 100 / 10);
+}
+bool isFrozen()
+{
+#ifdef HAS_STUDIO_DELAY
+    return engine.getMixerAndFx()->getDelay()->isFrozen();
+#else
+    return false;
+#endif
+}
+void setFreeze(bool isOn)
+{
+#ifdef HAS_STUDIO_DELAY
+    engine.getMixerAndFx()->getDelay()->setFreeze(isOn); // nothing in the classic one
+#endif
 }
 const char* const kChannelNames[] = { "Stereo", "Middle", "Sides" };
 
@@ -317,6 +359,11 @@ void cMasterParams::showTape()
 
     display.setControlText2(label[6], tapeVal[6]);
     display.refreshControl(label[6]);
+}
+
+const char* cMasterParams::getDelayName() const
+{
+    return kDelayNames[mtProject.values.getTape(kDelayType)];
 }
 
 const char* cMasterParams::getReverbName() const
@@ -521,6 +568,7 @@ void cMasterParams::showTapeValue(int column)
     const Knob& knob = getPage(tapeScreen).knobs[column];
     int value = mtProject.values.getTape(getParameter(knob));
     char* text = tapeVal[column];
+    const TapeRange& range = kTapeRanges[knob.parameter];
 
     switch (knob.unit)
     {
@@ -561,11 +609,17 @@ void cMasterParams::showTapeValue(int column)
         case Unit::kReverbColourName:
         case Unit::kReverbLowCut:
         case Unit::kReverbHighCut:
-        case Unit::kReverbInput: strcpy(text, getNames(knob.unit)[value]); break;
+        case Unit::kReverbInput:
+        case Unit::kDelayName:
+        case Unit::kRightTime: strcpy(text, getNames(knob.unit)[value]); break;
         case Unit::kSeconds: writeSeconds(text, value); break;
         case Unit::kChannels:
             value = getChannels();
             strcpy(text, kChannelNames[value]);
+            break;
+        case Unit::kFreeze:
+            value = isFrozen() ? range.max : 0;
+            strcpy(text, kOffOnNames[isFrozen()]);
             break;
         case Unit::kHalfDecibel:
             sprintf(text,
@@ -593,7 +647,6 @@ void cMasterParams::showTapeValue(int column)
         }
     }
 
-    const TapeRange& range = kTapeRanges[knob.parameter];
     const int position = (value - range.min) * 100 / (range.max - range.min);
     if (knob.marks != nullptr)
     {
@@ -617,7 +670,11 @@ void cMasterParams::refreshTapeFrame()
 static void setValue(TapeParameter parameter, int value)
 {
     mtProject.values.setTape(parameter, value);
-    if (parameter >= kReverbType)
+    if (parameter >= kDelayType)
+    {
+        engine.refreshDelayStyle();
+    }
+    else if (parameter >= kReverbType)
     {
         engine.refreshReverb();
     }
@@ -681,9 +738,15 @@ void cMasterParams::changeTapeValue(int value, bool isWheel)
         showAllTapeValues();
         return;
     }
+    if (knob.unit == Unit::kFreeze)
+    {
+        setFreeze(value > 0);
+        showTapeValue(column);
+        return;
+    }
     const TapeRange& range = kTapeRanges[knob.parameter];
     // A few names or frequencies: one at a time
-    if (knob.unit != Unit::kList && range.max - range.min <= 5 && value != 0)
+    if (knob.unit != Unit::kList && (range.max - range.min <= 5 || getNames(knob.unit) != nullptr) && value != 0)
     {
         value = value > 0 ? 1 : -1;
     }
@@ -702,6 +765,12 @@ void cMasterParams::setDefaultTapeValue()
         showAllTapeValues();
         return;
     }
+    if (knob.unit == Unit::kFreeze)
+    {
+        setFreeze(false);
+        showTapeValue(column);
+        return;
+    }
     const TapeParameter parameter = getParameter(knob);
     setValue(parameter, kTapeRanges[parameter].standard);
     showChangedTapeValue(column);
@@ -715,6 +784,11 @@ void cMasterParams::selectTapeColumn(uint8_t column)
         // Pressed again: the next line, as in the other lists
         const int value = mtProject.values.getTape(knob.parameter);
         setValue(knob.parameter, value < kTapeRanges[knob.parameter].max ? value + 1 : 0);
+        showTapeValue(column);
+    }
+    else if (column == selectedPlaceTape[tapeScreen] && knob.unit == Unit::kFreeze)
+    {
+        setFreeze(!isFrozen());
         showTapeValue(column);
     }
     else if (column == selectedPlaceTape[tapeScreen] &&

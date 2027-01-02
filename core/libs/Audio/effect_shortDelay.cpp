@@ -6,6 +6,14 @@
 
 static int16_t zeroblock[AUDIO_BLOCK_SAMPLES] = {};
 
+#ifdef HAS_STUDIO_DELAY
+static void fadeOut(int16_t* block)
+{
+    for (int n = 0; n < AUDIO_BLOCK_SAMPLES; n++)
+        block[n] = block[n] * (AUDIO_BLOCK_SAMPLES - 1 - n) / AUDIO_BLOCK_SAMPLES;
+}
+#endif
+
 const float tempoSyncRatesShortDelay[19] = {
     8,        6,    4,      3,        2,     1.5,      1,      0.75,     0.5,     0.375,
     0.333333, 0.25, 0.1875, 0.166667, 0.125, 0.083333, 0.0625, 0.041667, 0.03125,
@@ -35,6 +43,10 @@ AUDIO_CORE_FLASH void AudioEffectShortDelay::setBuffer(int16_t* buffer)
     pingpongDelaylineRight = &buffer[0];
     pingpongDelaylineLeft = &buffer[MAX_DELAYLINE_LENGTH];
     monoDelayline = &buffer[2 * MAX_DELAYLINE_LENGTH];
+#ifdef HAS_STUDIO_DELAY
+    static_assert(StudioDelay::kLineLength == MAX_DELAYLINE_LENGTH);
+    studio.setMemory(buffer);
+#endif
 
     clear();
 }
@@ -97,6 +109,9 @@ AUDIO_CORE_FLASH void AudioEffectShortDelay::setSyncEnable(bool syncEnabled)
 
 AUDIO_CORE_FLASH void AudioEffectShortDelay::setFilterFrequency(float frequency)
 {
+#ifdef HAS_STUDIO_DELAY
+    studio.setFilter(frequency);
+#endif
     float Qc = 2 * M_PI * frequency / 44100.0f;
     float y = (cosf(Qc) / (1 + sinf(Qc)));
 
@@ -138,6 +153,11 @@ AUDIO_CORE_FLASH void AudioEffectShortDelay::clear()
     memset(pingpongDelaylineRight, 0, MAX_DELAYLINE_LENGTH * sizeof(int16_t));
     memset(pingpongDelaylineLeft, 0, MAX_DELAYLINE_LENGTH * sizeof(int16_t));
     memset(monoDelayline, 0, MAX_DELAYLINE_LENGTH * sizeof(int16_t));
+#ifdef HAS_STUDIO_DELAY
+    studio.restart();
+    isStudio = isStudioWanted;
+    isBack = false;
+#endif
     //    AudioInterrupts();
     unblockUpdate();
 }
@@ -168,8 +188,83 @@ static bool isZeroOrMissing(const audio_block_t* block)
 }
 #endif
 
+#ifdef HAS_STUDIO_DELAY
+// The other styles were in the lines: nothing in them is for the classic one.
+AUDIO_CORE_FLASH void AudioEffectShortDelay::forgetLines()
+{
+    headIdx = 0;
+    lastFilterInLeft = lastFilterInRight = lastFilterInMono = 0;
+    lastFilterOutLeft = lastFilterOutRight = lastFilterOutMono = 0;
+    silentSamplesCount = MAX_DELAYLINE_LENGTH;
+#ifdef AUDIO_NULL_IS_SILENCE
+    quietSamplesCount = zeroedAllSamples = 0;
+#endif
+    ppLive = isPingpong != 0;
+    monoLive = !ppLive;
+    ppWeight = ppLive ? kFadeOne : 0;
+    ppDepth = monoDepth = 0;
+    ppSeed = monoSeed = 0;
+}
+
+// Returns true when it has done the block, and the classic delay has nothing to do.
+AUDIO_CORE_RAM bool AudioEffectShortDelay::updateStudio()
+{
+    if (!isStudio)
+    {
+        // With nothing to fade out it can change at once.
+        if (!isStudioWanted || !isSilent())
+        {
+            return false;
+        }
+        isStudio = true;
+        studio.restart();
+    }
+    audio_block_t* const input = receiveReadOnly(0);
+    bool hasLeft = noRefresh || studio.isResting();
+    if (!noRefresh && (isStudioWanted || !hasLeft))
+    {
+        audio_block_t* const left = allocate();
+        audio_block_t* const right = allocate();
+        if (left != nullptr && right != nullptr)
+        {
+            const StudioDelay::Loop loop = { timeInSamples, feedback * (1.0f / 256.0f), isPingpong != 0 };
+            if (studio.process(input != nullptr ? input->data : zeroblock, left->data, right->data, loop))
+            {
+                if (!isStudioWanted)
+                {
+                    fadeOut(left->data);
+                    fadeOut(right->data);
+                }
+                transmit(right, 0);
+                transmit(left, 1);
+            }
+            hasLeft = true;
+        }
+        if (left != nullptr)
+            release(left);
+        if (right != nullptr)
+            release(right);
+    }
+    if (!isStudioWanted && hasLeft)
+    {
+        isStudio = false;
+        isBack = true;
+        forgetLines();
+    }
+    if (input != nullptr)
+        release(input);
+    return true;
+}
+#endif
+
 AUDIO_CORE_RAM void AudioEffectShortDelay::update(void)
 {
+#ifdef HAS_STUDIO_DELAY
+    if (updateStudio())
+    {
+        return;
+    }
+#endif
     audio_block_t* input;
     audio_block_t* outputLeft;
     audio_block_t* outputRight;
@@ -181,6 +276,9 @@ AUDIO_CORE_RAM void AudioEffectShortDelay::update(void)
         (lastFilterInRight | lastFilterInLeft | lastFilterInMono | lastFilterOutRight | lastFilterOutLeft | lastFilterOutMono) == 0 &&
         silentInput)
     {
+#ifdef HAS_STUDIO_DELAY
+        isBack = false;
+#endif
         syncIdleMode(isPingpong != 0);
         // Silent input, the last timeInSamples values written to the lines were zero (so the whole delay window is) and the filters are
         // at rest: delayed samples, filter outputs and the values to write are zero, as in every one of the 128 steps of process().
@@ -212,7 +310,18 @@ AUDIO_CORE_RAM void AudioEffectShortDelay::update(void)
     if (outputLeft != nullptr && outputRight != nullptr)
     {
 #ifdef AUDIO_NULL_IS_SILENCE
-        int16_t* const inputData = input != nullptr ? input->data : zeroblock;
+        int16_t* inputData = input != nullptr ? input->data : zeroblock;
+#ifdef HAS_STUDIO_DELAY
+        int16_t fading[AUDIO_BLOCK_SAMPLES];
+        if (isBack && input != nullptr)
+        {
+            // What goes in may have been sounding for long: without a step
+            for (int n = 0; n < AUDIO_BLOCK_SAMPLES; n++)
+                fading[n] = inputData[n] * n / AUDIO_BLOCK_SAMPLES;
+            inputData = fading;
+        }
+        isBack = false;
+#endif
         processed = silentInput
                       ? processBlock<true>(inputData, outputLeft->data, outputRight->data, AUDIO_BLOCK_SAMPLES)
                       : processBlock<false>(inputData, outputLeft->data, outputRight->data, AUDIO_BLOCK_SAMPLES);
@@ -224,6 +333,16 @@ AUDIO_CORE_RAM void AudioEffectShortDelay::update(void)
 #endif
     }
 
+#ifdef HAS_STUDIO_DELAY
+    if (isStudioWanted && processed)
+    {
+        // Its last block
+        fadeOut(outputLeft->data);
+        fadeOut(outputRight->data);
+        isStudio = true;
+        studio.restart();
+    }
+#endif
     if (outputRight != nullptr)
     {
         if (processed)

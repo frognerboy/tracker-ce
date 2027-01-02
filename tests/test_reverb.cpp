@@ -108,7 +108,7 @@ int main()
     source = new Wire;
     effect = new AudioEffectPolyverb;
     sink = new Wire;
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 5; i++) // the last two are the delay
         new AudioConnection(source, i, effect, i);
     for (int i = 0; i < 2; i++)
         new AudioConnection(effect, i, sink, i);
@@ -154,6 +154,8 @@ int main()
             memcpy(left, noise, sizeof(left));
             memcpy(right, noise, sizeof(left));
             reference.Process(left, right, AUDIO_BLOCK_SAMPLES);
+            source->send(other, 3); // without a send
+            source->send(other, 4);
             play(noise, other); // the third input is not for it
             isSame = isSame && !memcmp(left, out[0], sizeof(left)) && !memcmp(right, out[1], sizeof(left));
         }
@@ -258,6 +260,30 @@ int main()
         printf("  after 90 ms %.1f dB\n", now);
         CHECK(isSent && now > -50); // and there at once
     }
+
+    printf("The delay goes in as well\n");
+    for (int style : { -1, 0 })
+    {
+        style < 0 ? effect->setClassic() : effect->setStudio(settings(style, 30), true);
+        for (float gain : { 0.0f, 0.5f })
+        {
+            effect->setDelaySend(gain);
+            effect->reset();
+            for (int b = 0; b < 200; b++)
+            {
+                makeNoise(8000);
+                source->send(other, 3); // the right side
+                play(nullptr, nullptr);
+            }
+            double sides[2] = {};
+            for (int side = 0; side < 2; side++)
+                for (int x : out[side])
+                    sides[side] += x * x / 128.0;
+            printf("  send %.1f: %.0f %.0f\n", gain, sqrt(sides[0]), sqrt(sides[1]));
+            CHECK(gain == 0.0f ? !isSent : sides[0] > 10000 && sides[1] > 10000);
+        }
+    }
+    effect->setDelaySend(0.0f);
 
     printf("Any settings, as loud as can be\n");
     {

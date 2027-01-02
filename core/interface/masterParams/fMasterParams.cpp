@@ -54,6 +54,9 @@ static void functSelectDelayFeedback();
 static void functSelectDelayFilter();
 static void functDelayLineIn();
 static void functDelayCancel();
+#ifdef HAS_STUDIO_DELAY
+static void functDelayShift(uint8_t state);
+#endif
 // reverb
 static void functSwitchToReverbWindow();
 static void functSelectReverbSize();
@@ -1359,6 +1362,9 @@ void cMasterParams::switchToDelayScreen()
     ip->setButtonObj(interfaceButton5, buttonPress, functSelectDelayFilter);
     ip->setButtonObj(interfaceButton6, buttonPress, functDelayLineIn);
     ip->setButtonObj(interfaceButton7, buttonPress, functDelayCancel);
+#ifdef HAS_STUDIO_DELAY
+    ip->setButtonObj(interfaceButtonShift, functDelayShift);
+#endif
 
     keyboardManager.deactivateKeyboard();
 
@@ -1514,8 +1520,26 @@ static void functDelayLineIn()
     }
 }
 
+#ifdef HAS_STUDIO_DELAY
+// More goes to the styles. With Shift the same key goes straight back to Master.
+static void functDelayShift(uint8_t state)
+{
+    if (state != buttonHold)
+    {
+        MP->showDelayMoreKey(state == buttonPress);
+    }
+}
+#endif
+
 static void functDelayCancel()
 {
+#ifdef HAS_STUDIO_DELAY
+    if (!MP->buttons->isButtonPressed(interfaceButtonShift))
+    {
+        MP->switchToTapeScreen(cMasterParams::kDelayStyleScreen);
+        return;
+    }
+#endif
     MP->switchToMaster();
 }
 

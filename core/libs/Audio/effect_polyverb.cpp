@@ -3,6 +3,7 @@
 #include "effect_polyverb.h"
 #include "cr_mtb_buffer.h"
 #include <cr_section_macros.h>
+#include "utility/dspinst.h"
 
 extern uint16_t externalRamReverbBuff[];
 #ifdef PLATFORM_IMX
@@ -57,8 +58,23 @@ AUDIO_CORE_RAM void AudioEffectPolyverb::update(void)
         return;
 
 #ifdef HAS_STUDIO_REVERB
-    if (updateStudio())
+    // Output 0 of the delay is the right side.
+    audio_block_t* delay[2] = { receiveReadOnly(4), receiveReadOnly(3) };
+    const bool hasDelay = delaySend != 0 && (delay[0] != nullptr || delay[1] != nullptr);
+    const struct Releaser
+    {
+        audio_block_t** blocks;
+        ~Releaser()
+        {
+            for (int i = 0; i < 2; i++)
+                if (blocks[i] != nullptr)
+                    release(blocks[i]);
+        }
+    } releaser = { delay };
+    if (updateStudio(hasDelay ? delay : nullptr))
         return;
+#else
+    constexpr bool hasDelay = false;
 #endif
 
     audio_block_t* block_left;
@@ -68,7 +84,7 @@ AUDIO_CORE_RAM void AudioEffectPolyverb::update(void)
     // Peek read-only first so shared zero blocks while asleep never allocate or copy memory.
     audio_block_t* ro_left = receiveReadOnly(0);
     audio_block_t* ro_right = receiveReadOnly(1);
-    const bool silentIn = isSilentOrMissing(ro_left) && isSilentOrMissing(ro_right);
+    const bool silentIn = !hasDelay && isSilentOrMissing(ro_left) && isSilentOrMissing(ro_right);
     if (silentIn && reverb.IsQuiet())
     {
         // Silent input and a reverb that has decayed below 1 LSB everywhere (the line buffers are zero): nothing to compute, nothing to
@@ -138,6 +154,13 @@ AUDIO_CORE_RAM void AudioEffectPolyverb::update(void)
         isBack = false;
     }
 #endif
+#ifdef HAS_STUDIO_REVERB
+    if (hasDelay)
+    {
+        addDelay(block_left->data, delay, true, 0);
+        memcpy(block_right->data, block_left->data, sizeof(block_left->data)); // both inputs are the same
+    }
+#endif
     reverb.Process(block_left->data, block_right->data, AUDIO_BLOCK_SAMPLES);
 #ifdef AUDIO_NULL_IS_SILENCE
     if (!silentIn)
@@ -163,8 +186,22 @@ AUDIO_CORE_RAM void AudioEffectPolyverb::update(void)
 }
 
 #ifdef HAS_STUDIO_REVERB
+AUDIO_CORE_RAM void AudioEffectPolyverb::addDelay(int16_t* data, audio_block_t* const delay[2], bool isMono, int side) const
+{
+    // The order of the two does not matter for both together.
+    const int32_t gain = isMono ? delaySend / 2 : delaySend;
+    for (int i = 0; i < 2; i++)
+    {
+        if (delay[i] == nullptr || (!isMono && i != side))
+            continue;
+        const int16_t* const from = delay[i]->data;
+        for (int n = 0; n < AUDIO_BLOCK_SAMPLES; n++)
+            data[n] = saturate16(data[n] + signed_multiply_32x16b(gain, from[n]));
+    }
+}
+
 // Returns true when it has done the block, and the classic reverb has nothing to do.
-AUDIO_CORE_RAM bool AudioEffectPolyverb::updateStudio()
+AUDIO_CORE_RAM bool AudioEffectPolyverb::updateStudio(audio_block_t* delay[2])
 {
     if (!isStudio)
     {
@@ -184,8 +221,8 @@ AUDIO_CORE_RAM bool AudioEffectPolyverb::updateStudio()
             reverb.ResetState();
     }
 
-    audio_block_t* in[kInputs];
-    for (int i = 0; i < kInputs; i++)
+    audio_block_t* in[3];
+    for (int i = 0; i < 3; i++)
         in[i] = receiveReadOnly(i);
     const audio_block_t* const inLeft = in[0];
     const audio_block_t* const inRight = isStereoIn ? in[2] : in[0];
@@ -193,7 +230,7 @@ AUDIO_CORE_RAM bool AudioEffectPolyverb::updateStudio()
         studio.leave();
 
     bool hasLeft = studio.isResting();
-    if (isStudioWanted ? !hasLeft || !isSilentOrMissing(inLeft) || !isSilentOrMissing(inRight) : !hasLeft)
+    if (isStudioWanted ? !hasLeft || delay != nullptr || !isSilentOrMissing(inLeft) || !isSilentOrMissing(inRight) : !hasLeft)
     {
         audio_block_t* const left = allocate();
         audio_block_t* const right = allocate();
@@ -204,6 +241,11 @@ AUDIO_CORE_RAM bool AudioEffectPolyverb::updateStudio()
             };
             copy(left, inLeft);
             copy(right, inRight);
+            if (delay != nullptr)
+            {
+                addDelay(left->data, delay, !isStereoIn, 0);
+                addDelay(right->data, delay, !isStereoIn, 1);
+            }
             hasLeft = true;
             if (studio.process(left->data, right->data))
             {

@@ -87,6 +87,10 @@ static int refreshes = 0;
 void audioEngine::refreshTape() { refreshes++; }
 static int consoleRefreshes = 0;
 void audioEngine::refreshConsole(bool) { consoleRefreshes++; }
+static int delayRefreshes = 0;
+void audioEngine::refreshDelayStyle() { delayRefreshes++; }
+static AudioEffectShortDelay delayEffect;
+template<> AudioEffectShortDelay* MixerAndFxs<8>::getDelay() { return &delayEffect; }
 static int reverbRefreshes = 0;
 void audioEngine::refreshReverb() { reverbRefreshes++; }
 static int compressorRefreshes = 0;
@@ -471,12 +475,52 @@ int main()
         CHECK(label(0).text2 == "Classic");
     }
 
+    printf("Styles of the delay\n");
+    {
+        m.switchToMaster();
+        press(interfaceButton2);
+        CHECK(title == "Master Delay" && label(7).text == "More" && label(7).text2 == "Classic" && label(5).text == "Filter");
+        isDown[interfaceButtonShift] = true;
+        withState[interfaceButtonShift](buttonPress);
+        CHECK(label(7).text == "Back");
+        press(interfaceButton7);
+        CHECK(title.find("Master 1") == 0);
+        isDown[interfaceButtonShift] = false;
+        press(interfaceButton2);
+        press(interfaceButton7);
+        CHECK(title == "Delay Style 1/2" && !m.isDelayScreen && label(0).text2 == "Classic" && label(5).text2 == "Same" && label(4).text2 == "100%");
+        turn(5);
+        turn(5);
+        CHECK(label(0).text2 == "Tape" && delayRefreshes == 2);
+        press(interfaceButton5);
+        turn(9); // one at a time
+        CHECK(label(5).text2 == "x 4/3");
+        press(interfaceButton7);
+        CHECK(title == "Delay Style 2/2" && label(0).text2 == "Off" && label(1).text2 == "Off");
+        press(interfaceButton1);
+        delayEffect.setStudio({});
+        turn(1);
+        CHECK(label(1).text2 == "On" && bar(1).value == 100 && delayEffect.isFrozen());
+        press(interfaceButton1);
+        CHECK(label(1).text2 == "Off" && !delayEffect.isFrozen() && values().getTape(kDelayType) == 2);
+        press(interfaceButton1);
+        press(interfaceButtonDelete);
+        CHECK(label(1).text2 == "Off" && !delayEffect.isFrozen() && values().getTape(kDelayType) == 2);
+        press(interfaceButton7);
+        press(interfaceButton2);
+        CHECK(label(7).text2 == "Tape" && label(5).text == "High Cut");
+        press(interfaceButton7);
+        press(interfaceButtonDelete);
+        press(interfaceButton0);
+        press(interfaceButtonDelete);
+    }
+
     printf("Every knob on all pages, up and down, and back to its default\n");
     {
         bool isRight = true;
         size_t longest = 0;
         for (int screen : { cMasterParams::kTapeScreen, cMasterParams::kTapeMoreScreen, cMasterParams::kWobbleScreen, cMasterParams::kConsoleScreen,
-                             cMasterParams::kConsoleMoreScreen, cMasterParams::kCompressorScreen, cMasterParams::kCompressorMoreScreen, cMasterParams::kReverbStyleScreen, cMasterParams::kReverbMoreScreen })
+                             cMasterParams::kConsoleMoreScreen, cMasterParams::kCompressorScreen, cMasterParams::kCompressorMoreScreen, cMasterParams::kReverbStyleScreen, cMasterParams::kReverbMoreScreen, cMasterParams::kDelayStyleScreen, cMasterParams::kDelayMoreScreen })
         {
             m.switchToMaster();
             m.switchToTapeScreen(screen);

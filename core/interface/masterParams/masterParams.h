@@ -137,6 +137,8 @@ class cMasterParams : public ModuleBase
         kCompressorMoreScreen,
         kReverbStyleScreen,
         kReverbMoreScreen,
+        kDelayStyleScreen,
+        kDelayMoreScreen,
         kTapeScreensCount
     };
     uint8_t tapeScreen = kNoTapeScreen;
@@ -144,9 +146,11 @@ class cMasterParams : public ModuleBase
     uint8_t selectedPlaceTape[kTapeScreensCount] = {}; // by TapeScreen
     void switchToTapeScreen(uint8_t screen);
     void showTapeScreen();
+    void showDelayMoreKey(bool isShift);
     const char* getConsoleName() const;
     const char* getCompressorName() const;
     const char* getReverbName() const;
+    const char* getDelayName() const;
     void showReduction(bool isAlways);
     bool isPanelScreen() const { return tapeScreen == kCompressorScreen || tapeScreen == kCompressorMoreScreen; }
     hControl knobPanel, meterNeedle;

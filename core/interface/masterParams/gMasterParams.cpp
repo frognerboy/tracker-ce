@@ -453,6 +453,14 @@ void cMasterParams::showReverbScreen()
     lightUpPadBoard();
 }
 
+// The last key of the delay page, with the name of the style
+void cMasterParams::showDelayMoreKey(bool isShift)
+{
+    display.setControlText(label[7], isShift ? "Back" : "More");
+    display.setControlText2(label[7], isShift ? " " : getDelayName());
+    display.refreshControl(label[7]);
+}
+
 void cMasterParams::showDelayScreen()
 {
     display.setControlData(delaySyncEnableList, &syncEnableData); // the Tape page borrows it
@@ -479,10 +487,14 @@ void cMasterParams::showDelayScreen()
     display.setControlText(label[2], "Rate");
     display.setControlText(label[3], "Time");
     display.setControlText(label[4], "Feedback");
-    display.setControlText(label[5], "Filter");
+    display.setControlText(label[5], mtProject.values.getTape(kDelayType) == 0 ? "Filter" : "High Cut");
     display.setControlText(label[6], "Line in");
+#ifdef HAS_STUDIO_DELAY
+    showDelayMoreKey(false);
+#else
     display.setControlText(label[7], "Back");
     display.setControlText2(label[7], " ");
+#endif
 
     resizeToDefaultMaster();
     resizeBarControl(displayMode::masterValues);

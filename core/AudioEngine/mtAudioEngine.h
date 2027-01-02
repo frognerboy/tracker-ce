@@ -108,6 +108,7 @@ class audioEngine
     void refreshConsole(bool isExact = false);
     void refreshCompressor();
     void refreshReverb();
+    void refreshDelayStyle();
     void refreshTrackMix(); // panning, sends and ducking of the tracks
 #ifdef FEATURE_SYNTH
     enum SynthValuesSource
