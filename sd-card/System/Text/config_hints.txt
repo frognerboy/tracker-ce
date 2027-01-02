@@ -83,6 +83,9 @@ When the 8 buttons below the screen switch a track in Performance mode.
 [audioBuffer]
 Longer: fewer clicks when a lot plays at once, but pads are heard that much later.
 
+[loadOverSound]
+When a .wav is loaded in the place of an instrument. New settings: it sounds as in the preview. Keep settings: with the filter, envelopes, play mode and points that are there.
+
 [headphoneEq]
 Makes the Sennheiser HD 25 more even, after the Harman curve. Replaces the 5 bands of Master EQ. Off for speakers.
 

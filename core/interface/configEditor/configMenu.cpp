@@ -107,6 +107,7 @@ const strItemTypeListTextWithAction setupHeadphoneCurve{ &mtConfig.general.headp
 const strItemTypeActionButton setupAudioLoad{ showAudioLoad, nullptr };
 const strItemTypeListTextWithAction setupPadResponse{ &mtConfig.general.padResponse, std::size(padResponseTexts), padResponseTexts, setPadResponse };
 #endif
+const strItemTypeListText setupLoadOverSound{ &mtConfig.general.loadOverSound, std::size(loadOverSoundTexts), loadOverSoundTexts };
 const strItemTypeListText setupPerformButtons{ &mtConfig.general.performButtons, std::size(performButtonsTexts), performButtonsTexts };
 const strItemTypeListText setupConfirmFileDelete{ &mtConfig.general.confirmFileDelete, std::size(fileManagerConfirmTexts), fileManagerConfirmTexts };
 
@@ -202,6 +203,11 @@ cMenuItem melHeadphoneCurve(menuGeneral,
                             menuTypeItemListTextWithAction,
                             &setupHeadphoneCurve);
 #endif
+cMenuItem melLoadOverSound(menuGeneral,
+                           "Load over sound",
+                           loadOverSoundDesc,
+                           menuTypeItemListText,
+                           &setupLoadOverSound);
 cMenuItem melPerformButtons(menuGeneral,
                             "Perform tracks",
                             performButtonsDesc,

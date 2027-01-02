@@ -1371,6 +1371,15 @@ enum PadResponse
     kPadResponseDefault = kPadsNormal,
 };
 
+enum LoadOverSound // what the Sample Loader does when a .wav takes the place of an instrument
+{
+    kLoadWithNewSettings,
+    kLoadKeepsSettings,
+
+    kLoadOverSoundCount,
+    kLoadOverSoundDefault = kLoadWithNewSettings,
+};
+
 enum PerformButtons // when a track goes on or off in Performance mode
 {
     kPerformOnPress,
@@ -1522,6 +1531,7 @@ struct strMtConfig
         uint8_t performButtons;
         uint8_t newestProjectsFirst;
         uint8_t headphoneCurve; // tenths
+        uint8_t loadOverSound;
     } general;
 
     struct strInterfaceState

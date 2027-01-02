@@ -254,6 +254,7 @@ bool SampleImport::importSamplesToProject(const char* sourceDirPath,
     importSourceList = sourceFileList;
     sampleChannelMode = sampleMode;
     importLoadMode = loadMode;
+    isWithNewSettings = mtConfig.general.loadOverSound == kLoadWithNewSettings;
     importCurrentFileIdx = fileFrom;
     importDataFrom = dataFrom;
     importDataTo = dataTo;
@@ -344,6 +345,7 @@ bool SampleImport::importSampleToProject(char* filePath,
     // default parametry importu
     sampleChannelMode = sampleMode;
     importLoadMode = SampleLoadMode::kRam;
+    isWithNewSettings = false;
     importDataFrom = 0;
     importDataTo = std::numeric_limits<uint16_t>::max();
     importIsLofi = false;
@@ -530,7 +532,7 @@ void SampleImport::loadImportingSamplesData(FileManagerOperation::SampleLoadData
             {
                 if (readHeader(&sampleHead, fileHandle) && checkSampleValid(sampleHead))
                 {
-                    if (mtProject.instrument[instrIdx].isActive == 0)
+                    if (mtProject.instrument[instrIdx].isActive == 0 || isWithNewSettings)
                     {
                         newFileManager.setDefaultActiveInstrument(&mtProject.instrument[instrIdx]);
                     }

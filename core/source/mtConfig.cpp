@@ -447,6 +447,9 @@ void checkConfig()
     if (mtConfig.general.headphoneCurve > 10)
         mtConfig.general.headphoneCurve = 0;
 
+    if (mtConfig.general.loadOverSound >= LoadOverSound::kLoadOverSoundCount)
+        mtConfig.general.loadOverSound = LoadOverSound::kLoadOverSoundDefault;
+
     mtConfig.general.lineInOutType = 0;
 
     if (mtConfig.general.theme >= ThemeManager::kMaxCustomThemes)
@@ -617,6 +620,7 @@ void resetConfig()
     mtConfig.general.performButtons = PerformButtons::kPerformButtonsDefault;
     mtConfig.general.newestProjectsFirst = 0;
     mtConfig.general.headphoneCurve = 0;
+    mtConfig.general.loadOverSound = LoadOverSound::kLoadOverSoundDefault;
 
     // interface ----------------------------------------
     mtConfig.interface.fxPopupDescription = 0;

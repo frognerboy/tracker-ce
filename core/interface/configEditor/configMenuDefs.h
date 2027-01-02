@@ -210,6 +210,11 @@ const char* const headphoneCurveTexts[] = {
 };
 #endif
 
+const char* const loadOverSoundTexts[LoadOverSound::kLoadOverSoundCount] = {
+    "New settings",
+    "Keep settings",
+};
+
 const char* const performButtonsTexts[PerformButtons::kPerformButtonsCount] = {
     "On press",
     "On release",
@@ -326,6 +331,7 @@ constexpr const char playButtonModeDesc[] = "playButtonMode";
 constexpr const char padResponseDesc[] = "padResponse";
 constexpr const char performButtonsDesc[] = "performButtons";
 constexpr const char audioBufferDesc[] = "audioBuffer";
+constexpr const char loadOverSoundDesc[] = "loadOverSound";
 constexpr const char audioLoadDesc[] = "audioLoad";
 constexpr const char headphoneCurveDesc[] = "headphoneEq";
 constexpr const char confirmFileDeleteDesc[] = "confirmFileDelete";
