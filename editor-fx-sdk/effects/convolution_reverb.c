@@ -1,6 +1,6 @@
 // PTFX_NAME: Convolution Reverb
 // PTFX_AUTHOR: Emanuele Lapponi
-// PTFX_FLAGS: EFFECT, STEREO
+// PTFX_FLAGS: EFFECT, STEREO, MONO_ONCE
 // PTFX_SCRATCH: 376832
 
 #include "tracker_plugin.h"
@@ -39,6 +39,7 @@ static uint8_t            s_file_loaded = 0;
 static uint8_t            s_prepared = 0;
 static uint8_t            s_dirty = 0;
 static uint8_t            s_first_block = 1;
+static uint8_t            s_is_mono = 1; // both sides in, and the impulse response
 
 static float    s_decay_pct = 100.0f;
 static float    s_predly_ms = 0.0f;
@@ -338,6 +339,7 @@ void plugin_init(void* scratch_mem, uint32_t scratch_size, const PtfxHostApi* ho
     s_dirty = 0u;
     s_file_loaded = 0u;
     s_first_block = 1u;
+    s_is_mono = 1u;
     s_decay_pct = 100.0f;
     s_predly_ms = 0.0f;
     s_mix = 0.5f;
@@ -464,6 +466,14 @@ int32_t plugin_process_block(const int16_t** in, int16_t** out, uint32_t samples
         s_first_block = 0u;
     }
 
+    // While both sides are the same, one is enough.
+    if (s_is_mono && (s_ir_chans > 1u || (in && in[1] && in[1] != in[0]))) {
+        s_is_mono = 0u;
+        s_host->memcpy(s_state->hist[1], s_state->hist[0], sizeof(s_state->hist[0]));
+        s_tone_state[1] = s_tone_state[0];
+    }
+    const int is_both = nch == 2u && !s_is_mono;
+
     float (*buf)[2] = s_state->fft;
     float* win = (float*)buf;
     float tone_a = s_tone_coeff;
@@ -488,7 +498,7 @@ int32_t plugin_process_block(const int16_t** in, int16_t** out, uint32_t samples
         // Channel 0 wet is in win[IR_MAX..]: copy it aside before channel 1 reuses the buffer.
         // The discarded front of hist[0] and hist[1] holds it (cnt floats = 2 * cnt int16 bytes).
         uint32_t half_bytes = cnt * sizeof(int16_t);
-        if (nch == 2u) {
+        if (is_both) {
             for (uint32_t i = 0u; i < IR_MAX; i++) {
                 win[i] = (float)s_state->hist[1][i];
             }
@@ -509,15 +519,19 @@ int32_t plugin_process_block(const int16_t** in, int16_t** out, uint32_t samples
 
         for (uint32_t i = 0u; i < cnt; i++) {
             // Stereo: channel 0 wet is restored to win[i], channel 1 wet is in win[IR_MAX + i].
-            // Mono: the only wet is in win[IR_MAX + i].
-            float wl = ((nch == 2u) ? win[i] : win[IR_MAX + i]) * s_wet_scale[0];
-            float wr = (nch == 2u) ? (win[IR_MAX + i] * s_wet_scale[1]) : wl;
+            // One side: the only wet is in win[IR_MAX + i].
+            float wl = (is_both ? win[i] : win[IR_MAX + i]) * s_wet_scale[0];
+            float wr = is_both ? (win[IR_MAX + i] * s_wet_scale[1]) : wl;
 
             if (!bypass_tone) {
                 ty0 += tone_a * (wl - ty0);
                 wl = ty0;
-                ty1 += tone_a * (wr - ty1);
-                wr = ty1;
+                if (is_both) {
+                    ty1 += tone_a * (wr - ty1);
+                    wr = ty1;
+                } else {
+                    wr = wl;
+                }
             }
 
             mix_cur += mix_step;
@@ -535,7 +549,7 @@ int32_t plugin_process_block(const int16_t** in, int16_t** out, uint32_t samples
         s_mix_prev = s_mix;
 
         shift_history(s_state->hist[0], src0, cnt);
-        if (nch == 2u) {
+        if (is_both) {
             shift_history(s_state->hist[1], src1, cnt);
         }
         done += cnt;
