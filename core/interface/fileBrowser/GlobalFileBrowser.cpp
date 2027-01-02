@@ -732,6 +732,7 @@ void cGlobalFileBrowser::start(uint32_t options)
 
     polystrncpy(packageMarkerBuffer, config.packageMarkerFile.c_str(), sizeof(packageMarkerBuffer));
     fileBrowserData.packageMarkerFile = packageMarkerBuffer;
+    fileBrowserData.isNewestFirst = isPackageMode() && mtConfig.general.newestProjectsFirst != 0;
 
     char** secPtrs = reinterpret_cast<char**>(scratchBase + kNamesBufferBytes + kBrowserListBytes +
                                               kSelectionListBytes);
@@ -814,6 +815,10 @@ void cGlobalFileBrowser::start(uint32_t options)
         else
         {
             fileBrowserData.browserListPosition = 0;
+        }
+        if (fileBrowserData.isNewestFirst)
+        {
+            goToFirstItem(); // the others have moved since the last time
         }
 
         if (!config.initialSelectedName.empty())
@@ -1391,7 +1396,16 @@ void cGlobalFileBrowser::refreshBrowserScreen()
         display.setControlColors(label[3], display.getTheme().inactiveLabelsColors);
     }
 
-    display.setControlColors(label[4], display.getTheme().inactiveLabelsColors);
+    if (isPackageMode())
+    {
+        display.setControlText(label[4], "Sort");
+        display.setControlText2(label[4], fileBrowserData.isNewestFirst ? "Newest" : "A-Z");
+        display.setControlValue(label[4], 1);
+    }
+    else
+    {
+        display.setControlColors(label[4], display.getTheme().inactiveLabelsColors);
+    }
     display.setControlText(label[5], "Cancel");
 
     if (volPane)
@@ -1618,6 +1632,30 @@ void cGlobalFileBrowser::handleEnterOrInsert()
     }
 }
 
+void cGlobalFileBrowser::goToFirstItem()
+{
+    const int first = fileBrowser.isRoot() ? 0 : 1; // behind the way up
+    fileBrowserData.browserListPosition =
+      std::min(first, std::max(fileBrowserData.browserListLength - 1, 0));
+}
+
+void cGlobalFileBrowser::changeOrder()
+{
+    if (!isPackageMode())
+    {
+        return;
+    }
+    mtConfig.general.newestProjectsFirst = !mtConfig.general.newestProjectsFirst;
+    saveConfig();
+    fileBrowserData.isNewestFirst = mtConfig.general.newestProjectsFirst != 0;
+    focusedPane = FocusPane::kExplorer;
+    fileBrowser.refresh();
+    rebuildExplorerDisplayLabels();
+    goToFirstItem();
+    refreshBrowserScreen();
+    notifyHighlightChanged();
+}
+
 void cGlobalFileBrowser::handleActionButtonPress(uint8_t button)
 {
     switch (button)
@@ -1636,6 +1674,9 @@ void cGlobalFileBrowser::handleActionButtonPress(uint8_t button)
             {
                 openNewFolderKeyboard();
             }
+            break;
+        case interfaceButton4:
+            changeOrder();
             break;
         case interfaceButton5:
             cancelBrowser();

@@ -186,6 +186,28 @@ const char* const noteDisplayModeTexts[2] = {
     "Traditional",
 };
 
+const char* const playButtonModeTexts[PlayButtonMode::kPlayButtonModeCount] = {
+    "Depends on screen",
+    "Always song",
+};
+
+const char* const padResponseTexts[PadResponse::kPadResponseCount] = {
+    "Normal",
+    "Fast",
+};
+
+const char* const audioBufferTexts[AudioBuffer::kAudioBufferCount] = {
+    "Normal",
+    "6 ms",
+    "9 ms",
+    "15 ms",
+};
+
+const char* const performButtonsTexts[PerformButtons::kPerformButtonsCount] = {
+    "On press",
+    "On release",
+};
+
 const char* const fileManagerConfirmTexts[3] = {
     "Confirm all",
     "Confirm delete",
@@ -293,6 +315,11 @@ constexpr const char hexModeDesc[] = "hexMode";
 constexpr const char patternArraDesc[] = "patternArra";
 constexpr const char patternInfo[] = "patternInfo";
 constexpr const char noteDisplayModeDesc[] = "noteDisplayMode";
+constexpr const char playButtonModeDesc[] = "playButtonMode";
+constexpr const char padResponseDesc[] = "padResponse";
+constexpr const char performButtonsDesc[] = "performButtons";
+constexpr const char audioBufferDesc[] = "audioBuffer";
+constexpr const char audioLoadDesc[] = "audioLoad";
 constexpr const char confirmFileDeleteDesc[] = "confirmFileDelete";
 constexpr const char usbAudioDesc[] = "usbAudio";
 #ifdef PLATFORM_IMX
