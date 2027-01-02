@@ -22,7 +22,7 @@ using Settings = BusCompressor::Settings;
 using Pair = std::pair<double, double>;
 using Source = std::function<Pair(double)>; // of the time in seconds, 1 = full scale
 
-// The circuit, 8 steps for each sample, in volts and amperes
+// The circuit, 32 steps for each sample, in volts and amperes
 class Circuit
 {
   public:
@@ -137,7 +137,7 @@ static std::pair<double, double> compare(const Settings& settings, const Source&
 {
     const std::vector<double> gains = getGains(settings, source, seconds);
     Circuit circuit(settings);
-    constexpr int kSteps = 8;
+    constexpr int kSteps = 32;
     double sum = 0, most = 0;
     int count = 0;
     for (size_t i = 0; i < gains.size(); i++)
@@ -216,7 +216,7 @@ int main()
             const double chord = (t < 0.4 ? 0.1 : 0.3) * (sin(2 * M_PI * 220 * t) + 0.7 * sin(2 * M_PI * 331 * t));
             return Pair(kick + tick + chord, kick + 0.5 * tick + 0.8 * chord);
         };
-        double worstAverage = 0;
+        double worstAverage = 0, worst = 0;
         for (int ratio = 1; ratio <= 3; ratio++)
             for (int release = 0; release < 5; release++)
             {
@@ -227,15 +227,13 @@ int main()
                         continue; // all of them with the shortest and Auto
                     const auto off = compare(make(ratio, attack, release, -20), song, 0.8);
                     printf("  %.2f %.1f", off.first, off.second);
-                    if (attack > 0)
-                        worstAverage = std::max(worstAverage, off.first);
-                    if (attack == 0)
-                        CHECK(off.first < 0.6);
+                    worstAverage = std::max(worstAverage, off.first);
+                    worst = std::max(worst, off.second);
                 }
                 printf("\n");
             }
-        printf("  from 0.3 ms on: %.3f dB at most on average\n", worstAverage);
-        CHECK(worstAverage < 0.25);
+        printf("  %.3f dB at most on average, and %.2f for a moment\n", worstAverage, worst);
+        CHECK(worstAverage < 0.03 && worst < 0.8);
     }
 
     printf("Release: until 63 %% of it is over\n");

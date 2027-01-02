@@ -38,6 +38,10 @@ constexpr float kColourPerUnit = (float)(3.5 / 15.0 * kDecibels);
 constexpr float kMostColour = 0.034f;
 constexpr float kMostIn = 1.4f; // from here on it does not grow any more
 
+// How much of a step is worked out with the voltage at its end: a half is the most exact, and a little
+// more keeps it from swinging around the right one.
+constexpr float kAhead = 0.6f;
+
 // The gain follows the voltage through 100 nF and 227 ohms.
 constexpr float kFollow = 0.6318f;
 
@@ -277,12 +281,21 @@ __attribute__((always_inline)) inline void BusCompressor::compress(const Goal& g
 
         const float v = isAuto ? v1 + v2 : v1;
         const float place = current * perMicroamp;
-        const float x = (place < (float)kDriveSteps ? lookUp(table, place) : table[kDriveSteps]) + resistance - v;
+        float drive = table[kDriveSteps], slope = 0.0f;
+        if (place < (float)kDriveSteps)
+        {
+            const int32_t whole = (int32_t)place;
+            slope = table[whole + 1] - table[whole];
+            drive = table[whole] + (place - whole) * slope;
+        }
+        const float x = drive + resistance - v;
         const float kept1 = isAuto ? keep1 * v1 - leak1 * v : keep1 * v1;
         const float kept2 = isAuto ? keep2 * v2 - leak2 * v : 0.0f;
         if (x > kFirst)
         {
-            // The charge for the voltage at the end of the sample: it holds back as it rises.
+            // The charge holds back as it rises: the capacitor does, and so does the detector, which
+            // hears the lower gain.
+            const float back = kAhead + slope * place * (kAhead * 0.6931472f * kOctaves);
             float w;
             if (x < kMiddle)
             {
@@ -294,7 +307,7 @@ __attribute__((always_inline)) inline void BusCompressor::compress(const Goal& g
                 w = far < (float)kCoarseSteps ? lookUp(kOmega.coarse, far) : kOmega.coarse[kCoarseSteps];
             }
             const float kept = isAuto ? kept1 + kept2 : kept1, one = 1.0f + w, pull = charge * w;
-            const float added = pull * (one + v - kept) / (one + pull);
+            const float added = pull * (one + back * (v - kept)) / (one + back * pull);
             if constexpr (isAuto)
             {
                 v1 = kept1 + share1 * added;
