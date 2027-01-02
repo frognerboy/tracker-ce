@@ -23,7 +23,7 @@ void EncoderImpl::init()
 
 void EncoderImpl::update()
 {
-    if ((millis() - encTimer) > 100)
+    if ((millis() - encTimer) >= 15)
     {
         encTimer = millis();
 
@@ -31,4 +31,9 @@ void EncoderImpl::update()
         if (encValue != 0)
             onPotChange(0, encValue);
     }
+}
+
+int EncoderImpl::getSpeed() const
+{
+    return encoderDriver.getSpeed();
 }

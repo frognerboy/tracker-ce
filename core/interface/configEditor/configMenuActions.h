@@ -10,6 +10,11 @@ void setDisplayTheme();
 void setDisplayFont();
 void refreshThemeAndFontMenuOptions();
 void setPadsBrightness();
+void setPadResponse();
+void setButtonResponse();
+void setAudioBuffer();
+void setHeadphoneCurve();
+void showAudioLoad();
 
 void setPadBoardValues();
 void setAntialiasingEnable();

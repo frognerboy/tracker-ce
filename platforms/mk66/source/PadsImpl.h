@@ -5,6 +5,7 @@
 class PadsImpl : public ButtonsBaseImpl
 {
   public:
+    void setFast(bool isWanted, bool) override { buttonsDriver.setFast(isWanted); }
     void init(int interruptPin, I2cBusController* i2cController, void (*resti2c)(void));
 
   private:
