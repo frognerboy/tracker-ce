@@ -148,6 +148,14 @@ class AudioPlayMemory : public AudioStream
     TapeTransport& getTransport() { return transport; }
     void clearFineTuneForceFlag();
     void setForcedFineTune(int16_t value);
+    // What comes on top of the settings, for the note that is started next
+    struct NoteOffsets
+    {
+        int16_t cents = 0;
+        int16_t window = 0;   // of a wavetable
+        int16_t granular = 0; // the position, in steps of two
+    };
+    void setNoteOffsets(const NoteOffsets& offsets) { noteOffsets = offsets; }
     //*********
     //************Wavetable
     void setWavetableWindowForceFlag();
@@ -506,6 +514,7 @@ class AudioPlayMemory : public AudioStream
     int8_t forcedTune;
     uint16_t forcedGlide;
     int16_t forcedFineTune;
+    NoteOffsets noteOffsets;
     uint32_t forcedWavetableWindow;
     uint8_t forcedSlice;
     uint16_t forcedGranularPosition;

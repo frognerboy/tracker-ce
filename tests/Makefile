@@ -31,7 +31,7 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit interface/songEditor/fS
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects $(BUILD)/test_slices $(BUILD)/test_headphones $(BUILD)/test_filepads $(BUILD)/test_load
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects $(BUILD)/test_slices $(BUILD)/test_headphones $(BUILD)/test_filepads $(BUILD)/test_load $(BUILD)/test_drift
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
@@ -45,6 +45,7 @@ test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tr
 	$(BUILD)/test_headphones
 	$(BUILD)/test_filepads
 	$(BUILD)/test_load
+	$(BUILD)/test_drift
 	$(BUILD)/test_tape
 	$(BUILD)/test_perform
 	$(BUILD)/test_keys
@@ -86,6 +87,10 @@ WAVE_SRCS := $(addprefix libs/Audio/,play_memory play_memory_wavetable filter_va
 $(BUILD)/test_wavetable: $(BUILD)/test_wavetable.o $(patsubst %,$(BUILD)/core/%.o,$(WAVE_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_wavetable_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_wavetable_stubs.S
+
+$(BUILD)/test_drift: $(BUILD)/test_drift.o $(patsubst %,$(BUILD)/core/%.o,AudioEngine/pitchLfo source/util_math source/mtStructs libs/ElapsedMillis/elapsedMillis) stubs.py
+	python3 stubs.py $(BUILD)/test_drift_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_drift_stubs.S
 
 $(BUILD)/test_wheel: test_wheel.cpp $(ROOT)/platforms/mk66/3rdparty/Encoder/WheelMotion.h
 	@mkdir -p $(BUILD)

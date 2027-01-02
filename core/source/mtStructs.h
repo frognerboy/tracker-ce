@@ -630,6 +630,57 @@ struct strInstrument
     bool isStreamPreferred() const { return name[3] == kStreamPrefMagic; }
     void setStreamPreferred(bool streamed) { name[3] = streamed ? kStreamPrefMagic : 0; }
 
+    // How far a value of a note may be from where it is set, another one for every note. In the three
+    // other bytes of the name, which nothing else uses: four bits each, and four that tell them from
+    // what an old file may have there.
+    enum NoteRandom : uint8_t
+    {
+        kRandomTune,     // cents, up or down
+        kRandomPosition, // %, of a wavetable or a granular sound
+        kRandomCutoff,   // %
+        kRandomPanning,  // %
+        kRandomVolume,   // %, only down, so that nothing overloads
+        kNoteRandomCount
+    };
+    static constexpr int kNoteRandomSteps = 16;
+    int getNoteRandomStep(int what) const
+    {
+        const uint8_t byte = name[what / 2];
+        return !hasNoteRandom() ? 0 : what % 2 == 0 ? byte & 0x0f : byte >> 4;
+    }
+    int getNoteRandom(int what) const
+    {
+        static constexpr uint8_t kCents[kNoteRandomSteps] = { 0, 1,  2,  3,  4,  5,  6,  8,
+                                                              10, 12, 15, 20, 25, 30, 40, 50 };
+        static constexpr uint8_t kPercents[kNoteRandomSteps] = { 0,  1,  2,  3,  5,  7,  10, 15,
+                                                                 20, 25, 30, 40, 50, 65, 80, 100 };
+        const int step = getNoteRandomStep(what);
+        return what == kRandomTune ? kCents[step] : kPercents[step];
+    }
+    void setNoteRandomStep(int what, int step)
+    {
+        if (!hasNoteRandom())
+        {
+            name[0] = name[1] = name[2] = 0;
+        }
+        const int shift = what % 2 * 4;
+        name[what / 2] = (name[what / 2] & ~(0x0f << shift)) | (step << shift);
+        name[2] &= 0x0f;
+        if ((name[0] | name[1] | name[2]) != 0) // off is as if it was never there
+        {
+            name[2] |= getNoteRandomCheck() << 4;
+        }
+    }
+    bool hasNoteRandom() const
+    {
+        return (name[0] | name[1] | name[2]) != 0 && ((uint8_t)name[2] >> 4) == getNoteRandomCheck();
+    }
+    int getNoteRandomCheck() const
+    {
+        const uint32_t bits = (uint8_t)name[0] | (uint8_t)name[1] << 8 | (name[2] & 0x0f) << 16;
+        return (bits * 0x9e3779b1u >> 28) ^ 0x05;
+    }
+
     uint8_t playMode;
     uint8_t eqCheck;
     uint16_t startPoint;

@@ -1766,6 +1766,7 @@ AUDIO_CORE_RAM void playerEngine ::modFineTune(int16_t value)
 
 AUDIO_CORE_RAM void playerEngine ::modPanning(int16_t value)
 {
+    value = clamp<int>(value + noteRandom.panning, PANNING_MIN, PANNING_MAX);
     float gainR = 0, gainL = 0;
     if (value < 50)
     {
@@ -1816,6 +1817,10 @@ AUDIO_CORE_RAM void playerEngine ::modLP2(uint16_t value)
 
 AUDIO_CORE_RAM void playerEngine ::modCutoff(float value)
 {
+    if (noteRandom.cutoff != 0.0f)
+    {
+        value = clamp<float>(value + noteRandom.cutoff, 0.0f, 1.0f);
+    }
     for (int channel = 0; channel < (int)filterPtr.size(); channel++)
     {
         filterPtr[channel]->setCutoff(value);
@@ -2170,7 +2175,7 @@ uint8_t playerEngine ::noteOnWithoutInstrument(std::vector<int16_t*> addr,
                                                uint8_t note,
                                                int8_t velocity)
 {
-
+    noteRandom = {};
     initEnvelopesParameters(envAmp, (envelopeGenerator::strEnv*)&passEnvelope);
 
     if (refreshRegister & VOLUME_MASK)

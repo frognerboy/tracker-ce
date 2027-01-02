@@ -62,6 +62,10 @@ AUDIO_CORE_FLASH void AudioPlayMemory::playWavetable(uint8_t instrIdx, int8_t no
     currentWindow = wavetableWindowForceFlag
                       ? forcedWavetableWindow
                       : mtProject.instrument[instrIdx].wavetableCurrentWindow;
+    if (noteOffsets.window != 0)
+    {
+        setWavetableWindow(currentWindow);
+    }
 
     constrainsInSamples.endPoint =
       wavetableWindowSize * mtProject.instrument[instrIdx].sample.wavetableWindowNumber;

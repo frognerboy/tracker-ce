@@ -58,6 +58,9 @@ static void functEffectSelectReverb();
 static void functEffectSelectDelay();
 static void functEffectSelectOverdrive();
 static void functEffectSelectBitDepth();
+static void functEffectRandom();
+template<int kPlace>
+static void functSelectRandom();
 static void functOpenInstrumentSynthesizer();
 static void functEffectSavePti();
 static void functEffectBack();
@@ -446,14 +449,23 @@ void cInstrumentEditor::switchToEffectScreen()
 void cInstrumentEditor::setEffectScreenFunct()
 {
     ip->clearButtonsRange(interfaceButton0, interfaceButton7);
+    ip->setButtonObj(interfaceButton7, buttonPress, functEffectBack);
+    if (isRandomPage)
+    {
+        ip->setButtonObj(interfaceButton0, buttonPress, functSelectRandom<0>);
+        ip->setButtonObj(interfaceButton1, buttonPress, functSelectRandom<1>);
+        ip->setButtonObj(interfaceButton2, buttonPress, functSelectRandom<2>);
+        ip->setButtonObj(interfaceButton3, buttonPress, functSelectRandom<3>);
+        ip->setButtonObj(interfaceButton4, buttonPress, functSelectRandom<4>);
+        return;
+    }
     ip->setButtonObj(interfaceButton0, buttonPress, functEffectSelectOverdrive);
     ip->setButtonObj(interfaceButton1, buttonPress, functEffectSelectBitDepth);
     ip->setButtonObj(interfaceButton2, buttonPress, functEffectSelectReverb);
     ip->setButtonObj(interfaceButton3, buttonPress, functEffectSelectDelay);
-    ip->setButtonObj(interfaceButton4, buttonPress, functOpenInstrumentSynthesizer);
+    ip->setButtonObj(interfaceButton4, buttonPress, functEffectRandom);
+    ip->setButtonObj(interfaceButton5, buttonPress, functOpenInstrumentSynthesizer);
     ip->setButtonObj(interfaceButton6, buttonPress, functEffectSavePti);
-
-    ip->setButtonObj(interfaceButton7, buttonPress, functEffectBack);
 }
 
 void cInstrumentEditor::changeParamValue(int value, ValueChangeSource source)
@@ -462,6 +474,12 @@ void cInstrumentEditor::changeParamValue(int value, ValueChangeSource source)
 
     if (isEffectsWindow && (mode == mtInstEditModeParams))
     {
+        if (isRandomPage)
+        {
+            setNoteRandom(selectedPlaceSends,
+                          editorInstrument->getNoteRandomStep(selectedPlaceSends) + value);
+            return;
+        }
         switch (selectedPlaceSends)
         {
             case 0: cInstrumentEditor::changeParamsOverdrive(value); break;
@@ -838,6 +856,7 @@ static void functSwitchToSends(uint8_t button, uint8_t state)
             }
         }
 
+        IE->isRandomPage = false;
         IE->switchToEffectScreen();
     }
 }
@@ -981,6 +1000,11 @@ static void functDelete(uint8_t state)
     {
         if ((IE->isEffectsWindow) && (IE->mode == mtInstEditModeParams))
         {
+            if (IE->isRandomPage)
+            {
+                IE->setNoteRandom(IE->selectedPlaceSends, 0);
+                return;
+            }
             switch (IE->selectedPlaceSends)
             {
                 case 0: IE->setDefaultOverdrive(); break;
@@ -2056,6 +2080,15 @@ void cInstrumentEditor::changeParamsDelaySend(int16_t value)
 
     if (isParamVisible)
         IE->showParamsDelaySend();
+}
+
+// From the next note on
+void cInstrumentEditor::setNoteRandom(int what, int step)
+{
+    editorInstrument->setNoteRandomStep(
+      what, clamp<int>(step, 0, strInstrument::kNoteRandomSteps - 1));
+    newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
+    showNoteRandom(what);
 }
 
 void cInstrumentEditor::changeParamsReverbSend(int16_t value)
@@ -3234,6 +3267,20 @@ static void functEffectSelectBitDepth()
     IE->showSendScreenFrame();
 }
 
+static void functEffectRandom()
+{
+    IE->isRandomPage = true;
+    IE->selectedPlaceSends = 0;
+    IE->switchToEffectScreen();
+}
+
+template<int kPlace>
+static void functSelectRandom()
+{
+    IE->selectedPlaceSends = kPlace;
+    IE->showSendScreenFrame();
+}
+
 static void functOpenInstrumentSynthesizer()
 {
     IE->isEffectsWindow = false;
@@ -3289,6 +3336,13 @@ static void functEffectSavePti()
 
 static void functEffectBack()
 {
+    if (IE->isRandomPage)
+    {
+        IE->isRandomPage = false;
+        IE->selectedPlaceSends = 0;
+        IE->switchToEffectScreen();
+        return;
+    }
     IE->isEffectsWindow = false;
     IE->setDefaultScreenFunct();
     IE->showInstrumentParams();

@@ -2,8 +2,38 @@
 #include "mtAudioEngine.h"
 #include "mtSequencer.h"
 #include "polyassert.h"
+#include "util_math.h"
 
 using namespace mtAudioEngineConstans;
+
+// Other values for every note. They are added where a value goes to the sound, so that they are there
+// with an envelope, an LFO, a step effect or Perform as well.
+AUDIO_CORE_RAM void playerEngine::rollNoteRandom()
+{
+    const strInstrument& instrument = mtProject.instrument[currentInstrument_idx];
+    noteRandom = {};
+    AudioPlayMemory::NoteOffsets offsets;
+    if (instrument.hasNoteRandom())
+    {
+        // -1 to 1, times the setting
+        const auto roll = [&instrument](int what)
+        {
+            const int most = instrument.getNoteRandom(what);
+            return most != 0 ? utilMathRandom::random(-1000, 1001) * 0.001f * most : 0.0f;
+        };
+        offsets.cents = std::lround(roll(instrument.kRandomTune));
+        const float position = roll(instrument.kRandomPosition) * 0.01f;
+        offsets.window = std::lround(position * instrument.sample.wavetableWindowNumber);
+        offsets.granular = position * (MAX_16BIT / 2);
+        noteRandom.cutoff = roll(instrument.kRandomCutoff) * 0.01f;
+        noteRandom.panning = std::lround(roll(instrument.kRandomPanning) * 0.5f);
+        noteRandom.volume = 1.0f - std::fabs(roll(instrument.kRandomVolume)) * 0.01f;
+    }
+    for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
+    {
+        playMemPtr[channel]->setNoteOffsets(offsets);
+    }
+}
 
 //********************************** NOTE_ON
 uint8_t playerEngine ::noteOn(uint8_t instr_idx, int8_t note, int8_t _velocity)
@@ -27,6 +57,7 @@ uint8_t playerEngine ::noteOn(uint8_t instr_idx, int8_t note, int8_t _velocity)
     stepVelocity = _velocity;
     voiceIsStereo = mtProject.sampleMemory[instr_idx].isStereo;
     audioVoice.setStereo(voiceIsStereo);
+    rollNoteRandom();
 
     handleInitNoteOnAllEnvelopes(); // kill + init
 
@@ -107,6 +138,7 @@ AUDIO_CORE_RAM uint8_t playerEngine ::noteOn(uint8_t instr_idx,
     stepVelocity = velocity;
     voiceIsStereo = mtProject.sampleMemory[instr_idx].isStereo;
     audioVoice.setStereo(voiceIsStereo);
+    rollNoteRandom();
 
     handleInitFxNoteOnAllEnvelopes();
 

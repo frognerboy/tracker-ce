@@ -362,7 +362,7 @@ void cInstrumentEditor::showTitleBar()
         case mtInstEditModeParams:
             if (isEffectsWindow)
             {
-                label = "Instrument Effects";
+                label = isRandomPage ? "Random per Note" : "Instrument Effects";
             }
             else
             {
@@ -704,7 +704,7 @@ void cInstrumentEditor::showEffectScreen()
 {
     showTitleBar();
     showSendScreenFrame();
-    frameData.placesCount = 4;
+    frameData.placesCount = isRandomPage ? strInstrument::kNoteRandomCount : 4;
 
     for (uint8_t i = 0; i < 8; i++)
     {
@@ -732,11 +732,18 @@ void cInstrumentEditor::showEffectScreen()
     display.setControlStyle(barControl[3],
                             (controlStyleShow | controlStyleValue_0_100 | controlStyleBackground) |
                               shadow | gradient);
+    display.setControlStyle(barControl[4],
+                            (controlStyleShow | controlStyleValue_0_100 | controlStyleBackground) |
+                              shadow | gradient);
 
     display.setControlShow(barControl[0]);
     display.setControlShow(barControl[1]);
     display.setControlShow(barControl[2]);
     display.setControlShow(barControl[3]);
+    if (isRandomPage)
+        display.setControlShow(barControl[4]);
+    else
+        display.setControlHide(barControl[4]);
     display.setControlHide(filterModeListControl);
     display.setControlHide(barControl[5]);
     display.setControlHide(barControl[6]);
@@ -745,11 +752,10 @@ void cInstrumentEditor::showEffectScreen()
     display.setControlText(label[1], "Bit depth");
     display.setControlText(label[2], "Reverb send");
     display.setControlText(label[3], "Delay send");
-    display.setControlText(label[4], "Instrument");
-    display.setControlText2(label[4], "MIDI Mapping");
-
-    display.setControlText(label[5], "");
-    display.setControlText2(label[5], "");
+    display.setControlText(label[4], "Random");
+    display.setControlText2(label[4], "Per Note");
+    display.setControlText(label[5], "Instrument");
+    display.setControlText2(label[5], "MIDI Mapping");
     display.setControlText(label[6], "Save .pti");
     display.setControlText2(label[6], "");
     display.setControlText(label[7], "Back");
@@ -759,10 +765,27 @@ void cInstrumentEditor::showEffectScreen()
     labelDataMore.dotIndicator.current = 1;
     display.setControlData(label[7], &labelDataMore);
 
-    showParamsDelaySend();
-    showParamsReverbSend();
-    showParamsOverdrive();
-    showParamsBitDepth();
+    if (isRandomPage)
+    {
+        static const char* const kNames[] = { "Tune", "Position", "Cutoff", "Panning", "Volume" };
+        for (int i = 0; i < strInstrument::kNoteRandomCount; i++)
+        {
+            display.setControlText(label[i], kNames[i]);
+            showNoteRandom(i);
+        }
+        for (int i = strInstrument::kNoteRandomCount; i < 7; i++)
+        {
+            display.setControlText(label[i], "");
+            display.setControlText2(label[i], "");
+        }
+    }
+    else
+    {
+        showParamsDelaySend();
+        showParamsReverbSend();
+        showParamsOverdrive();
+        showParamsBitDepth();
+    }
 
     display.setRemoveControlStyle(label[1], controlStyleShowBitmap);
     display.setRemoveControlStyle(label[6], controlStyleShowBitmap);
@@ -783,9 +806,12 @@ void cInstrumentEditor::showEffectScreen()
         display.refreshControl(barControl[i]);
     }
 
-    display.setControlStyle2(label[4],
-                             controlStyleCenterX | controlStyleCenterY | controlStyleFont3);
-    display.setControlColors(label[4], display.getTheme().activeButtonLabelsColors);
+    for (int i = 4; i < 6 && !isRandomPage; i++)
+    {
+        display.setControlStyle2(label[i],
+                                 controlStyleCenterX | controlStyleCenterY | controlStyleFont3);
+        display.setControlColors(label[i], display.getTheme().activeButtonLabelsColors);
+    }
 
     const bool canSavePti = (editorInstrument != nullptr && editorInstrument->isActive &&
                              editorInstrument->sample.length > 0);
@@ -803,8 +829,9 @@ void cInstrumentEditor::showEffectScreen()
     display.setControlHide(modelListControl);
     display.setControlHide(imgGridControl);
 
-    display.setControlPosition(blankSpaceCover[0], (800 / 8) * 4 + 1, -1);
-    display.setControlSize(blankSpaceCover[0], (800 / 8) * 4 - 3, 394);
+    display.setControlPosition(blankSpaceCover[0], (800 / 8) * frameData.placesCount + 1, -1);
+    display.setControlSize(
+      blankSpaceCover[0], (800 / 8) * (8 - frameData.placesCount) - 3, 394);
     display.setControlShow(blankSpaceCover[0]);
     display.refreshControl(blankSpaceCover[0]);
 
@@ -813,7 +840,7 @@ void cInstrumentEditor::showEffectScreen()
 
 void cInstrumentEditor::showSendScreenFrame()
 {
-    if (selectedPlaceSends > 3)
+    if (selectedPlaceSends >= (isRandomPage ? strInstrument::kNoteRandomCount : 4))
         return;
 
     display.setControlValue(frameControl, selectedPlaceSends);
@@ -1775,6 +1802,9 @@ void cInstrumentEditor::showFilterResonance()
 
 void cInstrumentEditor::showParamsDelaySend()
 {
+    if (isRandomPage)
+        return;
+
     float sendInDecybels = calcInstrumentSendsDecybelValue(editorInstrument->delaySend);
 
     sprintf(labelText[3], "%0.02f dB", sendInDecybels);
@@ -1786,8 +1816,27 @@ void cInstrumentEditor::showParamsDelaySend()
     display.refreshControl(barControl[3]);
 }
 
+void cInstrumentEditor::showNoteRandom(int what)
+{
+    const int most = editorInstrument->getNoteRandom(what);
+    const char* const format = what == strInstrument::kRandomTune     ? "+-%d ct"
+                               : what == strInstrument::kRandomVolume ? "-%d%%"
+                                                                      : "+-%d%%";
+    snprintf(labelText[what], sizeof(labelText[what]), most != 0 ? format : "Off", most);
+    display.setControlText2(label[what], labelText[what]);
+    display.refreshControl(label[what]);
+
+    display.setControlValue(barControl[what],
+                            editorInstrument->getNoteRandomStep(what) * 100 /
+                              (strInstrument::kNoteRandomSteps - 1));
+    display.refreshControl(barControl[what]);
+}
+
 void cInstrumentEditor::showParamsReverbSend()
 {
+    if (isRandomPage)
+        return;
+
     float sendInDecybels = calcInstrumentSendsDecybelValue(editorInstrument->reverbSend);
 
     sprintf(labelText[2], "%0.02f dB", sendInDecybels);
@@ -1801,6 +1850,9 @@ void cInstrumentEditor::showParamsReverbSend()
 
 void cInstrumentEditor::showParamsOverdrive()
 {
+    if (isRandomPage)
+        return;
+
     sprintf(labelText[0], "%d", editorInstrument->overdrive);
     display.setControlText2(label[0], labelText[0]);
     display.refreshControl(label[0]);
@@ -1810,6 +1862,9 @@ void cInstrumentEditor::showParamsOverdrive()
 }
 void cInstrumentEditor::showParamsBitDepth()
 {
+    if (isRandomPage)
+        return;
+
     sprintf(labelText[1], "%d", editorInstrument->bitDepth);
     display.setControlText2(label[1], labelText[1]);
     display.refreshControl(label[1]);

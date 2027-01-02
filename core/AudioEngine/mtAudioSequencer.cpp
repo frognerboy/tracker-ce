@@ -2123,7 +2123,7 @@ float playerEngine::getMostSignificantAmount()
         }
     }
 
-    return localAmount;
+    return localAmount * noteRandom.volume;
 }
 
 void playerEngine::setStepVelocity(int8_t velocity)

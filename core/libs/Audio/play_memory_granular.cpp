@@ -67,6 +67,8 @@ AUDIO_CORE_FLASH void AudioPlayMemory::playGranular(uint8_t instrIdx, int8_t not
     currentGranularPosition = granularForcedFlag
                                 ? forcedGranularPosition
                                 : mtProject.instrument[instrIdx].granular.currentPosition;
+    currentGranularPosition =
+      clamp<int>(currentGranularPosition + noteOffsets.granular * 2, 0, MAX_16BIT);
     currentGranularLength = granularLengthForcedFlag
                               ? forcedGranularLength
                               : mtProject.instrument[instrIdx].granular.grainLength;

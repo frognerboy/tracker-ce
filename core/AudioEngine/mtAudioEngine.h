@@ -663,6 +663,13 @@ class playerEngine
     void setSyncParamsLFO(uint8_t type);
     void setSyncParamsAmpLFO();
     bool isActiveEnvelope(uint8_t type);
+    void rollNoteRandom();
+    struct
+    {
+        float cutoff = 0.0f;
+        float volume = 1.0f;
+        int8_t panning = 0;
+    } noteRandom;
     PitchLfo pitchLfo;
 
     //**********************NOTE ON/OFF HANDLERS

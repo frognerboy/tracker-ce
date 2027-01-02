@@ -244,6 +244,8 @@ class cInstrumentEditor : public ModuleBase
     void showFilterCutOff();
     void showFilterResonance();
     void showParamsDelaySend();
+    void showNoteRandom(int what);
+    void setNoteRandom(int what, int step);
     void showParamsReverbSend();
     void showParamsOverdrive();
     void showParamsBitDepth();
@@ -368,6 +370,7 @@ class cInstrumentEditor : public ModuleBase
 
     bool isEffectsWindow;
     uint8_t selectedPlaceSends;
+    bool isRandomPage = false; // of the effects window
 
     float calcInstrumentVolumeDecybelValue(uint8_t val);
     float calcInstrumentSendsDecybelValue(uint8_t val);

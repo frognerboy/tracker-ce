@@ -294,6 +294,7 @@ uint8_t AudioPlayMemory::playForPrev(uint8_t instr_idx, int8_t n)
     pointsForceFlag = 0;
     glideForceFlag = 0;
     fineTuneForceFlag = 0;
+    noteOffsets = {};
     wavetableWindowForceFlag = 0;
     sliceForcedFlag = 0;
     granularForcedFlag = 0;
@@ -325,6 +326,7 @@ uint8_t AudioPlayMemory::playForPrev(int16_t* addr, uint32_t len, uint8_t type)
     pointsForceFlag = 0;
     glideForceFlag = 0;
     fineTuneForceFlag = 0;
+    noteOffsets = {};
     wavetableWindowForceFlag = 0;
     sliceForcedFlag = 0;
     granularForcedFlag = 0;
@@ -449,6 +451,7 @@ uint8_t AudioPlayMemory::playForPrev(int16_t* addr, uint32_t len, uint8_t n, uin
     pointsForceFlag = 0;
     glideForceFlag = 0;
     fineTuneForceFlag = 0;
+    noteOffsets = {};
     wavetableWindowForceFlag = 0;
     sliceForcedFlag = 0;
     granularForcedFlag = 0;
@@ -556,7 +559,9 @@ void AudioPlayMemory::setWavetableWindow(int16_t value)
     if (mtProject.instrument[currentInstrIdx].playMode != playModeWavetable)
         return;
 
-    if ((uint32_t)value >= mtProject.instrument[currentInstrIdx].sample.wavetableWindowNumber)
+    value += noteOffsets.window;
+    if (value >= 0 &&
+        (uint32_t)value >= mtProject.instrument[currentInstrIdx].sample.wavetableWindowNumber)
         currentWindow = mtProject.instrument[currentInstrIdx].sample.wavetableWindowNumber - 1;
     else if (value < 0)
         currentWindow = 0;
@@ -656,6 +661,7 @@ void AudioPlayMemory::setGlide(uint16_t value, int8_t currentNote, uint8_t instr
 
 float AudioPlayMemory::getFineTuneOffset(int16_t cents, int8_t note) const
 {
+    cents += noteOffsets.cents;
     const float* table = (currentPlayMode == playModeWavetable) ? wt_notes : notes;
     // Whole semitones down, then a straight line to the next one: exact on every semitone
     const int semitones = (cents >= 0) ? cents / 100 : -((99 - cents) / 100);
@@ -890,7 +896,7 @@ void AudioPlayMemory::setGranularPosition(uint16_t val)
     if (mtProject.instrument[currentInstrIdx].playMode != playModeGranular)
         return;
 
-    currentGranularPosition = val;
+    currentGranularPosition = clamp<int>(val + noteOffsets.granular * 2, 0, MAX_16BIT);
 
     granularPositionRefreshFlag = 1;
 }
