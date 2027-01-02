@@ -58,7 +58,10 @@ class Keys : private PadScanner::Port
     void setHoldTime(uint16_t time_ms) { holdTime = time_ms; };
 
     // Instead of the scan of the chip, which misses quick taps: see PadScanner. From the next update on
-    void setFast(bool isWanted) { isFastWanted = isWanted; }
+    // isOnTrial: this way has to prove itself. If none of the buttons has been found within a while, the
+    // usual one comes back, as somebody may be pressing them in vain. The next button begins another try.
+    void setFast(bool isWanted, bool isOnTrial = false);
+    bool isFastProven() const { return isProven; }
 
     uint8_t update();
 
@@ -104,6 +107,11 @@ class Keys : private PadScanner::Port
     PadScanner scanner { *this };
     bool isFastWanted = false, isFast = false;
     uint8_t failures = 0;
+    static constexpr uint32_t kTrialMs = 10000;
+    static constexpr uint8_t kTrials = 3;
+    uint8_t trialsLeft = 0; // 0: it is not on trial
+    bool isWaitingForTrial = false, isProven = false;
+    uint32_t trialMs = 0;
     uint16_t lowColumns = 0;
 
     void press(uint8_t button);

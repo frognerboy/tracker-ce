@@ -77,6 +77,9 @@ Always song: Play starts the song and Shift + Play starts the pattern on every s
 [padResponse]
 Fast: also catches very quick taps on the pads. Normal: as in the original firmware.
 
+[buttonResponse]
+Fast: reads the buttons as quickly as the pads. Press one within 10 seconds. If none of them answers, wait: Normal comes back.
+
 [performButtons]
 When the 8 buttons below the screen switch a track in Performance mode.
 

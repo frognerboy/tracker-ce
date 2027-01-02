@@ -329,6 +329,7 @@ constexpr const char patternInfo[] = "patternInfo";
 constexpr const char noteDisplayModeDesc[] = "noteDisplayMode";
 constexpr const char playButtonModeDesc[] = "playButtonMode";
 constexpr const char padResponseDesc[] = "padResponse";
+constexpr const char buttonResponseDesc[] = "buttonResponse";
 constexpr const char performButtonsDesc[] = "performButtons";
 constexpr const char audioBufferDesc[] = "audioBuffer";
 constexpr const char loadOverSoundDesc[] = "loadOverSound";

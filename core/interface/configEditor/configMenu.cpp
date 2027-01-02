@@ -106,6 +106,7 @@ const strItemTypeListTextWithAction setupAudioBuffer{ &mtConfig.general.audioBuf
 const strItemTypeListTextWithAction setupHeadphoneCurve{ &mtConfig.general.headphoneCurve, std::size(headphoneCurveTexts), headphoneCurveTexts, setHeadphoneCurve };
 const strItemTypeActionButton setupAudioLoad{ showAudioLoad, nullptr };
 const strItemTypeListTextWithAction setupPadResponse{ &mtConfig.general.padResponse, std::size(padResponseTexts), padResponseTexts, setPadResponse };
+const strItemTypeListTextWithAction setupButtonResponse{ &mtConfig.general.buttonResponse, std::size(padResponseTexts), padResponseTexts, setButtonResponse };
 #endif
 const strItemTypeListText setupLoadOverSound{ &mtConfig.general.loadOverSound, std::size(loadOverSoundTexts), loadOverSoundTexts };
 const strItemTypeListText setupPerformButtons{ &mtConfig.general.performButtons, std::size(performButtonsTexts), performButtonsTexts };
@@ -187,6 +188,11 @@ cMenuItem melPadResponse(menuGeneral,
                          padResponseDesc,
                          menuTypeItemListTextWithAction,
                          &setupPadResponse);
+cMenuItem melButtonResponse(menuGeneral,
+                            "Button response",
+                            buttonResponseDesc,
+                            menuTypeItemListTextWithAction,
+                            &setupButtonResponse);
 cMenuItem melAudioBuffer(menuGeneral,
                          "Audio buffer",
                          audioBufferDesc,

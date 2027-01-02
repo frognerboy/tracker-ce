@@ -30,6 +30,7 @@ void initConfigValuesAfterReadConfig()
     usbAudioChange();
     setDisplayBrightness();
     setPadResponse();
+    setButtonResponse();
     setAudioBuffer();
     setHeadphoneCurve();
 }
@@ -43,6 +44,7 @@ void restartConfigAllActions()
     setDisplayBrightness();
     setPadsBrightness();
     setPadResponse();
+    setButtonResponse();
     setAudioBuffer();
     setHeadphoneCurve();
 
@@ -96,6 +98,12 @@ void setDisplayFont()
 void setPadResponse()
 {
     mtInterface.getPlatform()->getPads()->setFast(mtConfig.general.padResponse == kPadsFast);
+}
+
+void setButtonResponse()
+{
+    mtInterface.getPlatform()->getButtons()->setFast(
+      mtConfig.general.buttonResponse == kPadsFast, mtConfig.general.buttonsProven != 1);
 }
 
 void setAudioBuffer()

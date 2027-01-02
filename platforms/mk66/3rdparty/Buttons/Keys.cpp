@@ -2,6 +2,7 @@
 #include "core_pins.h"
 #include "cserial.h"
 #include "i2cBusController.h"
+#include <string.h>
 
 const uint16_t Keys::holdTimeStepDiff[Keys::holdTimeStepsCount] = { 0, 100, 190, 235, 255, 270 };
 
@@ -143,19 +144,27 @@ bool Keys::setupFast()
 {
     constexpr uint8_t kConfig = AI | GPI_IEN;
     constexpr uint8_t kNone[3] = { 0, 0, 0 }, kRowsOnly[3] = { 0xff, 0, 0 };
-    constexpr uint8_t kDirections[3] = { 0, PadScanner::kAllColumns & 0xff, PadScanner::kAllColumns >> 8 };
-    lowColumns = PadScanner::kAllColumns;
+    const uint8_t directions[3] = { 0, (uint8_t)(cols & 0xff), (uint8_t)(cols >> 8) };
+    lowColumns = cols;
     currentConfig = kConfig;
+    scanner.setColumns(cols);
     scanner.restart();
     bool isRight = writeBytes(CFG, &kConfig, 1);
     isRight = isRight && writeBytes(GPIO_DAT_OUT1, kNone, 3);
     isRight = isRight && writeBytes(KP_GPIO1, kNone, 3);
     isRight = isRight && writeBytes(GPIO_INT_LVL1, kNone, 3);
     isRight = isRight && writeBytes(DEBOUNCE_DIS1, kRowsOnly, 3);
-    isRight = isRight && writeBytes(GPIO_DIR1, kDirections, 3);
+    isRight = isRight && writeBytes(GPIO_DIR1, directions, 3);
     isRight = isRight && writeBytes(GPIO_INT_EN1, kRowsOnly, 3);
     clearInterrupt();
     return isRight;
+}
+
+void Keys::setFast(bool isWanted, bool isOnTrial)
+{
+    isFastWanted = isWanted;
+    isWaitingForTrial = false;
+    trialsLeft = isWanted && isOnTrial ? kTrials : 0;
 }
 
 void Keys::changeWay()
@@ -163,6 +172,7 @@ void Keys::changeWay()
     releaseAll();
     isFast = isFastWanted;
     failures = 0;
+    trialMs = millis();
     if (isFast)
     {
         if (!setupFast())
@@ -218,12 +228,21 @@ void Keys::onPad(uint8_t number, bool isPressed)
     failures = 0; // it works
     if (button < BUTTON_MAX)
     {
+        trialsLeft = 0;
+        isProven = true;
         isPressed ? press(button) : letGo(button);
     }
 }
 
 uint8_t Keys::updateFast()
 {
+    if (trialsLeft > 0 && millis() - trialMs >= kTrialMs)
+    {
+        isWaitingForTrial = --trialsLeft > 0;
+        isFastWanted = false;
+        changeWay();
+        return 1;
+    }
     const PadScanner::Result result = scanner.update(micros());
     if (result == PadScanner::kFailed)
     {
@@ -261,6 +280,11 @@ void Keys::readEvents()
         if (button < BUTTON_MAX)
         {
             (event & 0x80) ? press(button) : letGo(button);
+            if (isWaitingForTrial && memchr(buttonPush, 1, BUTTON_MAX) == nullptr)
+            {
+                isWaitingForTrial = false;
+                isFastWanted = true; // from the next update on
+            }
         }
     }
     writeByte(INT_STAT, 0x1F); // if there is more by now the chip calls again

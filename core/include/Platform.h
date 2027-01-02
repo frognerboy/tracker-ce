@@ -218,7 +218,8 @@ class SwitchGroup
     virtual bool isButtonPressed(int buttonIdx) = 0;
     virtual void setActionCallback(ActionType action, void (*callback)(uint8_t)) = 0;
     // Also for very short taps. Where there is a choice
-    virtual void setFast(bool) {}
+    virtual void setFast(bool /*isWanted*/, bool /*isOnTrial*/ = false) {}
+    virtual bool isFastProven() { return false; } // it has found a button
 };
 
 class Radio

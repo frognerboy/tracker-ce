@@ -24,6 +24,17 @@ struct Chip : I2cBusController
     int lost = 0, errors = 0; // errors: so many transfers go wrong
     std::vector<uint8_t> sent;
     uint8_t reg = 0;
+    // As plain inputs and outputs, for the fast way
+    uint8_t regs[64] = {};
+    bool isLatched = false, isOtherPinUsed = false, areRowsBroken = false;
+    uint8_t lowRows() const
+    {
+        uint8_t rows = 0;
+        const int low = regs[GPIO_DIR1 + 1] | regs[GPIO_DIR1 + 2] << 8;
+        for (int i = 0; i < 80; i++) if (closed[i] && (low >> i % 10 & 1) && !areRowsBroken) rows |= 1 << i / 10;
+        return rows;
+    }
+    bool isScanning() const { return regs[KP_GPIO1] != 0; }
 
     void edge() { if (!isEdgeLost) keys.keyInt = 1; }
     void pass(uint32_t us)
@@ -31,6 +42,7 @@ struct Chip : I2cBusController
         for (uint32_t i = 0; i < us; i += 10)
         {
             now += 10;
+            if (!isScanning()) { isLatched |= regs[GPIO_INT_EN1] && lowRows(); continue; }
             if (now >= looksAt)
             {
                 looksAt = now + 25000;
@@ -64,6 +76,9 @@ struct Chip : I2cBusController
         if (errors > 0)
             return errors--, kError;
         reg = sent[0];
+        for (size_t i = 1; i < sent.size(); i++) regs[reg + i - 1] = sent[i];
+        isOtherPinUsed |= regs[GPIO_DIR1 + 2] & 2; // the tenth column is not one of the buttons'
+        if (!isScanning()) { if (reg == INT_STAT && sent.size() > 1) isLatched = lowRows() != 0; return kOK; }
         if (reg == INT_STAT && sent.size() > 1 && (sent[1] & 1) && isLow)
             isLow = false, backAt = now + 50;
         return kOK;
@@ -76,6 +91,8 @@ struct Chip : I2cBusController
     }
     uint8_t read() override
     {
+        if (reg == GPIO_DAT_STAT1)
+            return ~lowRows();
         if (reg == CFG)
             return Keys::KE_IEN | Keys::INT_CFG | Keys::AI;
         if (reg == KEY_LCK_EC)
@@ -92,7 +109,7 @@ struct Chip : I2cBusController
 static Chip chip;
 uint32_t millis() { return now / 1000; }
 uint32_t micros() { return now; }
-int digitalRead(int) { return chip.isLow ? LOW : HIGH; }
+int digitalRead(int) { return (chip.isScanning() ? chip.isLow : chip.isLatched) ? LOW : HIGH; }
 
 static int pushes[48], releases[48], strange = 0;
 static uint32_t slowUs = 0; // what follows a press takes this long
@@ -175,6 +192,46 @@ int main()
     chip.closed[40] = false;
     run(60000);
     CHECK(strange == 0 && chip.events.empty());
+
+    printf("The fast way: on trial, then for good\n");
+    const auto clear = [] { for (int i = 0; i < 48; i++) pushes[i] = releases[i] = 0; };
+    const auto tap = [](int i, uint32_t us) { chip.closed[i] = true, run(us, 300), chip.closed[i] = false, run(100000, 300); };
+    clear();
+    keys.setFast(true, true);
+    run(5000);
+    CHECK(!chip.isScanning());
+    run(12000000);
+    CHECK(!keys.isFastProven());
+    CHECK(chip.isScanning()); // nobody has pressed anything
+    tap(70, 60000);
+    CHECK(pushes[7] == 1 && releases[7] == 1 && !chip.isScanning());
+    int missed = 0;
+    for (int i = 0; i < 40; i++) tap(70 + i % 8, 6000); // far too quick for the scan of the chip
+    for (int i = 0; i < 8; i++) missed += pushes[i] != 5 + (i == 7) || releases[i] != pushes[i];
+    CHECK(missed == 0 && !chip.isOtherPinUsed && keys.isFastProven());
+    run(30000000);
+    CHECK(!chip.isScanning());
+    chip.closed[0] = chip.closed[70] = chip.closed[77] = true;
+    run(100000, 300);
+    CHECK(keys.isButtonPressed(8) && keys.isButtonPressed(7) && keys.isButtonPressed(0));
+    chip.closed[0] = chip.closed[70] = chip.closed[77] = false;
+    run(100000, 300);
+
+    printf("The fast way finds nothing: the usual one is back after a while, and stays\n");
+    keys.setFast(false);
+    run(100000);
+    clear();
+    chip.areRowsBroken = true;
+    keys.setFast(true, true);
+    int answered = 0;
+    for (int i = 0; i < 60; i++)
+    {
+        const int before = pushes[7];
+        tap(70, 60000), run(840000);
+        answered += pushes[7] > before;
+    }
+    printf("  %d of 60 presses in a minute\n", answered);
+    CHECK(answered >= 28 && chip.isScanning() && releases[7] == pushes[7]);
 
     printf(failures ? "\n%d FAILED\n" : "\nAll passed\n", failures);
     return failures != 0;

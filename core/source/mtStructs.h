@@ -1598,6 +1598,8 @@ struct strMtConfig
         uint8_t newestProjectsFirst;
         uint8_t headphoneCurve; // tenths
         uint8_t loadOverSound;
+        uint8_t buttonResponse; // PadResponse, too
+        uint8_t buttonsProven;  // 1: the fast way has worked on this unit, so it needs no trial
     } general;
 
     struct strInterfaceState

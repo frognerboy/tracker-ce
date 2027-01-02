@@ -11,6 +11,7 @@ void setDisplayFont();
 void refreshThemeAndFontMenuOptions();
 void setPadsBrightness();
 void setPadResponse();
+void setButtonResponse();
 void setAudioBuffer();
 void setHeadphoneCurve();
 void showAudioLoad();

@@ -38,6 +38,7 @@ class PadScanner
       : port(newPort)
     {
     }
+    void setColumns(uint16_t newColumns) { columns = newColumns; } // the others are left alone
     void restart(); // and forgets what was pressed
     Result update(uint32_t nowUs);
 
@@ -49,10 +50,11 @@ class PadScanner
 
     Result watch(uint32_t nowUs);
     Result follow(uint32_t nowUs);
-    int find(uint16_t columns, uint32_t nowUs);
+    int find(uint16_t among, uint32_t nowUs);
     void press(int rows, int column, uint32_t nowUs);
 
     Port& port;
+    uint16_t columns = kAllColumns;
     uint8_t pressed[kColumns] = {}; // rows
     uint16_t pressedColumns = 0;
     uint32_t closedUs[kRows * kColumns];

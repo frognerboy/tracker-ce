@@ -34,7 +34,7 @@ PadScanner::Result PadScanner::watch(uint32_t nowUs)
     }
     pollUs = nowUs;
 
-    const int rows = port.readRows(kAllColumns);
+    const int rows = port.readRows(columns);
     if (rows < 0)
     {
         return kFailed;
@@ -50,7 +50,7 @@ PadScanner::Result PadScanner::watch(uint32_t nowUs)
         return kBusy;
     }
 
-    const int found = find(kAllColumns, nowUs);
+    const int found = find(columns, nowUs);
     if (found == 0)
     {
         isWatching = true;
@@ -72,7 +72,7 @@ PadScanner::Result PadScanner::follow(uint32_t nowUs)
     areOthersNext = !areOthersNext;
     if (areOthers)
     {
-        const uint16_t others = kAllColumns & ~pressedColumns;
+        const uint16_t others = columns & ~pressedColumns;
         const int rows = others != 0 ? port.readRows(others) : 0;
         if (rows < 0 || (rows > 0 && find(others, nowUs) < 0))
         {
@@ -117,14 +117,14 @@ PadScanner::Result PadScanner::follow(uint32_t nowUs)
 }
 
 // Presses what it finds in one of these columns. Returns how many pads, or less than 0
-int PadScanner::find(uint16_t columns, uint32_t nowUs)
+int PadScanner::find(uint16_t among, uint32_t nowUs)
 {
     int rows = 0;
-    while (columns & (columns - 1)) // more than one is left
+    while (among & (among - 1)) // more than one is left
     {
         // The lower half of them
-        uint16_t half = 0, rest = columns;
-        for (int i = (__builtin_popcount(columns) + 1) / 2; i > 0; i--)
+        uint16_t half = 0, rest = among;
+        for (int i = (__builtin_popcount(among) + 1) / 2; i > 0; i--)
         {
             half |= rest & -rest;
             rest &= rest - 1;
@@ -134,15 +134,15 @@ int PadScanner::find(uint16_t columns, uint32_t nowUs)
         {
             return rows;
         }
-        columns = rows != 0 ? half : rest;
+        among = rows != 0 ? half : rest;
     }
     if (rows == 0) // the last one is only left over so far
     {
-        rows = port.readRows(columns);
+        rows = port.readRows(among);
     }
     if (rows > 0)
     {
-        press(rows, __builtin_ctz(columns), nowUs);
+        press(rows, __builtin_ctz(among), nowUs);
         return __builtin_popcount(rows);
     }
     return rows;

@@ -447,6 +447,8 @@ void checkConfig()
     if (mtConfig.general.headphoneCurve > 10)
         mtConfig.general.headphoneCurve = 0;
 
+    if (mtConfig.general.buttonResponse >= PadResponse::kPadResponseCount)
+        mtConfig.general.buttonResponse = PadResponse::kPadResponseDefault;
     if (mtConfig.general.loadOverSound >= LoadOverSound::kLoadOverSoundCount)
         mtConfig.general.loadOverSound = LoadOverSound::kLoadOverSoundDefault;
 
@@ -615,6 +617,8 @@ void resetConfig()
     mtConfig.general.noteDisplayMode = NoteDisplayMode::kNoteDisplayModeDefault;
     mtConfig.general.confirmFileDelete = 1;
     mtConfig.general.playButtonMode = PlayButtonMode::kPlayButtonModeDefault;
+    mtConfig.general.buttonsProven = 0;
+    mtConfig.general.buttonResponse = PadResponse::kPadResponseDefault;
     mtConfig.general.padResponse = PadResponse::kPadResponseDefault;
     mtConfig.general.audioBuffer = AudioBuffer::kAudioBufferDefault;
     mtConfig.general.performButtons = PerformButtons::kPerformButtonsDefault;
