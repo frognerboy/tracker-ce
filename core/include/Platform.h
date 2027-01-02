@@ -56,6 +56,11 @@ class Platform
     virtual CrcCalculator* getCrcCalculator() = 0;
     virtual SystemInfo* getSystemInfo() = 0;
     virtual Usb* getUsb() = 0;
+
+    // How many blocks of audio are made ahead of the one that plays, where there is a choice, and how
+    // many were not ready in time since the start
+    virtual void setAudioBlocksAhead(int) {}
+    virtual uint32_t getLateAudioBlocks() { return 0; }
 };
 
 class CrcCalculator
@@ -160,6 +165,8 @@ class Encoder
   public:
     virtual void setAcceleration(int acceleration) = 0;
     virtual void setResolution(int resolution) = 0;
+    // Steps in a tenth of a second when it moved last, 0 if it does not know
+    virtual int getSpeed() const { return 0; }
 };
 
 class Timer
@@ -210,6 +217,8 @@ class SwitchGroup
     virtual void setHoldTime(int timeMs) = 0;
     virtual bool isButtonPressed(int buttonIdx) = 0;
     virtual void setActionCallback(ActionType action, void (*callback)(uint8_t)) = 0;
+    // Also for very short taps. Where there is a choice
+    virtual void setFast(bool) {}
 };
 
 class Radio
@@ -310,6 +319,8 @@ class Sgtl5000
     virtual void configureEnhanceBass(EnhanceBassParams* params) = 0;
     virtual void setEqualizerType(EqualizerType type) = 0;
     virtual void configureFiveBandEqualizer(float* values) = 0; // 5 bands, each : -1.0f - 1.0f
+    // One of 7: b0, b1, b2, -a1, -a2, as half of their value in 20 bits with a sign
+    virtual void configureParametricFilter(int, int*) {}
     virtual void enableSurroundSound(bool enabled) = 0;
     virtual void configureSurroundSound(SurroundSoundParams* params) = 0;
     virtual void enableHardwareProcessor(bool enabled) = 0;
@@ -358,6 +369,7 @@ class FileSystem
     virtual bool exists(const char* path) = 0;
     virtual bool rename(const char* oldPath, const char* newPath) = 0;
     virtual bool mkdir(uint8_t hidden, const char* path, bool pFlag = true) = 0;
+    virtual bool setHidden(const char* path, bool hidden) = 0;
     virtual bool remove(const char* path) = 0;
     virtual bool removeDirWithFiles(const char* path) = 0;
     virtual bool removeOnlyDirFiles(const char* path) = 0;
@@ -402,6 +414,12 @@ class FileSystem
                                 uint8_t list_length,
                                 uint16_t max_used_memory,
                                 enListFileFilter filter = enListFileFilter_all) = 0;
+
+    // Dates as FAT has them: year from 1980 << 25, month << 21, day << 16, hour << 11, minute << 5,
+    // seconds / 2. The Trackers have no clock, so what they write themselves is not the real time.
+    virtual void readFolderDates(const char* dirPath,
+                                 std::function<void(const char* name, uint32_t date)> onFolder) = 0;
+    virtual bool setDate(const char* path, uint32_t date) = 0;
 
     virtual void listDirContents(const char* dirpath,
                                  DirContentType contentType,

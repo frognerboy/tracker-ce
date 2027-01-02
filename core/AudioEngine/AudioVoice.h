@@ -47,7 +47,7 @@ class AudioVoice
     AudioPlayMemory* getMemoryPlayer(VoiceChannels channel);
     AudioBitDepth* getBitDepth(VoiceChannels channel);
     AudioFilterStateVariable* getFilter(VoiceChannels channel);
-    AudioAmplifier* getAmplifier(VoiceChannels channel);
+    VoiceAmplifier* getAmplifier(VoiceChannels channel);
     AudioAmplifier* getPanningAmplifier(VoiceChannels channel);
     AudioAnalyzeRMS* getRMS(VoiceChannels channel);
     envelopeGenerator* getEnvelopeGenerator(EnvelopeGeneratorType type);
@@ -56,7 +56,7 @@ class AudioVoice
     AudioPlayMemory memoryPlayer[VoiceChannels::kChannelsCount];
     AudioBitDepth bitDepth[VoiceChannels::kChannelsCount];
     AudioFilterStateVariable filter[VoiceChannels::kChannelsCount];
-    AudioAmplifier amplifier[VoiceChannels::kChannelsCount];
+    VoiceAmplifier amplifier[VoiceChannels::kChannelsCount];
     AudioStereoMirror stereoMirror;
     AudioAmplifier panningAmplifier[VoiceChannels::kChannelsCount];
     AudioAnalyzeRMS rms[VoiceChannels::kChannelsCount];

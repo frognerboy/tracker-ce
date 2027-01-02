@@ -44,6 +44,8 @@ class PlatformImpl final : public Platform
     virtual UsbAudio* getUsbAudio() override;
     virtual UsbMidi* getUsbMidi() override;
     virtual Usb* getUsb() override;
+    virtual void setAudioBlocksAhead(int blocks) override;
+    virtual uint32_t getLateAudioBlocks() override;
     virtual ConfigManager* getConfigManager() override;
     virtual FileSystem* getFileSystem() override;
     virtual CrcCalculator* getCrcCalculator() override;

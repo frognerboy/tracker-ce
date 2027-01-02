@@ -770,6 +770,10 @@ bool cFileManager::loadInstrumentFormFileStruct(strInstrument* instrument,
     {
         instrument->sliceNumber = MAX_SLICE_NUMBER;
     }
+    if (instrument->isSynth())
+    {
+        instrument->synthStorage().limit();
+    }
     if (instrument->selectedSlice >= instrument->sliceNumber)
     {
         instrument->selectedSlice = (instrument->sliceNumber > 0) ? instrument->sliceNumber - 1 : 0;

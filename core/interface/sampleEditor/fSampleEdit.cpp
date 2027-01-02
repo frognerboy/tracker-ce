@@ -1,17 +1,18 @@
+#include "SdPaths.h"
+#include "VoiceStreamManager.h"
 #include "core/graphicProcessing.h"
 #include "core/interfaceMenuPopup.h"
 #include "core/interfacePopups.h"
 #include "core/songTimer.h"
 #include "fileBrowser/GlobalFileBrowser.h"
 #include "fileManager.h"
-#include "SdPaths.h"
 #include "mtAudioEngine.h"
 #include "mtPadBoard.h"
 #include "mtPadsBacklight.h"
 #include "mtSequencer.h"
-#include "sampleEditor/sampleEditor.h"
 #include "ptfx_manager.h"
-#include "VoiceStreamManager.h"
+#include "ptfx_presets.h"
+#include "sampleEditor/sampleEditor.h"
 #include "util_math.h"
 #include "util_string.h"
 
@@ -24,6 +25,21 @@ __NOINIT(EXTERNAL_RAM) strInstrument cSampleEditor::sampleEditInstrument;
 cSampleEditor sampleEditor;
 
 static cSampleEditor* SE = &sampleEditor;
+
+// The preset that the loaded plugin plays, empty if none
+static std::string s_presetPath;
+// The plugin is in the list since power-on, but its last preset has not been loaded yet
+static bool s_startPresetPending = false;
+
+static std::string buildModularPresetDir();
+static std::string lastEffectFile()
+{
+    return SdPaths::effectsDir(newFileManager.getFileSystem()) + "/last_effect.txt";
+}
+static std::string lastPresetFile()
+{
+    return buildModularPresetDir() + "/last_preset.txt";
+}
 
 static const uint16_t mainScreenFramePlaces[4][4] = {
     { (800 / 8) * 0 + 1, 424, 800 / 8 - 3, 55 },
@@ -77,6 +93,7 @@ static void functSelectParameter(uint8_t button);
 static void functParamsScreenMore();
 static void functBack();
 static void functPreview();
+static void playPreview(uint8_t note);
 static void functPlay();
 static void functStop();
 static void functSave();
@@ -154,6 +171,7 @@ void cSampleEditor::start(uint32_t options)
     lastEffect = nullptr;
 
     PtfxManager::initEffectList();
+    restoreLastModularEffect();
     effectListData.length = PtfxManager::getTotalEffectListCount();
     effectListData.data = PtfxManager::getEffectListNames();
 
@@ -345,6 +363,10 @@ void cSampleEditor::update()
     else if (!currentEffect->isDataProcessed() && currentEffect->getProcessingSelectionState())
     {
         currentEffect->update();
+        if (waitingPad >= 0 && isWaitingPadHeld && startPreviewNote(waitingPad))
+        {
+            waitingPad = -1;
+        }
         if (!currentEffect->getProcessingSelectionState())
         {
             if (currentEffect->isDataLoaded() || applyingProgress)
@@ -404,7 +426,15 @@ void cSampleEditor::update()
             {
                 processingInProgress = false; // kasowanie dopiero  tutaj zeby moc odpalic play po
                                               // przeprocesowaniu wszystkich danych
-                functPlay();
+                if (waitingPad >= 0)
+                {
+                    playPreview(mtPadBoard.getNoteFromPad(waitingPad)); // it was only tapped
+                    waitingPad = -1;
+                }
+                else if (!arePadsPlaying)
+                {
+                    functPlay();
+                }
             }
         }
     }
@@ -441,7 +471,7 @@ void cSampleEditor::update()
     if (fileManagerStatus == fmImportSampleFromSampleEditorEnd)
     {
         newFileManager.clearStatus();
-        newFileManager.reloadSamplesFromWorkspace();
+        newFileManager.reloadEditedSamples();
     }
     else if (fileManagerStatus == fmImportSamplesEnd)
     {
@@ -499,6 +529,7 @@ void cSampleEditor::stop()
         keyboardManager.deactivateKeyboard();
     }
     moduleRefresh = 0;
+    rememberLastModularEffect();
     if (!avoidStop)
     {
         engine.unblockDelayRefresh();
@@ -624,7 +655,7 @@ void cSampleEditor::setParamsScreenFunctions()
 
     if (isModularPresetPage())
     {
-        for (uint8_t i = interfaceButton0; i <= interfaceButton2; i++)
+        for (uint8_t i = interfaceButton0; i <= interfaceButton3; i++)
         {
             ip->setButtonObj(i, buttonPress, functSelectParameter);
         }
@@ -1116,18 +1147,11 @@ void cSampleEditor::reloadPointsData()
 void cSampleEditor::prepareDisplayDataParamsScreen()
 {
     selectedPlace[effectScreen] = 0;
-    effectScreenPage = 0;
+    // With presets to choose from, start where the wheel goes through them.
+    const bool hasPreset = currentEffectIdx == editorEffectModular && !s_presetPath.empty();
+    effectScreenPage = hasPreset ? getParamsPagesCount() - 1 : 0;
 
-    if (currentEffectIdx == editorEffectModular)
-    {
-        snprintf(paramsScreenLabel, 40, "Sample Editor %s",
-                 PtfxManager::getActivePluginDisplayName());
-    }
-    else
-    {
-        snprintf(paramsScreenLabel, 40, "Sample Editor %s", effectNamesLabels[currentEffectIdx]);
-    }
-    paramsScreenLabel[39] = 0;
+    reloadParamsScreenLabel();
 
     for (uint8_t i = 0; i < getCurrentEffectDisplayParams().paramsNumber; i++)
     {
@@ -1136,6 +1160,28 @@ void cSampleEditor::prepareDisplayDataParamsScreen()
     }
     reloadFrameData(effectScreen);
 }
+
+void cSampleEditor::reloadParamsScreenLabel()
+{
+    if (currentEffectIdx != editorEffectModular)
+    {
+        snprintf(paramsScreenLabel, 40, "Sample Editor %s", effectNamesLabels[currentEffectIdx]);
+    }
+    else if (s_presetPath.empty())
+    {
+        snprintf(
+          paramsScreenLabel, 40, "Sample Editor %s", PtfxManager::getActivePluginDisplayName());
+    }
+    else
+    {
+        snprintf(paramsScreenLabel,
+                 40,
+                 "%s: %s",
+                 PtfxManager::getActivePluginDisplayName(),
+                 PtfxPresets::displayName(s_presetPath).c_str());
+    }
+}
+
 void cSampleEditor::reloadParameterValueText(uint8_t idx)
 {
     const auto& params = getCurrentEffectDisplayParams();
@@ -1515,9 +1561,18 @@ void cSampleEditor::modSelectedEffect(int16_t val)
             if (PtfxManager::reloadActivePlugin(sampleEditorModular))
             {
                 loadModularEffectUI(PtfxManager::getActiveHeader());
-                for (uint8_t i = 0; i < getCurrentEffectDisplayParams().paramsNumber && i < 12; i++)
+                if (s_startPresetPending)
                 {
-                    effectDisplayParamsToAdjust[editorEffectModular].parameter[i] = savedParams[i];
+                    loadStartModularPreset();
+                }
+                else
+                {
+                    for (uint8_t i = 0; i < getCurrentEffectDisplayParams().paramsNumber && i < 12;
+                         i++)
+                    {
+                        effectDisplayParamsToAdjust[editorEffectModular].parameter[i] =
+                          savedParams[i];
+                    }
                 }
             }
             reloadCurrentEffect();
@@ -1790,6 +1845,7 @@ void cSampleEditor::setPlayFunction()
 void cSampleEditor::setStopFunction()
 {
     ip->clearAll();
+    ip->setPadsGlobal(functPads);
     ip->clearButton(interfaceButton6);
     ip->setButtonObj(interfaceButton6, buttonPress, functStop);
 
@@ -1818,6 +1874,13 @@ void cSampleEditor::cancelGlobalPopups()
             {
                 SE->ip->blockAllInputs();
             }
+        }
+        else if (newFileManager.isSampleMemoryOverwritten() &&
+                 newFileManager.reloadOverwrittenSamples())
+        {
+            // A preview may have used the memory of the sample that is shown next.
+            reloadOnEndSaving = true;
+            SE->ip->blockAllInputs();
         }
         else
         {
@@ -1860,6 +1923,15 @@ static void functSwitchModule(uint8_t button)
             //			SE->setSaveChangesFunctions();
             //			SE->moduleToChange = button;
         }
+        else if (newFileManager.isSampleMemoryOverwritten())
+        {
+            // Nothing was applied, but a preview used the memory of other samples.
+            SE->moduleToChange = button;
+            if (newFileManager.reloadOverwrittenSamples())
+            {
+                SE->ip->blockAllInputs();
+            }
+        }
         else
             SE->eventFunct(eventSwitchModule, SE, &button, 0);
     }
@@ -1899,6 +1971,11 @@ static void functPads(uint8_t pad, uint8_t state, [[maybe_unused]] int16_t velo)
         return;
     }
 
+    if (SE->screenType == cSampleEditor::enScreenType::effectScreen)
+    {
+        SE->onPreviewPad(pad, state);
+        return;
+    }
     if (SE->screenType != cSampleEditor::enScreenType::mainScreen)
     {
         return;
@@ -1916,6 +1993,81 @@ static void functPads(uint8_t pad, uint8_t state, [[maybe_unused]] int16_t velo)
         uint8_t noteFromPad = mtPadBoard.getNoteFromPad(pad);
         SE->noteOffHandle(Sequencer::GRID_OUTSIDE_PATTERN, noteFromPad, 0, pad);
     }
+}
+
+// On the screen of an effect the pads play what it has made. Without a preview yet, a pad starts one and
+// is heard as soon as there is enough of it, while the rest is still being made.
+void cSampleEditor::onPreviewPad(uint8_t pad, uint8_t state)
+{
+    if (state == buttonPress)
+    {
+        padsBacklight.setFrontLayer(1, mtConfig.values.padsLightFront, pad);
+        if (applyingInProgress)
+        {
+            return;
+        }
+        waitingPad = -1;
+        if (!startPreviewNote(pad))
+        {
+            if (!processingInProgress)
+            {
+                functPreview();
+            }
+            if (processingInProgress)
+            {
+                waitingPad = pad;
+                isWaitingPadHeld = true;
+            }
+        }
+        arePadsPlaying = true;
+    }
+    else if (state == buttonRelease)
+    {
+        padsBacklight.setFrontLayer(0, 0, pad);
+        if (waitingPad == pad)
+        {
+            isWaitingPadHeld = false;
+        }
+        else
+        {
+            mtPadBoard.stopInstrument(pad);
+        }
+    }
+}
+
+// False when there is not enough to play yet
+bool cSampleEditor::startPreviewNote(uint8_t pad)
+{
+    constexpr uint32_t kMinSamples = 44100 / 5;
+    constexpr float kReserve = 1.5f; // playing takes time from the effect, too
+
+    const int note = mtPadBoard.getNoteFromPad(pad) + editorInstrument->tuneResample;
+    uint32_t length = currentEffect->getPlayableLength();
+    if (!currentEffect->isDataProcessed())
+    {
+        if (length < kMinSamples)
+        {
+            return false;
+        }
+        if (currentEffect->isFasterThanPlaying(kReserve * exp2f((note - 60) / 12.0f)))
+        {
+            length = currentEffect->getSampleLengthToPreview(); // it will be there in time
+        }
+    }
+    startPreviewVoice(note, length, pad);
+    return true;
+}
+
+void cSampleEditor::startPreviewVoice(uint8_t note, uint32_t length, int16_t source)
+{
+    std::vector<int16_t*> addresses;
+    for (int channel = 0; channel < mtEffect::kChannels; channel++)
+    {
+        addresses.push_back(currentEffect->getSampleAddresToPreview((mtEffect::Channel)channel));
+    }
+    const uint8_t volume = mtProject.instrument[mtProject.values.lastUsedInstrument].volume;
+    mtPadBoard.startNoteWithoutInstrument(
+      note, addresses, length, volume != 0 ? volume : DEFAULT_INSTRUMENT_VOLUME, source);
 }
 
 static void functInstrument(uint8_t state)
@@ -2167,6 +2319,7 @@ static void functExportWav()
                 sampleLen = SE->editorInstrument->sample.length;
                 int16_t* dstLeft = externalRamEffectsBuff;
                 int16_t* dstRight = isStereo ? (externalRamEffectsBuff + EDIT_BUFF_SIZE) : dstLeft;
+                mtEffect::markWorkAreaOverwritten();
                 bool ok = voiceStreamManager.readInstrumentFramesBlocking(
                   instrIdx, mtEffect::Channel::kLeft, 0, sampleLen, dstLeft);
                 if (ok && isStereo)
@@ -2313,6 +2466,7 @@ static void functParamsScreenUp()
 {
     if (SE->isModularPresetPage())
     {
+        SE->stepModularPreset(-1);
         return;
     }
     int idx = SE->getSelectedParameterIdx();
@@ -2326,6 +2480,7 @@ static void functParamsScreenDown()
 {
     if (SE->isModularPresetPage())
     {
+        SE->stepModularPreset(1);
         return;
     }
     int idx = SE->getSelectedParameterIdx();
@@ -2339,6 +2494,7 @@ static void functParamsScreenEncoder(int16_t value)
 {
     if (SE->isModularPresetPage())
     {
+        SE->stepModularPreset((interfaceGlobals.invertValForList ? -value : value) > 0 ? 1 : -1);
         return;
     }
     int idx = SE->getSelectedParameterIdx();
@@ -2423,6 +2579,207 @@ struct PtfxPresetFileHeader
     uint8_t fileMask;
     float params[12];
 };
+
+enum class PresetReadResult
+{
+    kOk,
+    kInvalid,
+    kWrongPlugin
+};
+
+// Reads a preset for the loaded plugin and notes the files that it names
+static PresetReadResult readModularPreset(const std::string& path, PtfxPresetFileHeader& hdr)
+{
+    FileSystem* fs = newFileManager.getFileSystem();
+    if (fs == nullptr || path.empty())
+    {
+        return PresetReadResult::kInvalid;
+    }
+
+    auto [isOpen, fh] =
+      fs->openFile(path.c_str() + (path[0] == '/' ? 1 : 0), FileSystem::FileOpenMode::kRead);
+    if (!isOpen)
+    {
+        return PresetReadResult::kInvalid;
+    }
+    if (fs->readFile(&hdr, sizeof(hdr), fh) != static_cast<int32_t>(sizeof(hdr)) ||
+        memcmp(hdr.magic, "PTFP", 4) != 0 || hdr.version != 1)
+    {
+        fs->closeFile(fh);
+        return PresetReadResult::kInvalid;
+    }
+
+    const PtfxEntry* entry = PtfxManager::getActivePlugin();
+    if (entry == nullptr ||
+        strncasecmp(hdr.pluginFile, entry->filename, sizeof(hdr.pluginFile)) != 0)
+    {
+        fs->closeFile(fh);
+        return PresetReadResult::kWrongPlugin;
+    }
+
+    PtfxLoader::clearSelectedFiles();
+    for (uint8_t i = 0; i < 12; i++)
+    {
+        if ((hdr.fileMask & (1u << i)) != 0)
+        {
+            uint16_t pathLen = 0;
+            if (fs->readFile(&pathLen, sizeof(pathLen), fh) !=
+                  static_cast<int32_t>(sizeof(pathLen)) ||
+                pathLen > kMaxFilePathLen)
+            {
+                break;
+            }
+            char pathBuf[kMaxFilePathLen + 1]{};
+            if (pathLen > 0 && fs->readFile(pathBuf, pathLen, fh) != static_cast<int32_t>(pathLen))
+            {
+                break;
+            }
+            pathBuf[pathLen] = '\0';
+            PtfxLoader::setSelectedFilePath(i, pathBuf);
+        }
+    }
+    fs->closeFile(fh);
+    return PresetReadResult::kOk;
+}
+
+// Gives the plugin the values of a preset. isWavLoaded: reloading the plugin has just loaded it.
+static void applyModularPreset(const std::string& path,
+                               const PtfxPresetFileHeader& hdr,
+                               bool isWavLoaded)
+{
+    const auto& curParams = SE->getCurrentEffectDisplayParams();
+    const uint8_t applyCount =
+      std::min<uint8_t>(std::min<uint8_t>(hdr.numParams, curParams.paramsNumber), 12);
+    for (uint8_t i = 0; i < applyCount; i++)
+    {
+        float val = hdr.params[i];
+        const char dt = curParams.displayType ? curParams.displayType[i] : '\0';
+        const char* fp = PtfxLoader::getSelectedFilePath(i);
+        const bool hasFile = fp != nullptr && fp[0] != '\0';
+        const PtfxParamDef& param = PtfxManager::getActiveHeader().params[i];
+        if (PtfxManager::isTempoParam(param))
+        {
+            val = param.default_val; // of this project, not of the one that the preset was made in
+        }
+        else if (dt == 'w')
+        {
+            const char* extStr =
+              (curParams.afterValueText[i] != nullptr && curParams.afterValueText[i][0] != '\0')
+                ? curParams.afterValueText[i]
+                : ".wav";
+            bool isOk = hasFile;
+            if (hasFile && FileBrowser::checkFilenameExtension(extStr, ".wav"))
+            {
+                isOk = isWavLoaded ? PtfxLoader::getSecondarySample(nullptr, nullptr) != nullptr
+                                   : PtfxLoader::loadSecondaryWavFile(fp);
+            }
+            val = isOk ? 1.0f : 0.0f;
+        }
+        else if (dt == 's' || dt == 't')
+        {
+            val = hasFile ? 1.0f : 0.0f;
+        }
+        SE->effectDisplayParamsToAdjust[editorEffectModular].parameter[i] = val;
+        SE->currentEffect->setParameter(val, i);
+        SE->reloadParameterValueText(i);
+        SE->reloadParameterBarValue(i);
+    }
+    s_presetPath = path;
+    SE->reloadParamsScreenLabel();
+}
+
+// The preset used last with this plugin, or else its first one
+void cSampleEditor::loadStartModularPreset()
+{
+    s_startPresetPending = false;
+    s_presetPath.clear();
+
+    FileSystem* fs = newFileManager.getFileSystem();
+    PtfxPresetFileHeader hdr{};
+    std::string path = PtfxPresets::readPath(fs, lastPresetFile());
+    if (path.empty() || readModularPreset(path, hdr) != PresetReadResult::kOk)
+    {
+        path = PtfxPresets::first(fs, buildModularPresetDir());
+        if (path.empty() || readModularPreset(path, hdr) != PresetReadResult::kOk)
+        {
+            return;
+        }
+    }
+    applyModularPreset(path, hdr, false);
+}
+
+void cSampleEditor::stepModularPreset(int direction)
+{
+    FileSystem* fs = newFileManager.getFileSystem();
+    const std::string root = buildModularPresetDir();
+    const std::string path = s_presetPath.empty()
+                               ? PtfxPresets::first(fs, root)
+                               : PtfxPresets::step(fs, root, s_presetPath, direction);
+    if (path.empty())
+    {
+        if (s_presetPath.empty())
+        {
+            mtPopups.show(0, "No presets");
+        }
+        return;
+    }
+
+    PtfxPresetFileHeader hdr{};
+    if (readModularPreset(path, hdr) == PresetReadResult::kOk)
+    {
+        applyModularPreset(path, hdr, false);
+    }
+    else
+    {
+        // Not one for this plugin: name it, so that the next step gets past it.
+        s_presetPath = path;
+        reloadParamsScreenLabel();
+        mtPopups.show(0, "Invalid preset file");
+    }
+
+    setPreviewFunction();
+    currentEffect->clearProcessedData();
+    showTitleBar(paramsScreenLabel);
+}
+
+void cSampleEditor::restoreLastModularEffect()
+{
+    static bool isDone = false;
+    FileSystem* fs = newFileManager.getFileSystem();
+    if (isDone || fs == nullptr || !fs->isSdCardInserted())
+    {
+        return;
+    }
+    isDone = true;
+
+    if (!PtfxManager::hasLoadedPlugin() &&
+        PtfxManager::listPlugin(PtfxPresets::readPath(fs, lastEffectFile()).c_str()))
+    {
+        s_startPresetPending = true;
+    }
+}
+
+void cSampleEditor::rememberLastModularEffect()
+{
+    static std::string writtenEffect, writtenPreset;
+    const PtfxEntry* entry = PtfxManager::getActivePlugin();
+    FileSystem* fs = newFileManager.getFileSystem();
+    if (entry == nullptr || s_startPresetPending || fs == nullptr || !fs->isSdCardInserted())
+    {
+        return;
+    }
+
+    if (writtenEffect != entry->filepath &&
+        PtfxPresets::writePath(fs, lastEffectFile(), entry->filepath))
+    {
+        writtenEffect = entry->filepath;
+    }
+    if (!s_presetPath.empty() && writtenPreset != s_presetPath &&
+        PtfxPresets::writePath(fs, lastPresetFile(), s_presetPath))
+    {
+        writtenPreset = s_presetPath;
+    }
+}
 
 static void openModularParamFileBrowser(int paramIdx)
 {
@@ -2725,6 +3082,7 @@ static void functSelectParameter(uint8_t button)
             case 0: SE->openModularPresetLoadBrowser(); break;
             case 1: SE->openModularPresetSaveBrowser(); break;
             case 2: SE->resetModularEffectParams(); break;
+            case 3: SE->stepModularPreset(1); break;
             default: break;
         }
         return;
@@ -2893,6 +3251,7 @@ void cSampleEditor::openLoadEffectBrowser()
         SE->currentEffect = sampleEditorEffect[editorEffectModular];
 
         SE->loadModularEffectUI(PtfxManager::getActiveHeader());
+        SE->loadStartModularPreset();
         SE->reloadCurrentEffect();
         SE->currentEffect->clearProcessedData();
         SE->currentEffect->setBaseSampleLength(SE->editorInstrument->sample.length);
@@ -2963,110 +3322,23 @@ void cSampleEditor::openModularPresetLoadBrowser()
     cfg.returnModuleOptions = 1;
     cfg.onConfirm = [savedParams, savedPage](const std::string& fullPath)
     {
-        FileSystem* fs = newFileManager.getFileSystem();
-        const char* relPath =
-          (!fullPath.empty() && fullPath[0] == '/') ? (fullPath.c_str() + 1) : fullPath.c_str();
-
         PtfxPresetFileHeader hdr{};
-        bool readOk = false;
-        FileSystem::FileHandle fh{};
-        if (fs != nullptr)
+        const PresetReadResult result = readModularPreset(fullPath, hdr);
+        const bool isReloaded = reloadModularAfterBrowser(savedParams, savedPage);
+        if (result != PresetReadResult::kOk)
         {
-            auto [isOpen, openedFh] = fs->openFile(relPath, FileSystem::FileOpenMode::kRead);
-            if (isOpen)
-            {
-                fh = openedFh;
-                if (fs->readFile(&hdr, sizeof(hdr), fh) == static_cast<int32_t>(sizeof(hdr)) &&
-                    memcmp(hdr.magic, "PTFP", 4) == 0 && hdr.version == 1)
-                {
-                    readOk = true;
-                }
-                else
-                {
-                    fs->closeFile(fh);
-                }
-            }
-        }
-
-        const PtfxEntry* entry = PtfxManager::getActivePlugin();
-        bool pluginMatch =
-          readOk && (entry != nullptr) && (strcasecmp(hdr.pluginFile, entry->filename) == 0);
-
-        if (!readOk || !pluginMatch)
-        {
-            if (readOk && fs != nullptr)
-            {
-                fs->closeFile(fh);
-            }
-            reloadModularAfterBrowser(savedParams, savedPage);
-            mtPopups.show(0, readOk ? "Wrong plugin preset" : "Invalid preset file");
+            mtPopups.show(0,
+                          result == PresetReadResult::kWrongPlugin ? "Wrong plugin preset"
+                                                                   : "Invalid preset file");
             SE->reloadFrameData(cSampleEditor::effectScreen);
             SE->showEffectParamsScreen();
             SE->setParamsScreenFunctions();
             return;
         }
 
-        PtfxLoader::clearSelectedFiles();
-        for (uint8_t i = 0; i < 12; i++)
+        if (isReloaded)
         {
-            if ((hdr.fileMask & (1u << i)) != 0)
-            {
-                uint16_t pathLen = 0;
-                if (fs->readFile(&pathLen, sizeof(pathLen), fh) !=
-                      static_cast<int32_t>(sizeof(pathLen)) ||
-                    pathLen > kMaxFilePathLen)
-                {
-                    break;
-                }
-                char pathBuf[kMaxFilePathLen + 1]{};
-                if (pathLen > 0 &&
-                    fs->readFile(pathBuf, pathLen, fh) != static_cast<int32_t>(pathLen))
-                {
-                    break;
-                }
-                pathBuf[pathLen] = '\0';
-                PtfxLoader::setSelectedFilePath(i, pathBuf);
-            }
-        }
-        fs->closeFile(fh);
-
-        if (reloadModularAfterBrowser(savedParams, savedPage))
-        {
-            const auto& curParams = SE->getCurrentEffectDisplayParams();
-            uint8_t applyCount = std::min<uint8_t>(hdr.numParams, curParams.paramsNumber);
-            applyCount = std::min<uint8_t>(applyCount, 12);
-            for (uint8_t i = 0; i < applyCount; i++)
-            {
-                float val = hdr.params[i];
-                char dt = curParams.displayType ? curParams.displayType[i] : '\0';
-                if (dt == 'w')
-                {
-                    const char* fp = PtfxLoader::getSelectedFilePath(i);
-                    const char* extStr =
-                      (curParams.afterValueText[i] != nullptr &&
-                       curParams.afterValueText[i][0] != '\0')
-                        ? curParams.afterValueText[i]
-                        : ".wav";
-                    bool isWav = FileBrowser::checkFilenameExtension(extStr, ".wav");
-                    if (fp != nullptr && fp[0] != '\0')
-                    {
-                        val = isWav ? (PtfxLoader::loadSecondaryWavFile(fp) ? 1.0f : 0.0f) : 1.0f;
-                    }
-                    else
-                    {
-                        val = 0.0f;
-                    }
-                }
-                else if (dt == 's' || dt == 't')
-                {
-                    const char* fp = PtfxLoader::getSelectedFilePath(i);
-                    val = (fp != nullptr && fp[0] != '\0') ? 1.0f : 0.0f;
-                }
-                SE->effectDisplayParamsToAdjust[editorEffectModular].parameter[i] = val;
-                SE->currentEffect->setParameter(val, i);
-                SE->reloadParameterValueText(i);
-                SE->reloadParameterBarValue(i);
-            }
+            applyModularPreset(fullPath, hdr, true);
         }
 
         SE->setPreviewFunction();
@@ -3181,6 +3453,11 @@ void cSampleEditor::openModularPresetSaveBrowser()
             }
         }
 
+        if (savedOk)
+        {
+            s_presetPath = fullPath;
+            SE->reloadParamsScreenLabel();
+        }
         mtPopups.show(0, savedOk ? "Preset saved" : "Error saving preset");
         if (reloaded)
         {
@@ -3213,6 +3490,8 @@ void cSampleEditor::resetModularEffectParams()
     const PtfxHeader& header = PtfxManager::getActiveHeader();
     uint8_t count = std::min<uint8_t>(header.num_params, kMaxParametersInEffect);
     PtfxLoader::clearSelectedFiles();
+    s_presetPath.clear();
+    reloadParamsScreenLabel();
 
     for (uint8_t i = 0; i < count; i++)
     {
@@ -3296,6 +3575,10 @@ static void functPreview()
         SE->showPopupProcessing();
         SE->processingInProgress = 1;
         SE->ip->clearAll();
+        SE->ip->setPadsGlobal(functPads);
+        SE->waitingPad = -1;
+        SE->arePadsPlaying = false;
+        mtPadBoard.cutAllInstrument(); // it is made where the last one was
     }
 
     SE->processingProgress = 0;
@@ -3314,28 +3597,16 @@ static void functPreview()
 
 static void functPlay()
 {
+    playPreview(60);
+}
+
+static void playPreview(uint8_t note)
+{
     mtPadBoard.cutAllInstrument();
 
-    std::vector<int16_t*> addresses;
-
-    for (int channel = 0; channel < mtEffect::kChannels; channel++)
-    {
-        addresses.push_back(
-          SE->currentEffect->getSampleAddresToPreview((mtEffect::Channel)channel));
-    }
-
-    uint8_t vol = mtProject.instrument[mtProject.values.lastUsedInstrument].volume;
-    if (vol == 0)
-    {
-        vol = DEFAULT_INSTRUMENT_VOLUME;
-    }
-
-    mtPadBoard.startNoteWithoutInstrument(
-      60 + SE->editorInstrument->tuneResample,
-      addresses,
-      SE->currentEffect->getSampleLengthToPreview(),
-      vol,
-      INTERFACE_BUTTON_PREVIEW); // tego nie moze robic midi
+    SE->startPreviewVoice(note + SE->editorInstrument->tuneResample,
+                          SE->currentEffect->getSampleLengthToPreview(),
+                          INTERFACE_BUTTON_PREVIEW); // tego nie moze robic midi
     SE->playingInProgress = 1;
     SE->playingProgress = 0;
     SE->showPopupPlaying();
@@ -3355,6 +3626,7 @@ static void functStop()
 
 static void functBack()
 {
+    SE->rememberLastModularEffect();
     SE->screenType = cSampleEditor::mainScreen;
     SE->switchScreen(SE->screenType);
 }

@@ -166,6 +166,11 @@ class cFileManager
     Synth* getSynth() { return synth; }
     PatternsMetadata* getPatternsMetadata() { return &patternsMetadata; }
 
+    // The last failed operation, once, for the message on screen.
+    // The screens clear the status itself as soon as they see it.
+    bool takeFailedOperation(uint8_t& operation, uint8_t& error);
+    void clearAutosaveFailure() { isAutosaveFailureReported = false; }
+
     void clearStatus()
     {
         if (status >= fmLoadEnd)
@@ -212,6 +217,9 @@ class cFileManager
     //-------------------------------------------------
     // metody glowne
     bool createNewProjectInWorkspace();
+    // Moves a Workspace that cannot be loaded out of the way of a new project.
+    // Returns the number of the session, 0 if there was nothing to keep.
+    int moveWorkspaceToRecovered();
     bool openProjectFromWorkspace();
 
     bool openProject(char* path, char* name);
@@ -240,7 +248,10 @@ class cFileManager
       uint16_t dataTo,
       bool isLofi,
       FileManagerOperation::SampleLoadMode loadMode = FileManagerOperation::SampleLoadMode::kRam);
-    bool importSampleToProject(char* filePath, char* fileName, uint8_t instrumentSlot);
+    bool importSampleToProject(char* filePath,
+                               char* fileName,
+                               uint8_t instrumentSlot,
+                               bool isStereoWanted = true);
     bool copyInstrumentsInWorkspace(uint8_t copyInstrSrc,
                                     uint8_t copyInstrCount,
                                     uint8_t copyInstrDest);
@@ -283,6 +294,15 @@ class cFileManager
 
     bool reloadSamplesFromWorkspace();
 
+    // The Sample Editor works in the upper part of sample memory, where samples can be. The ones it
+    // writes over are marked here and loaded again when it is left.
+    void markSampleMemoryOverwritten(const int16_t* begin, uint32_t samples);
+    bool isSampleMemoryOverwritten() const { return overwrittenSlots != 0; }
+    // After importSampleFromSampleEditor(): the edited sample and the ones written over
+    bool reloadEditedSamples();
+    // The ones written over
+    bool reloadOverwrittenSamples();
+
     bool drawSampleWaveform(const char* filePath,
                             std::vector<int8_t*>& lower,
                             std::vector<int8_t*>& upper);
@@ -301,6 +321,18 @@ class cFileManager
 
     uint8_t getNextSongPattern();
     uint8_t getSongPattern(uint8_t pos);
+    // Another list of patterns to play as the song, of SONG_MAX slots. Null: that of the project
+    void setSongToPlay(const uint8_t* playlist) { songToPlay = playlist; }
+    const uint8_t* getSongToPlay() const
+    {
+        return songToPlay != nullptr ? songToPlay : mtProject.song.playlist;
+    }
+
+    // Directly in the workspace. Not for the pattern that is loaded.
+    void readSongPattern(uint8_t index, Sequencer::strPattern* pattern); // empty without a file
+    int getLastStepOfPattern(uint8_t index); // from its file, unless it is the one in memory
+    bool writeSongPattern(uint8_t index, Sequencer::strPattern* pattern);
+    void removeSongPattern(uint8_t index);
     std::optional<int> getPatternPosInSong(uint8_t patternToSearch);
     void setSongPos(uint8_t pos);
     bool switchNextPatternInSong();
@@ -319,10 +351,27 @@ class cFileManager
     bool updatePatternBitmask(uint8_t patternIdx, Sequencer::strPattern* sourcePattern);
 
     // UNDO/REDO
-    void storePatternUndoRevision();
+    // Edits of the same kind and selection that follow each other quickly, such as one turn of the
+    // wheel, share one undo step.
+    enum UndoMerge : uint8_t
+    {
+        undoMergeNever,
+        undoMergeNote,
+        undoMergeInstrument,
+        undoMergeFx1Value,
+        undoMergeFx2Value,
+        undoMergeFx1Type,
+        undoMergeFx2Type,
+        undoMergeMicromove,
+        undoMergeVolume,
+        undoMergeTrackLength,
+        undoMergeDelete, // held Delete moves down, so its selection may differ
+    };
+    void storePatternUndoRevision(UndoMerge merge = undoMergeNever, bool startNew = false);
     void storeSongUndoRevision(uint8_t index);
     void undoSongPattern();
     void undoPattern();
+    void clearUndoHistory();
     void redoPattern();
 
     void storePatternSelection(uint8_t index);
@@ -396,6 +445,7 @@ class cFileManager
     void savePatternToWorkspace();
 
     void clearWorkspace();
+    bool isWorkspaceWorthKeeping();
     bool createWorkspaceDirs();
 
     bool createCurrentProjectFolderTree();
@@ -452,9 +502,11 @@ class cFileManager
     InstrumentCopy instrumentCopy;
     InstrumentDelete instrumentDelete;
     SampleMemoryReload sampleMemoryReload;
+    uint64_t overwrittenSlots = 0;
     SampleMemorySave sampleMemorySave;
     RecordingSave recordingSave;
     int currentPattern = -1; // -1 for asserts
+    const uint8_t* songToPlay = nullptr;
     int loadedPattern = -1;  // -1 for asserts
 
     PatternsMetadata patternsMetadata;
@@ -519,6 +571,12 @@ class cFileManager
     void stopAutosave();
 
     void stopOperationWithError(uint8_t error);
+    void reportFailedOperation(uint8_t operation, uint8_t error);
+
+    uint8_t failedOperation = fmNoOperation;
+    uint8_t failedOperationError = 0;
+    // Autosave runs every few seconds: say once that it fails, until it works again.
+    bool isAutosaveFailureReported = false;
 
     bool createNewEmptyProjectInWorkspace();
 
