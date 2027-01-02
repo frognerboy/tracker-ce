@@ -63,6 +63,7 @@ class envelopeGenerator
     // float calcOutput();
     uint8_t getPhase() { return envTemp.phase; }
     uint8_t isKeyPressed() { return keyPressed; }
+    bool isLfo() const { return envelope->isStandardLfo(); }
 
     void putMidiParameter(uint8_t ch, uint8_t parNo, uint8_t value);
 

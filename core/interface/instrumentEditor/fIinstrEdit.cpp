@@ -1223,7 +1223,7 @@ void cInstrumentEditor::changeEnvState(int idx, int16_t value)
         case 2:
             IE->editorInstrument->setAutomationDestEnabled(idx, true);
             IE->editorInstrument->envelope[envIdx].loop = 1;
-            if (IE->editorInstrument->lfo[envIdx].shape >= lfoShapeCount)
+            if (IE->editorInstrument->lfo[envIdx].shape >= getLfoShapesCount(envIdx))
                 IE->editorInstrument->lfo[envIdx].shape = 0;
             {
                 uint8_t maxSpd = (envIdx == envAmp) ? CONSTRAIN_SPEED_AMP_ENVELOPE : CONSTRAIN_SPEED_OTHER_ENVELOPE;
@@ -1493,9 +1493,10 @@ void cInstrumentEditor::changeLfoShape(int idx, int16_t value)
     const int envIdx = automationDestToEnvSlot(idx);
     if (IE->editorInstrument->lfo[envIdx].shape + value < 0)
         IE->editorInstrument->lfo[envIdx].shape = 0;
-    else if (IE->editorInstrument->lfo[envIdx].shape + value > (lfoShapeCount - 1))
+    else if (IE->editorInstrument->lfo[envIdx].shape + value > (getLfoShapesCount(envIdx) - 1))
     {
-        IE->editorInstrument->lfo[envIdx].shape = (IE->rollListOver ? 0 : lfoShapeCount - 1);
+        IE->editorInstrument->lfo[envIdx].shape =
+          (IE->rollListOver ? 0 : getLfoShapesCount(envIdx) - 1);
     }
     else
         IE->editorInstrument->lfo[envIdx].shape += value;
@@ -1621,11 +1622,17 @@ void cInstrumentEditor::changeLfoAmount(int idx, int16_t value)
         IE->showLfoAmount();
 }
 
-void cInstrumentEditor::setPitchLfoOptions(int range, bool isFree)
+int cInstrumentEditor::getLfoShapesCount(int envSlot)
+{
+    return envSlot == envFinetune ? lfoShapePitchCount : lfoShapeCount;
+}
+
+void cInstrumentEditor::setPitchLfoOptions(int range, int free)
 {
     auto& lfo = IE->editorInstrument->lfo[envFinetune];
-    const bool isTimeChanged = isFree != lfo.isFreeSpeed();
-    lfo.setPitchOptions(clamp<int>(range, 1, strInstrument::strEnvBasedLfo::kMaxPitchRange), isFree);
+    free = clamp<int>(free, lfo.kTempo, lfo.kFreeCount - 1);
+    const bool isTimeChanged = free != lfo.getFree();
+    lfo.setPitchOptions(clamp<int>(range, 1, strInstrument::strEnvBasedLfo::kMaxPitchRange), free);
 
     for (int i = 0; i < 8; i++)
     {
@@ -1650,12 +1657,13 @@ void cInstrumentEditor::setPitchLfoOptions(int range, bool isFree)
 void cInstrumentEditor::changeLfoPitchRange(int16_t value)
 {
     const auto& lfo = IE->editorInstrument->lfo[envFinetune];
-    setPitchLfoOptions(lfo.getPitchRange() + value, lfo.isFreeSpeed());
+    setPitchLfoOptions(lfo.getPitchRange() + value, lfo.getFree());
 }
 
 void cInstrumentEditor::changeLfoFreeSpeed(int16_t value)
 {
-    setPitchLfoOptions(IE->editorInstrument->lfo[envFinetune].getPitchRange(), value > 0);
+    const auto& lfo = IE->editorInstrument->lfo[envFinetune];
+    setPitchLfoOptions(lfo.getPitchRange(), lfo.getFree() + (value > 0 ? 1 : -1));
 }
 
 static void triggerEnvelopeRefresh(int idx)
@@ -2523,7 +2531,7 @@ int16_t cInstrumentEditor::getControlChangeDelta(SampleInstrumentParamsCC param,
             const int envIdx = automationDestToEnvSlot(automationIdx);
             if (IE->editorInstrument->envelope[envIdx].loop)
             {
-                uint8_t destValue = mapClamped<int>(cc_value, 0, 127, 0, lfoShapeCount - 1);
+                uint8_t destValue = mapClamped<int>(cc_value, 0, 127, 0, getLfoShapesCount(envIdx) - 1);
 
                 return (int16_t)destValue - (int16_t)IE->editorInstrument->lfo[envIdx].shape;
             }
@@ -3175,7 +3183,7 @@ void cInstrumentEditor::setDefaultValue(uint8_t place)
             else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                 setDefaultWtWarp();
             else if (IE->hasPitchLfoOptions())
-                setPitchLfoOptions(1, IE->editorInstrument->lfo[envSlot].isFreeSpeed());
+                setPitchLfoOptions(1, IE->editorInstrument->lfo[envSlot].getFree());
             break;
         }
         case 16:
@@ -3187,7 +3195,7 @@ void cInstrumentEditor::setDefaultValue(uint8_t place)
             else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                 setDefaultLfoAmount();
             else if (IE->hasPitchLfoOptions())
-                setPitchLfoOptions(IE->editorInstrument->lfo[envSlot].getPitchRange(), false);
+                setPitchLfoOptions(IE->editorInstrument->lfo[envSlot].getPitchRange(), 0);
             break;
         }
         case 30: setDefaultMidiVelocity(); break;

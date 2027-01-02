@@ -2268,6 +2268,10 @@ void playerEngine::setSyncParamsLFO(uint8_t type)
             envelopePtr[type]->setSyncRate(tempoSyncRatesOthers[(localRate >= ENVELOPE_SPEED_OTHER_COUNT) ? 0 : localRate]);
             envelopePtr[type]->setFreeSpeed(
               curLoop == 1 && mtProject.instrument[currentInstrument_idx].lfo[type].isFreeSpeed());
+            if (type == envFinetune)
+            {
+                pitchLfo.setMode(mtProject.instrument[currentInstrument_idx].lfo[type], curLoop);
+            }
             envelopePtr[type]->setSyncStartStep(sequencer.getActualPos());
             envelopePtr[type]->setWavetableParams(
               mtProject.instrument[currentInstrument_idx].lfo[type].shape,

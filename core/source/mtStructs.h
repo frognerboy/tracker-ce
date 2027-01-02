@@ -473,6 +473,8 @@ enum lfoShapeType
     lfoShapeRandom,
 
     lfoShapeCount,
+    lfoShapeDrift = lfoShapeCount, // smooth and at random, only for the pitch
+    lfoShapePitchCount,
 
     lfoShapeDefault = lfoShapeTriangle
 };
@@ -655,6 +657,7 @@ struct strInstrument
         // and a speed that does not follow the tempo. The top bit tells the two uses apart.
         static constexpr uint8_t kPitchOptions = 0x80;
         static constexpr uint8_t kFreeSpeed = 0x10;
+        static constexpr uint8_t kFreeRun = 0x20; // and a note does not start it again
         static constexpr uint8_t kMaxPitchRange = 12;
 
         uint8_t getSustainPoint() const { return (wtSust & kPitchOptions) ? 0 : wtSust; }
@@ -664,9 +667,21 @@ struct strInstrument
             const uint8_t range = wtSust & 0x0f;
             return (wtSust & kPitchOptions) && range >= 1 && range <= kMaxPitchRange ? range : 1;
         }
-        void setPitchOptions(uint8_t range, bool isFree)
+        enum Free : uint8_t
         {
-            wtSust = kPitchOptions | (isFree ? kFreeSpeed : 0) | range;
+            kTempo,
+            kSpeed,
+            kRun,
+            kFreeCount
+        };
+        Free getFree() const
+        {
+            return !isFreeSpeed() ? kTempo : (wtSust & kFreeRun) ? kRun : kSpeed;
+        }
+        void setPitchOptions(uint8_t range, int free)
+        {
+            wtSust = kPitchOptions | range | (free != kTempo ? kFreeSpeed : 0) |
+                     (free == kRun ? kFreeRun : 0);
         }
     } lfo[envMax];
     static_assert(sizeof(strEnvBasedLfo) == 8);

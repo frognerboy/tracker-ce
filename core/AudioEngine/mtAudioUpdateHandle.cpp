@@ -180,7 +180,11 @@ inline void playerEngine::handleUpdateEnvelope(uint8_t type, bool enableConditio
                 }
                 if (isActiveEnvelope)
                 {
-                    currentEnvelopeModification[type] = envelopePtr[type]->getOut();
+                    currentEnvelopeModification[type] =
+                      type == envFinetune && envelopePtr[type]->isLfo() && pitchLfo.isOn()
+                        ? pitchLfo.get(lfoBasedEnvelope[envFinetune],
+                                       mtProject.instrument[currentInstrument_idx].lfo[type].shape)
+                        : envelopePtr[type]->getOut();
                     if (type == envGranLen &&
                         mtProject.instrument[currentInstrument_idx].playMode == playModeGranular)
                     {

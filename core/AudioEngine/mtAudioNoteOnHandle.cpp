@@ -78,6 +78,8 @@ uint8_t playerEngine ::noteOn(uint8_t instr_idx, int8_t note, int8_t _velocity)
         }
     }
 
+    pitchLfo.startNote();
+
     //	__enable_irq();
     AudioInterrupts();
     return status;
@@ -225,6 +227,8 @@ AUDIO_CORE_RAM uint8_t playerEngine ::noteOn(uint8_t instr_idx,
     if (isTrackDisplayed)
         onEndDisplay = true;
     //******* start env
+    pitchLfo.startNote();
+
     //	__enable_irq();
     AudioInterrupts();
     return status;

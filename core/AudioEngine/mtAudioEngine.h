@@ -12,6 +12,7 @@
 #include "SdStream.h"
 #include "SynthVoice.h"
 #include "padToBeatNoteConverter.h"
+#include "pitchLfo.h"
 #include <bitset>
 #include <map>
 #include <optional>
@@ -662,6 +663,7 @@ class playerEngine
     void setSyncParamsLFO(uint8_t type);
     void setSyncParamsAmpLFO();
     bool isActiveEnvelope(uint8_t type);
+    PitchLfo pitchLfo;
 
     //**********************NOTE ON/OFF HANDLERS
     //*****note on fx

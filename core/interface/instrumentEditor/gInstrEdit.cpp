@@ -85,11 +85,12 @@ const char* const envelopesLabels[autoDestCount] = {
 
 const char* const envStateLabels[5] = { "Off", "Envelope", "LFO", "WT Env", "WT LFO" };
 
-const char* const lfoShapeLabels[lfoShapeCount] = { "Rev Saw",
+const char* const lfoShapeLabels[lfoShapePitchCount] = { "Rev Saw",
                                                     "Saw",
                                                     "Triangle",
                                                     "Square",
-                                                    "Random" };
+                                                    "Random",
+                                                    "Drift" };
 
 const char* const lfoSpeedLabels[ENVELOPE_SPEED_OTHER_COUNT] = {
     "128 steps", "96 steps",  "64 steps",  "48 steps",  "32 steps", "24 steps",
@@ -564,6 +565,9 @@ void cInstrumentEditor::showInstrumentEnv()
         list4Data.start = curSpeed;
         display.setControlData(list4Control, &list4Data);
 
+        list3Data.length = list3Data.linesCount = getLfoShapesCount(envSlot);
+        display.setControlData(list3Control, &list3Data);
+
         showLfoShape();
         showLfoSpeed();
         showLfoAmount();
@@ -574,7 +578,7 @@ void cInstrumentEditor::showInstrumentEnv()
         if (hasPitchLfoOptions())
         {
             display.setControlText(label[6], "Range");
-            display.setControlText(label[7], "Free Speed");
+            display.setControlText(label[7], "Free");
             display.setControlShow(barControl[6]);
             display.setControlShow(barControl[7]);
             showLfoPitchRange();
@@ -1482,7 +1486,7 @@ void cInstrumentEditor::showLfoShape()
 {
     const uint8_t envSlot = automationDestToEnvSlot(selectedEnvelope);
     uint8_t shape = editorInstrument->lfo[envSlot].shape;
-    if (shape >= lfoShapeCount)
+    if (shape >= getLfoShapesCount(envSlot))
     {
         shape = 0;
         editorInstrument->lfo[envSlot].shape = 0;
@@ -1548,10 +1552,12 @@ void cInstrumentEditor::showLfoPitchRange()
 
 void cInstrumentEditor::showLfoFreeSpeed()
 {
-    const bool isFree = editorInstrument->lfo[envFinetune].isFreeSpeed();
-    display.setControlText2(label[7], isFree ? "On" : "Off");
+    // Off: the tempo. Speed: in Hz, and a note starts it again. Run: a note does not.
+    static const char* const kNames[] = { "Off", "Speed", "Run" };
+    const int free = editorInstrument->lfo[envFinetune].getFree();
+    display.setControlText2(label[7], kNames[free]);
     display.refreshControl(label[7]);
-    display.setControlValue(barControl[7], isFree ? 100 : 0);
+    display.setControlValue(barControl[7], free * 50);
     display.refreshControl(barControl[7]);
 }
 

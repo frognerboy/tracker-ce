@@ -1731,6 +1731,7 @@ playerEngine::playerEngine()
       audioVoice.getEnvelopeGenerator(AudioVoice::EnvelopeGeneratorType::kGranularPosition);
     envelopePtr[envFinetune] =
       audioVoice.getEnvelopeGenerator(AudioVoice::EnvelopeGeneratorType::kFinetune);
+    pitchLfo.begin(nChannel);
 
     for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
     {
@@ -2713,6 +2714,7 @@ void playerEngine::calcLfoBasedEnvelope(envelopeGenerator::strEnv* env,
             env->release = periodTime / 2;
             break;
         case lfoShapeRandom:
+        case lfoShapeDrift:
             env->attack = 0;
             env->decay = 0;
             env->delay = 0;

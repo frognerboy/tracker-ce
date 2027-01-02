@@ -239,7 +239,8 @@ class cInstrumentEditor : public ModuleBase
     int getLastAutomationPlace() const;
     static void changeLfoPitchRange(int16_t value);
     static void changeLfoFreeSpeed(int16_t value);
-    static void setPitchLfoOptions(int range, bool isFree);
+    static void setPitchLfoOptions(int range, int free);
+    static int getLfoShapesCount(int envSlot);
     void showFilterCutOff();
     void showFilterResonance();
     void showParamsDelaySend();
