@@ -233,6 +233,12 @@ class Reverb
     inline void Reset()
     {
         engine_.Reset();
+        ResetState();
+    }
+
+    // Of a reverb whose buffers are empty
+    inline void ResetState()
+    {
 #ifdef AUDIO_NULL_IS_SILENCE
         quiet_samples_ = kQuietSamples;
 #endif

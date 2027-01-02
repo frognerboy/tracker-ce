@@ -36,7 +36,16 @@ class mtEffectModular : public mtEffect
     }
     void setLoadedData(bool loaded) { processing.isLoadedData = loaded; }
 
+  protected:
+    virtual bool isWritingInOrder() const override { return true; }
+
   private:
+    void adaptBlockSize(uint32_t size, uint32_t micros);
+    static constexpr uint32_t kMinBlock = 1024;
+    static constexpr uint32_t kMaxBlock = 8192;
+    uint32_t m_blockSize = kMinBlock;
+    uint32_t m_halfBlockMicros = 0; // what a block of half the size took
+
     uint16_t m_flags = 0;
     uint32_t m_targetLength = 44100;
     uint32_t m_prependSamples = 0;
@@ -45,6 +54,7 @@ class mtEffectModular : public mtEffect
     uint32_t m_length = 0;
     uint32_t m_processedSamples = 0;
     bool     m_state = false;
+    bool     m_isMono = false; // so far, both sides are the same
     float    m_paramValues[12] = { 0.0f };
     const int16_t* m_srcAddr[kChannels] = { nullptr };
     int16_t*       m_dstAddr[kChannels] = { nullptr };

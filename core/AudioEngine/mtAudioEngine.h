@@ -12,6 +12,7 @@
 #include "SdStream.h"
 #include "SynthVoice.h"
 #include "padToBeatNoteConverter.h"
+#include "pitchLfo.h"
 #include <bitset>
 #include <map>
 #include <optional>
@@ -79,6 +80,19 @@ class audioEngine
     void setDelayFeedback(uint8_t value);
     void setDelayTime(uint16_t value);
     int getDelayTime();
+
+    struct EqAudition
+    {
+        bool isOn;
+        uint8_t instrument;
+        SoundEqParams params;
+        float gain;
+    };
+    EqAudition eqAudition = {};
+    void setEqAudition(bool isOn,
+                       uint8_t instrument = 0,
+                       const SoundEqParams& params = {},
+                       float gain = 1.0f);
     void setDelayFilterFrequency(uint16_t value);
     void setReverbSize(float value);
     void setReverbDamp(float value);
@@ -89,6 +103,12 @@ class audioEngine
     void setLimiterRelease(float release);
     void setLimiterThreshold(uint16_t threshold);
     void setLimiterSidechain(uint8_t sidechain);
+    void refreshTape(); // Tape and Wobble as they are in the project
+    // And the console equaliser. isExact: without the small differences between left and right
+    void refreshConsole(bool isExact = false);
+    void refreshCompressor();
+    void refreshReverb();
+    void refreshTrackMix(); // panning, sends and ducking of the tracks
 #ifdef FEATURE_SYNTH
     enum SynthValuesSource
     {
@@ -133,7 +153,21 @@ class audioEngine
     float getSynthVoiceRMS(uint8_t channel, int synthIdx);
 #endif
     void muteTrack(uint8_t channel, uint8_t state);
+
+    // Sounds that are silent on all tracks. While there are soloed ones, all others are. Not saved
+    bool isSoundSilent(uint8_t instrument) const
+    {
+        return instrument < kSampleInstrumentsCount &&
+               (hasSoundSolo() ? !hasSound(soloSounds, instrument) : hasSound(mutedSounds, instrument));
+    }
+    bool hasSoundSolo() const { return (soloSounds[0] | soloSounds[1]) != 0; }
+    bool isSoundSoloed(uint8_t instrument) const { return hasSound(soloSounds, instrument); }
+    void toggleSoundMute(uint8_t instrument);
+    void toggleSoundSolo(uint8_t instrument);
+    void clearSoundMutes();
     void soloTrack(uint8_t channel, uint8_t state);
+    bool isDelaySendMuted(uint8_t channel) const;
+    bool isReverbSendMuted(uint8_t channel) const;
     void muteDelaySend(uint8_t channel, uint8_t state);
     void muteReverbSend(uint8_t channel, uint8_t state);
     void soloDelaySend(uint8_t state);
@@ -193,6 +227,7 @@ class audioEngine
     friend class playerEngine;
 
   private:
+    void setLineInReverbGain(float gain);
 #ifdef FEATURE_SYNTH
     void updateSynthParams();
     void updateSynthParam(int synthIdx, SynthParam param);
@@ -211,6 +246,12 @@ class audioEngine
     UsbAudio* usbAudio;
 
     uint8_t forceDelaySend;
+    uint32_t mutedSounds[2] = {}, soloSounds[2] = {}; // a bit for each
+    static bool hasSound(const uint32_t* sounds, uint8_t instrument)
+    {
+        return sounds[instrument / 32] >> (instrument % 32) & 1;
+    }
+    void refreshSoundMutes();
     uint8_t forceReverbSend;
     float lastTempo[4];
     float currentTempo;
@@ -290,7 +331,7 @@ class playerEngine
     void slide(int8_t note, uint16_t time);
     void modPitch(float value);
     void modGlide(uint16_t value);
-    void modFineTune(int8_t value);
+    void modFineTune(int16_t value);
 
     void modPanning(int16_t value);
     void modVolume(float value);
@@ -300,6 +341,9 @@ class playerEngine
     void modCutoff(float value);
     void modResonance(float value);
     void modOverdrive(uint8_t value);
+    void modSoundEq(bool isNewNote);
+    // Null when this voice does not play the instrument now
+    const SoundEq* getEqOf(uint8_t instrument);
     void modBitDepth(uint8_t value);
 
     void modSeqPoints(uint32_t sp, uint32_t ep, uint8_t fx_n);
@@ -534,6 +578,9 @@ class playerEngine
     void changeBitDepthPerformanceMode(int8_t value);
     void changeOverdrivePerformanceMode(int8_t value);
     void changeTunePerformanceMode(int8_t value);
+    void setVarispeed(float semitones);
+    void setTapeStop(float seconds);
+    void setRecord(int setting);
     void changeDelaySendPerformanceMode(int8_t value);
     void changeReverbSendPerformanceMode(int8_t value);
     void changeStartPointPerformanceMode(int32_t value);
@@ -579,6 +626,8 @@ class playerEngine
     void setPassEnvelope(uint8_t state);
     float getRMSValue();
     AudioVoice* getAudioVoice();
+    bool isSounding() const { return playMemPtr[0]->isPlaying(); }
+    uint8_t getInstrument() const { return currentInstrument_idx; }
 
   private:
     friend audioEngine;
@@ -586,8 +635,16 @@ class playerEngine
     AudioVoice audioVoice;
     std::vector<AudioAmplifier*> panningAmplifierPtr;
     bool voiceIsStereo = false;
+    void setReverbGain(float gain);
+#ifdef HAS_STUDIO_REVERB
+  public:
+    inline static bool isReverbStereo = false; // each side goes to its own input of the reverb
+
+  private:
+    float reverbGain = 0.0f, panningGains[2] = { 1.0f, 1.0f };
+#endif
     std::vector<AudioPlayMemory*> playMemPtr;
-    std::vector<AudioAmplifier*> ampPtr;
+    std::vector<VoiceAmplifier*> ampPtr;
     std::vector<AudioFilterStateVariable*> filterPtr;
     std::vector<AudioBitDepth*> bitDepthPtr;
     std::vector<AudioAnalyzeRMS*> rmsPtr;
@@ -603,7 +660,13 @@ class playerEngine
     uint8_t currentPlayState = 0;
     uint8_t lastPlayState = 0;
 
-    uint8_t muteState = 0;
+    uint8_t muteState = 0; // 1 = the track, 2 = the sound
+    static constexpr uint8_t kMutedSound = 2;
+    void setSoundMute(bool isSilent)
+    {
+        muteState = isSilent ? muteState | kMutedSound : muteState & ~kMutedSound;
+    }
+    void onNoteOfSound();
     uint8_t onlyDelayMuteState = 0;
     uint8_t onlyReverbMuteState = 0;
 
@@ -636,6 +699,14 @@ class playerEngine
     void setSyncParamsLFO(uint8_t type);
     void setSyncParamsAmpLFO();
     bool isActiveEnvelope(uint8_t type);
+    void rollNoteRandom();
+    struct
+    {
+        float cutoff = 0.0f;
+        float volume = 1.0f;
+        int8_t panning = 0;
+    } noteRandom;
+    PitchLfo pitchLfo;
 
     //**********************NOTE ON/OFF HANDLERS
     //*****note on fx
@@ -679,6 +750,7 @@ class playerEngine
     void handleUpdateRefreshDelay();
     void handleUpdateRefreshReverb();
     inline void handleUpdateRefreshOverdrive();
+    inline void handleUpdateRefreshSoundEq();
     inline void handleUpdateRefreshBitDepth();
     inline void handleUpdateRefreshWtPos();
     inline void handleUpdateRefreshGranPos();

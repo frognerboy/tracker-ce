@@ -2,6 +2,7 @@
 
 #include "fileManager.h"
 #include "fileManagerDefs.h"
+#include "performanceMode/songPerform.h"
 #include "fileTransfer.h"
 #include "log.h"
 
@@ -82,7 +83,15 @@ void WorkspaceProjectSave::update()
 
             if (newFileManager.isProjectStructChanged())
             {
-                newFileManager.saveProjectFileToWorkspace();
+                // First, as it is the project file that says that all is saved
+                if (songPerform.saveToWorkspace())
+                {
+                    newFileManager.saveProjectFileToWorkspace();
+                }
+                else
+                {
+                    stopOperationWithError(fmSaveError);
+                }
             }
             nextStep = WorkspaceProjectSaveStep::finishStep;
             break;
@@ -121,6 +130,8 @@ void WorkspaceProjectSave::saveProjectToWorkspaceFinish()
 #if FILEMANAGER_HANDLE_SYNTH == 1
     newFileManager.getSynth()->saveDirtyWorkspacePatches();
 #endif
+
+    newFileManager.clearAutosaveFailure();
 
     if (newFileManager.getStatus() == fmSavingProjectToProjects) // przejdz do kopiowania projektu
     {

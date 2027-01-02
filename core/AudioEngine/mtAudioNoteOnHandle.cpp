@@ -2,8 +2,48 @@
 #include "mtAudioEngine.h"
 #include "mtSequencer.h"
 #include "polyassert.h"
+#include "util_math.h"
 
 using namespace mtAudioEngineConstans;
+
+// Other values for every note. They are added where a value goes to the sound, so that they are there
+// with an envelope, an LFO, a step effect or Perform as well.
+AUDIO_CORE_RAM void playerEngine::rollNoteRandom()
+{
+    const strInstrument& instrument = mtProject.instrument[currentInstrument_idx];
+    noteRandom = {};
+    AudioPlayMemory::NoteOffsets offsets;
+    if (instrument.hasNoteRandom())
+    {
+        // -1 to 1, times the setting
+        const auto roll = [&instrument](int what)
+        {
+            const int most = instrument.getNoteRandom(what);
+            return most != 0 ? utilMathRandom::random(-1000, 1001) * 0.001f * most : 0.0f;
+        };
+        offsets.cents = std::lround(roll(instrument.kRandomTune));
+        const float position = roll(instrument.kRandomPosition) * 0.01f;
+        offsets.window = std::lround(position * instrument.sample.wavetableWindowNumber);
+        offsets.granular = position * (MAX_16BIT / 2);
+        noteRandom.cutoff = roll(instrument.kRandomCutoff) * 0.01f;
+        noteRandom.panning = std::lround(roll(instrument.kRandomPanning) * 0.5f);
+        noteRandom.volume = 1.0f - std::fabs(roll(instrument.kRandomVolume)) * 0.01f;
+    }
+    for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
+    {
+        playMemPtr[channel]->setNoteOffsets(offsets);
+    }
+}
+
+// Only what the sequencer plays can be silent: without it the pads and the editors can always be heard.
+AUDIO_CORE_RAM void playerEngine::onNoteOfSound()
+{
+    setSoundMute(sequencer.isPlay() && engine.isSoundSilent(currentInstrument_idx));
+    if (muteState == 0)
+    {
+        engine.getMixerAndFx()->getDuck()->onNote(nChannel);
+    }
+}
 
 //********************************** NOTE_ON
 uint8_t playerEngine ::noteOn(uint8_t instr_idx, int8_t note, int8_t _velocity)
@@ -23,14 +63,18 @@ uint8_t playerEngine ::noteOn(uint8_t instr_idx, int8_t note, int8_t _velocity)
     uint8_t status;
 
     currentInstrument_idx = instr_idx;
+    onNoteOfSound();
     currentNote = note;
     stepVelocity = _velocity;
     voiceIsStereo = mtProject.sampleMemory[instr_idx].isStereo;
     audioVoice.setStereo(voiceIsStereo);
+    rollNoteRandom();
 
     handleInitNoteOnAllEnvelopes(); // kill + init
 
     handleNoteOnFilter();
+
+    modSoundEq(true);
 
     handleNoteOnGain();
 
@@ -71,10 +115,12 @@ uint8_t playerEngine ::noteOn(uint8_t instr_idx, int8_t note, int8_t _velocity)
             envelopePtr[i]->setWavetableParams(
               mtProject.instrument[instr_idx].lfo[i].shape,
               mtProject.instrument[instr_idx].lfo[i].wtBend,
-              mtProject.instrument[instr_idx].lfo[i].wtSust);
+              mtProject.instrument[instr_idx].lfo[i].getSustainPoint());
             envelopePtr[i]->start();
         }
     }
+
+    pitchLfo.startNote();
 
     //	__enable_irq();
     AudioInterrupts();
@@ -99,14 +145,18 @@ AUDIO_CORE_RAM uint8_t playerEngine ::noteOn(uint8_t instr_idx,
     uint8_t status;
 
     currentInstrument_idx = instr_idx;
+    onNoteOfSound();
     currentNote = note;
     stepVelocity = velocity;
     voiceIsStereo = mtProject.sampleMemory[instr_idx].isStereo;
     audioVoice.setStereo(voiceIsStereo);
+    rollNoteRandom();
 
     handleInitFxNoteOnAllEnvelopes();
 
     handleFxNoteOnFilter();
+
+    modSoundEq(true);
 
     handleFxNoteOnGain();
 
@@ -208,7 +258,7 @@ AUDIO_CORE_RAM uint8_t playerEngine ::noteOn(uint8_t instr_idx,
                 envelopePtr[i]->setWavetableParams(
                   mtProject.instrument[instr_idx].lfo[i].shape,
                   mtProject.instrument[instr_idx].lfo[i].wtBend,
-                  mtProject.instrument[instr_idx].lfo[i].wtSust);
+                  mtProject.instrument[instr_idx].lfo[i].getSustainPoint());
             }
             envelopePtr[i]->start();
             setSyncParamsLFO(i);
@@ -221,6 +271,8 @@ AUDIO_CORE_RAM uint8_t playerEngine ::noteOn(uint8_t instr_idx,
     if (isTrackDisplayed)
         onEndDisplay = true;
     //******* start env
+    pitchLfo.startNote();
+
     //	__enable_irq();
     AudioInterrupts();
     return status;
@@ -467,8 +519,9 @@ AUDIO_CORE_RAM void playerEngine::handleNoteOnPanning()
     assert(playMemPtr[0] != nullptr);
     if (!playMemPtr[0]->isPlaying()) // todo: see handleNoteOnGain() description
     {
-        engine.getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kLeft)->gain(nChannel, 1.0f);
-        engine.getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kRight)->gain(nChannel, 1.0f);
+        const float gain = engine.getMixerAndFx()->getDuck()->getGain(nChannel);
+        engine.getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kLeft)->gain(nChannel, gain);
+        engine.getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kRight)->gain(nChannel, gain);
     }
 
     setRefreshBit(PANNING_MASK);
@@ -498,11 +551,7 @@ AUDIO_CORE_RAM void playerEngine::handleNoteOnReverbSend()
     assert(playMemPtr[0] != nullptr);
     if (!playMemPtr[0]->isPlaying()) // todo: see handleNoteOnGain() description
     {
-        prePolyverbMixer->gain(nChannel, 0.0f);
-        prePolyverbMixer->gain(nChannel, 0.0f);
-        static constexpr int kInputsChannels = 2;
-        prePolyverbMixer->gain(nChannel + audioEngine::kVoices + kInputsChannels, 0.0f);
-        prePolyverbMixer->gain(nChannel + audioEngine::kVoices + kInputsChannels, 0.0f);
+        setReverbGain(0.0f);
     }
 
     setRefreshBit(REVERB_SEND_MASK);

@@ -100,6 +100,16 @@ const strItemTypeListText setupPadPreviewInPatternEdit{ &mtConfig.general.padPre
 const strItemTypeListText setupPatternArrangement{ &mtConfig.general.patternArrangement, 3, patternArrangementTexts };
 const strItemTypeListText setupPatternInfo{ &mtConfig.general.patternInfo, 3, patternInfoTexts };
 const strItemTypeListText setupNoteDisplayMode{ &mtConfig.general.noteDisplayMode, std::size(noteDisplayModeTexts), noteDisplayModeTexts };
+const strItemTypeListText setupPlayButtonMode{ &mtConfig.general.playButtonMode, std::size(playButtonModeTexts), playButtonModeTexts };
+#ifndef PLATFORM_IMX
+const strItemTypeListTextWithAction setupAudioBuffer{ &mtConfig.general.audioBuffer, std::size(audioBufferTexts), audioBufferTexts, setAudioBuffer };
+const strItemTypeListTextWithAction setupHeadphoneCurve{ &mtConfig.general.headphoneCurve, std::size(headphoneCurveTexts), headphoneCurveTexts, setHeadphoneCurve };
+const strItemTypeActionButton setupAudioLoad{ showAudioLoad, nullptr };
+const strItemTypeListTextWithAction setupPadResponse{ &mtConfig.general.padResponse, std::size(padResponseTexts), padResponseTexts, setPadResponse };
+const strItemTypeListTextWithAction setupButtonResponse{ &mtConfig.general.buttonResponse, std::size(padResponseTexts), padResponseTexts, setButtonResponse };
+#endif
+const strItemTypeListText setupLoadOverSound{ &mtConfig.general.loadOverSound, std::size(loadOverSoundTexts), loadOverSoundTexts };
+const strItemTypeListText setupPerformButtons{ &mtConfig.general.performButtons, std::size(performButtonsTexts), performButtonsTexts };
 const strItemTypeListText setupConfirmFileDelete{ &mtConfig.general.confirmFileDelete, std::size(fileManagerConfirmTexts), fileManagerConfirmTexts };
 
 #ifndef TRACKER_MINI
@@ -167,6 +177,48 @@ cMenuItem melNoteDisplayMode(menuGeneral,
                              noteDisplayModeDesc,
                              menuTypeItemListText,
                              &setupNoteDisplayMode);
+cMenuItem melPlayButtonMode(menuGeneral,
+                            "Play button",
+                            playButtonModeDesc,
+                            menuTypeItemListText,
+                            &setupPlayButtonMode);
+#ifndef PLATFORM_IMX
+cMenuItem melPadResponse(menuGeneral,
+                         "Pad response",
+                         padResponseDesc,
+                         menuTypeItemListTextWithAction,
+                         &setupPadResponse);
+cMenuItem melButtonResponse(menuGeneral,
+                            "Button response",
+                            buttonResponseDesc,
+                            menuTypeItemListTextWithAction,
+                            &setupButtonResponse);
+cMenuItem melAudioBuffer(menuGeneral,
+                         "Audio buffer",
+                         audioBufferDesc,
+                         menuTypeItemListTextWithAction,
+                         &setupAudioBuffer);
+cMenuItem melAudioLoad(menuGeneral,
+                       "Audio load",
+                       audioLoadDesc,
+                       menuTypeItemActionButton,
+                       &setupAudioLoad);
+cMenuItem melHeadphoneCurve(menuGeneral,
+                            "Headphone EQ",
+                            headphoneCurveDesc,
+                            menuTypeItemListTextWithAction,
+                            &setupHeadphoneCurve);
+#endif
+cMenuItem melLoadOverSound(menuGeneral,
+                           "Load over sound",
+                           loadOverSoundDesc,
+                           menuTypeItemListText,
+                           &setupLoadOverSound);
+cMenuItem melPerformButtons(menuGeneral,
+                            "Perform tracks",
+                            performButtonsDesc,
+                            menuTypeItemListText,
+                            &setupPerformButtons);
 cMenuItem melConfirmFileDelete(menuGeneral,
                                "File Manager",
                                confirmFileDeleteDesc,
