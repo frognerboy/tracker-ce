@@ -27,6 +27,7 @@ enum class Unit : uint8_t
     kAttack,
     kRelease,
     kLowCut,
+    kColour,
     kHalfDecibel,
     kFrequency,
     kChannels // both sides together, or the one that the knobs are for
@@ -106,9 +107,9 @@ constexpr Page kPages[] = {
         { "Colour", kConsoleColour, Unit::kNumber },
         { "Output", kConsoleOutput, Unit::kHalfDecibel } } },
     // As on the front of the SSL 4000 G, and two knobs of its later versions
-    { "Bus Compressor",
+    { "Bus Comp 1/2",
       7,
-      0,
+      cMasterParams::kCompressorMoreScreen,
       0,
       { { "Ratio", kCompRatio, Unit::kRatio },
         { "Threshold", kCompThreshold, Unit::kDecibel },
@@ -117,6 +118,11 @@ constexpr Page kPages[] = {
         { "Make-up", kCompMakeUp, Unit::kHalfDecibel },
         { "Bass Cut", kCompLowCut, Unit::kLowCut }, // only of what it listens to
         { "Dry/Wet", kCompMix, Unit::kPercent } } },
+    { "Bus Comp 2/2",
+      1,
+      0,
+      cMasterParams::kCompressorScreen,
+      { { "Colour", kCompColour, Unit::kColour } } },
 };
 const Page& getPage(uint8_t screen)
 {
@@ -171,9 +177,11 @@ const char* const kRatioNames[] = { "Off", "2:1", "4:1", "10:1" };
 const char* const kAttackNames[] = { "0.1 ms", "0.3 ms", "1 ms", "3 ms", "10 ms", "30 ms" };
 const char* const kReleaseNames[] = { "0.1 s", "0.3 s", "0.6 s", "1.2 s", "Auto" };
 const char* const kLowCutNames[] = { "Off", "30 Hz", "60 Hz", "105 Hz", "125 Hz", "185 Hz" };
+const char* const kColourNames[] = { "Off", "SSL", "SSL x3", "SSL x10", "SSL x30" };
 static_assert(std::size(kAttackNames) == BusCompressor::kAttacks);
 static_assert(std::size(kReleaseNames) == BusCompressor::kReleases);
 static_assert(std::size(kLowCutNames) == BusCompressor::kLowCuts);
+static_assert(std::size(kColourNames) == BusCompressor::kColours);
 
 // For the knobs that have a name for each value: these, or nothing
 const char* const* getNames(Unit unit)
@@ -188,6 +196,7 @@ const char* const* getNames(Unit unit)
         case Unit::kAttack: return kAttackNames;
         case Unit::kRelease: return kReleaseNames;
         case Unit::kLowCut: return kLowCutNames;
+        case Unit::kColour: return kColourNames;
         default: return nullptr;
     }
 }
@@ -454,7 +463,8 @@ void cMasterParams::showTapeValue(int column)
         case Unit::kRatio:
         case Unit::kAttack:
         case Unit::kRelease:
-        case Unit::kLowCut: strcpy(text, getNames(knob.unit)[value]); break;
+        case Unit::kLowCut:
+        case Unit::kColour: strcpy(text, getNames(knob.unit)[value]); break;
         case Unit::kChannels:
             value = getChannels();
             strcpy(text, kChannelNames[value]);

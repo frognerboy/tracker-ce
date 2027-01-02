@@ -374,11 +374,11 @@ int main()
         press(interfaceButton3);
         CHECK(title == "Master Limiter" && label(6).text == "Bus Comp" && label(6).text2 == "Off");
         press(interfaceButton6);
-        CHECK(title == "Bus Compressor" && !m.isLimiterScreen && frame() == 0);
+        CHECK(title == "Bus Comp 1/2" && !m.isLimiterScreen && frame() == 0);
         for (int i = 0; i < 8; i++)
             printf("  %s: %s, bar %d%s\n", label(i).text.c_str(), label(i).text2.c_str(), bar(i).value, bar(i).isShown ? "" : " hidden");
         CHECK(label(0).text2 == "Off" && label(1).text2 == "-12 dB" && label(2).text2 == "10 ms" && label(3).text2 == "Auto");
-        CHECK(label(4).text2 == "0.0 dB" && label(5).text2 == "Off" && label(6).text2 == "100%" && label(7).text == "Back" && label(7).text2 == "-0.0 dB");
+        CHECK(label(4).text2 == "0.0 dB" && label(5).text2 == "Off" && label(6).text2 == "100%" && label(7).text == "More" && label(7).text2 == "-0.0 dB");
         CHECK(bar(7).isShown && !controls[m.blankSpaceCover[0]].isShown);
         turn(9); // one at a time
         press(interfaceButton0);
@@ -399,6 +399,10 @@ int main()
             m.showReduction(false);
         CHECK(label(7).text2 == "-0.0 dB" && bar(7).value == 0);
         press(interfaceButton7);
+        CHECK(title == "Bus Comp 2/2" && label(0).text == "Colour" && label(0).text2 == "Off" && label(7).text == "Back" && !bar(7).isShown);
+        turn(9);
+        CHECK(label(0).text2 == "SSL" && values().getTape(kCompColour) == 1 && compressorRefreshes == 5);
+        press(interfaceButton7);
         CHECK(title.find("Master 1") == 0);
         press(interfaceButton6);
         press(interfaceButton6);
@@ -410,7 +414,7 @@ int main()
         bool isRight = true;
         size_t longest = 0;
         for (int screen : { cMasterParams::kTapeScreen, cMasterParams::kTapeMoreScreen, cMasterParams::kWobbleScreen, cMasterParams::kConsoleScreen,
-                             cMasterParams::kConsoleMoreScreen, cMasterParams::kCompressorScreen })
+                             cMasterParams::kConsoleMoreScreen, cMasterParams::kCompressorScreen, cMasterParams::kCompressorMoreScreen })
         {
             m.switchToMaster();
             m.switchToTapeScreen(screen);

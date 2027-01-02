@@ -1640,6 +1640,7 @@ void audioEngine::refreshCompressor()
     settings.makeUp = value(kCompMakeUp);
     settings.lowCut = value(kCompLowCut);
     settings.mix = value(kCompMix);
+    settings.colour = value(kCompColour);
     getMixerAndFx()->getCompressor()->set(settings);
 }
 

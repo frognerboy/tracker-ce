@@ -30,6 +30,14 @@ constexpr double kAutoCapacitor = 6.8e-6 * 1.2, kAutoOhms1 = 91e3, kAutoOhms2 = 
 
 constexpr float kLowCutHertz[BusCompressor::kLowCuts] = { 0, 30, 60, 105, 125, 185 };
 
+// The harmonics at full scale, each: 0.11 % together was measured on SSL's own cards with the dbx 202C,
+// whose trimmers leave the second as high as the third. Later Blackmer cells have 4.5 times as much at
+// 15 dB of reduction (THAT 2181, 0.004 and 0.018 %). More than kMostColour would fold the wave over.
+constexpr float kColourSizes[BusCompressor::kColours] = { 0, 0.00078f, 0.00234f, 0.0078f, 0.0234f };
+constexpr float kColourPerUnit = (float)(3.5 / 15.0 * kDecibels);
+constexpr float kMostColour = 0.034f;
+constexpr float kMostIn = 1.4f; // from here on it does not grow any more
+
 // The gain follows the voltage through 100 nF and 227 ohms.
 constexpr float kFollow = 0.6318f;
 
@@ -170,6 +178,7 @@ void BusCompressor::set(const Settings& settings)
         const int release = clamp<int>(settings.release, 0, kReleases - 1);
         const bool isAuto = release == kReleases - 1;
         goal.isAuto = isAuto;
+        goal.colour = clamp<int>(settings.colour, 0, kColours - 1);
         const double ohms1 = isAuto ? kAutoOhms1 : 1 / (1 / kReleaseOhms[release] + 1 / kInputOhms);
         const double step1 = 1 / (kRate * kCapacitor), step2 = 1 / (kRate * kAutoCapacitor);
         const double keep1 = 1 / (1 + step1 / ohms1), keep2 = isAuto ? 1 / (1 + step2 / kAutoOhms2) : 0;
@@ -218,6 +227,7 @@ AUDIO_CORE_RAM void BusCompressor::rest()
     gain = halve(kOctaves * (volts1 + volts2));
     audioGain = gain;
     low[0] = low[1] = 0.0f;
+    previous[0] = previous[1] = offset[0] = offset[1] = 0.0f;
     level = goal.level;
     dry = goal.dry;
     wet = goal.wet;
@@ -327,6 +337,45 @@ __attribute__((always_inline)) inline void BusCompressor::compress(const Goal& g
     wet = wetNow;
 }
 
+// Ahead of the compressor, so the amplifier of the detector has it too, as in the circuit. What is dry
+// stays clean: there is less of it here by the share of the dry.
+void BusCompressor::addColour(const Goal& goal, int32_t* left, int32_t* right)
+{
+    float size = kColourSizes[goal.colour] * (1.0f + kColourPerUnit * (volts1 + volts2));
+    size = size < kMostColour ? size : kMostColour;
+    const float part = wet * audioGain;
+    size *= part / (dry + part + 1e-9f);
+    if (size == 0.0f && colour < 1e-7f)
+    {
+        colour = 0.0f;
+        return;
+    }
+    const float step = 0.3f * (size - colour) * (1.0f / AUDIO_BLOCK_SAMPLES);
+
+    int32_t* const sides[2] = { left, right };
+    for (int side = 0; side < 2; side++)
+    {
+        float now = colour * 32768.0f, before = previous[side], mean = offset[side];
+        int32_t* data = sides[side];
+        int32_t* const end = data + AUDIO_BLOCK_SAMPLES;
+        do
+        {
+            // Of the middle of two samples: the highest, which would fold down, make less of it.
+            const float in = (float)*data * (1.0f / 65536.0f);
+            float x = in + before;
+            before = in;
+            x = x > kMostIn ? kMostIn : x < -kMostIn ? -kMostIn : x;
+            const float square = x * x;
+            mean += 0.0007f * (square - mean); // 5 Hz: no direct current
+            now += step * 32768.0f;
+            *data += (int32_t)(now * (2.0f * (square - mean) - 4.0f * square * x));
+        } while (++data < end);
+        previous[side] = before;
+        offset[side] = mean;
+    }
+    colour += step * AUDIO_BLOCK_SAMPLES;
+}
+
 AUDIO_CORE_RAM void BusCompressor::process(int32_t* left, int32_t* right)
 {
     const Goal& goal = goals[current];
@@ -347,11 +396,13 @@ AUDIO_CORE_RAM void BusCompressor::process(int32_t* left, int32_t* right)
         volts1 = volts2 = 0.0f;
         gain = audioGain = 1.0f;
         low[0] = low[1] = 0.0f;
+        previous[0] = previous[1] = offset[0] = offset[1] = colour = 0.0f;
         level = goal.level;
         dry = isAtOnce ? goal.dry : 1.0f;
         wet = isAtOnce ? goal.wet : 0.0f;
     }
 
+    addColour(goal, left, right);
     if (goal.pole != 0.0f)
     {
         goal.isAuto ? compress<true, true>(goal, left, right) : compress<true, false>(goal, left, right);

@@ -11,6 +11,9 @@
 // goes in). The ratios, the soft bend of 2:1, the times that depend on how hard it works, the two
 // capacitors of Auto and the second harmonic of the uneven rectifier all follow from that.
 //
+// Colour is what the amplifiers (dbx 202C) add: a second and a third harmonic that grow with the level
+// and with how much they turn down.
+//
 // It adds no delay, and takes no time while it is off.
 class BusCompressor
 {
@@ -18,6 +21,7 @@ class BusCompressor
     enum Ratio : uint8_t { kOff, k2to1, k4to1, k10to1 };
     static constexpr int kAttacks = 6;   // 0.1, 0.3, 1, 3, 10 and 30 ms
     static constexpr int kReleases = 5;  // 0.1, 0.3, 0.6 and 1.2 s, and Auto
+    static constexpr int kColours = 5;   // Off, as measured, and 3, 10 and 30 times that
     static constexpr int kLowCuts = 6;   // Off, 30, 60, 105, 125 and 185 Hz
 
     struct Settings
@@ -30,6 +34,7 @@ class BusCompressor
         uint8_t makeUp = 0;   // half dB
         uint8_t lowCut = 0;   // of what the detector hears
         uint8_t mix = 100;    // %
+        uint8_t colour = 0;
     };
 
     // From the main loop. Levels glide there within 30 ms.
@@ -50,6 +55,7 @@ class BusCompressor
     {
         bool isOn = false;
         bool isAuto = false;
+        uint8_t colour = 0;
         const float* drive = nullptr; // the table of the ratio
         float perMicroamp = 1.0f;     // places in that table
         float level = 0.0f;           // from a sample to the current in the detector, in microamps
@@ -64,12 +70,13 @@ class BusCompressor
 
     template<bool hasLowCut, bool isAuto>
     void compress(const Goal& goal, int32_t* left, int32_t* right);
+    void addColour(const Goal& goal, int32_t* left, int32_t* right);
 
     // Written by the main loop, always the one that is not in use, and then switched over
     Goal goals[2];
     volatile uint8_t current = 0;
-    volatile uint32_t restarts = 0;
-    uint32_t seenRestarts = 0;
+    volatile uint8_t restarts = 0;
+    uint8_t seenRestarts = 0;
 
     bool isActive = false;
     float volts1 = 0.0f, volts2 = 0.0f; // of the capacitors, in units of the diode
@@ -77,6 +84,8 @@ class BusCompressor
     float audioGain = 1.0f;             // a little later
     float low[2] = {};
     float level = 0.0f, dry = 1.0f, wet = 0.0f;
+    float colour = 0.0f; // the size of each harmonic at full scale
+    float previous[2] = {}, offset[2] = {};
     volatile float most = 0.0f;
 };
 

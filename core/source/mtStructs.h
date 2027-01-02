@@ -1066,6 +1066,7 @@ enum TapeParameter : uint8_t
     kCompMakeUp,
     kCompLowCut,
     kCompMix,
+    kCompColour,
     kTapeParametersCount
 };
 enum ConsoleSplit : uint8_t
@@ -1133,6 +1134,7 @@ inline constexpr TapeRange kTapeRanges[kTapeParametersCount] = {
     { 0, 30, 0 },    // make-up, half dB
     { 0, 5, 0 },     // low cut of the detector
     { 0, 100, 100 }, // mix
+    { 0, 4, 0 },     // colour: off, as the real one, and 3, 10 and 30 times that
 };
 
 // A slot of the song that plays its pattern only from one step to another, both included

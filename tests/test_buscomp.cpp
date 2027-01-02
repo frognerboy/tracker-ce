@@ -339,6 +339,77 @@ int main()
         CHECK(fabs(pow(10, -reductionOf(s, -6) / 20) - 0.5 * (1 + whole)) < 0.003);
     }
 
+    printf("Colour: the harmonics of 1 kHz, in %% of the tone\n");
+    {
+        // 5 s of a tone; the last one is measured
+        const auto measure = [](Settings s, double hz, double level, std::vector<double> at) {
+            BusCompressor c;
+            c.set(s);
+            c.restart();
+            const double size = 32767 * pow(10, level / 20);
+            std::vector<double> sum(2 * at.size() + 1);
+            for (int b = 0; b < 1723; b++)
+            {
+                int32_t l[kBlock], r[kBlock];
+                for (int n = 0; n < kBlock; n++)
+                    l[n] = lround(size * sin(2 * M_PI * hz * (b * kBlock + n) / kRate)), r[n] = -l[n];
+                c.process(l, r);
+                if (b < 1378)
+                    continue;
+                for (int n = 0; n < kBlock; n++)
+                {
+                    const double t = (b * kBlock + n) / kRate, window = 1 - cos(2 * M_PI * ((b - 1378) * kBlock + n) / (345.0 * kBlock));
+                    for (size_t i = 0; i < at.size(); i++)
+                        sum[2 * i] += window * l[n] * sin(2 * M_PI * at[i] * t), sum[2 * i + 1] += window * l[n] * cos(2 * M_PI * at[i] * t);
+                    sum.back() += window * l[n];
+                }
+            }
+            std::vector<double> sizes;
+            for (size_t i = 0; i < at.size(); i++)
+                sizes.push_back(hypot(sum[2 * i], sum[2 * i + 1]) * 2 / (345.0 * kBlock));
+            sizes.push_back(sum.back() / (345.0 * kBlock));
+            return sizes;
+        };
+        for (int colour = 0; colour < BusCompressor::kColours; colour++)
+            for (int level : { -20, -10, -1 })
+            {
+                // Slow and without reduction, and then with 4:1 at -20 dB
+                Settings s = make(2, 5, 3, 0);
+                s.colour = colour;
+                const auto a = measure(s, 1000, level, { 1000, 2000, 3000 });
+                s.threshold = -20;
+                const auto b = measure(s, 1000, level, { 1000, 2000, 3000 });
+                printf("  %d, %3d dB: %.3f %.3f, at %4.1f dB of reduction %.3f %.3f, direct current %.1f\n", colour, level, 100 * a[1] / a[0], 100 * a[2] / a[0],
+                       20 * log10(32767 * pow(10, level / 20.0) / b[0]), 100 * b[1] / b[0], 100 * b[2] / b[0], a[3]);
+                CHECK(fabs(a[3]) < 2);
+                if (colour == 1 && level == -1)
+                {
+                    const double all = 100 * hypot(a[1], a[2]) / a[0];
+                    CHECK(all > 0.09 && all < 0.12 && fabs(a[1] / a[2] - 1) < 0.25);
+                }
+            }
+        Settings s = make(2, 5, 3, 0);
+        s.colour = 4;
+        const auto folded = measure(s, 12000, -1, { 12000, 36000 - 44100 });
+        printf("  x30, 12 kHz: folded down %.2f %%\n", 100 * folded[1] / folded[0]);
+        CHECK(folded[1] / folded[0] < 0.015);
+        // What it does to the reduction
+        double most = 0;
+        for (int ratio = 1; ratio <= 3; ratio++)
+            for (int level = -30; level <= 0; level += 5)
+            {
+                Settings with = make(ratio, 3, 1, -20), without = with;
+                with.colour = 1;
+                most = std::max(most, fabs(reductionOf(with, level) - reductionOf(without, level)));
+            }
+        printf("  it changes the reduction by %.3f dB at most\n", most);
+        CHECK(most < 0.1);
+        // All dry: as it came in
+        s = make(3, 3, 1, -30), s.colour = 4, s.mix = 0;
+        const auto dry = measure(s, 1000, -1, { 1000, 2000, 3000 });
+        CHECK(dry[1] / dry[0] < 1e-5 && dry[2] / dry[0] < 1e-5);
+    }
+
     printf("On, off and turned while it plays: the biggest step, a clean tone has 114\n");
     {
         const struct
@@ -354,6 +425,7 @@ int main()
             { "make-up", [](Settings& s, int i) { s.makeUp = i % 2 ? 12 : 0; } },
             { "low cut", [](Settings& s, int i) { s.lowCut = i % 6; } },
             { "mix", [](Settings& s, int i) { s.mix = i % 2 ? 100 : 0; } },
+            { "colour", [](Settings& s, int i) { s.colour = i % 2 ? 4 : 0; } },
         };
         for (const auto& knob : knobs)
         {
@@ -406,7 +478,7 @@ int main()
         for (int i = 0; i < 3 * 6 * 5 * 2; i++)
         {
             Settings s = make(1 + i % 3, i / 3 % 6, i / 18 % 5, i / 90 ? -40 : 0);
-            s.makeUp = 30, s.lowCut = i % 6;
+            s.makeUp = 30, s.lowCut = i % 6, s.colour = i % 5;
             c.set(s);
             for (int b = 0; b < 40; b++)
             {

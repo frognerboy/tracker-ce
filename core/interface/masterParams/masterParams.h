@@ -133,6 +133,7 @@ class cMasterParams : public ModuleBase
         kConsoleScreen,
         kConsoleMoreScreen,
         kCompressorScreen,
+        kCompressorMoreScreen,
         kTapeScreensCount
     };
     uint8_t tapeScreen = kNoTapeScreen;
