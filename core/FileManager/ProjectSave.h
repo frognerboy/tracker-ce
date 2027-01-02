@@ -41,6 +41,7 @@ class ProjectSave : public FileManagerOperation
     bool copyPaterns(int& idx);
     bool copyInstruments(int idx, uint8_t& copyState);
     void saveProjectFinish();
+    void markAsNewest();
 
     void listProjectExistingInstruments();
     void clearExistingInstrumentList();

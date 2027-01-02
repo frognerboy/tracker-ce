@@ -191,6 +191,12 @@ void cFileManager::exportItFile_InitHeader()
     uint16_t MV = 128;
     uint16_t IS = 6;
     uint16_t IT = mtProject.values.globalTempo;
+    // IT files cannot store a tempo below 32: twice the ticks at twice the tempo is as slow.
+    while (IT > 0 && IT < 32)
+    {
+        IT *= 2;
+        IS *= 2;
+    }
     uint16_t Sep = 0;
     uint16_t PWD = 0;
     uint16_t MsgLgth = 0;
@@ -1451,7 +1457,9 @@ void cFileManager::exportItFile_ProcessPatterns()
     {
         for (uint8_t tr = 0; tr < maxTracks; tr++)
         {
-            Sequencer::strPattern::strTrack::strStep* step = &patt->track[tr].step[stepIdx];
+            // IT has one length per pattern: write a shorter track out as often as it repeats.
+            Sequencer::strPattern::strTrack::strStep* step =
+              &patt->track[tr].step[stepIdx % (Sequencer::getTrackLastStep(patt, tr) + 1)];
 
             if (step->note != Sequencer::STEP_NOTE_EMPTY)
             {
