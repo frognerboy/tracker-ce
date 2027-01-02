@@ -31,7 +31,7 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit interface/songEditor/fS
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects $(BUILD)/test_slices
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects $(BUILD)/test_slices $(BUILD)/test_headphones
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
@@ -42,6 +42,7 @@ test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tr
 	$(BUILD)/test_editorpads
 	$(BUILD)/test_effects
 	$(BUILD)/test_slices
+	$(BUILD)/test_headphones
 	$(BUILD)/test_tape
 	$(BUILD)/test_perform
 	$(BUILD)/test_keys
@@ -155,6 +156,11 @@ SLOT_PERFORM_SRCS := $(EDIT_SRCS) interface/performanceMode/fPerformance FileMan
 $(BUILD)/test_slotperform: $(BUILD)/test_slotperform.o $(patsubst %,$(BUILD)/core/%.o,$(SLOT_PERFORM_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_slotperform_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_slotperform_stubs.S
+
+HEADPHONES_SRCS := $(addprefix AudioEngine/MasterEnhancer/,headphoneCurve mtFiveBandsGraphicEqualizer)
+$(BUILD)/test_headphones: $(BUILD)/test_headphones.o $(patsubst %,$(BUILD)/core/%.o,$(HEADPHONES_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_headphones_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_headphones_stubs.S
 
 SLICES_SRCS := source/mtSliceDetector source/mtSliceManager
 $(BUILD)/test_slices: $(BUILD)/test_slices.o $(patsubst %,$(BUILD)/core/%.o,$(SLICES_SRCS)) stubs.py

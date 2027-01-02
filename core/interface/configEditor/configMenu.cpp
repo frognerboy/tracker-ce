@@ -103,6 +103,7 @@ const strItemTypeListText setupNoteDisplayMode{ &mtConfig.general.noteDisplayMod
 const strItemTypeListText setupPlayButtonMode{ &mtConfig.general.playButtonMode, std::size(playButtonModeTexts), playButtonModeTexts };
 #ifndef PLATFORM_IMX
 const strItemTypeListTextWithAction setupAudioBuffer{ &mtConfig.general.audioBuffer, std::size(audioBufferTexts), audioBufferTexts, setAudioBuffer };
+const strItemTypeListTextWithAction setupHeadphoneCurve{ &mtConfig.general.headphoneCurve, std::size(headphoneCurveTexts), headphoneCurveTexts, setHeadphoneCurve };
 const strItemTypeActionButton setupAudioLoad{ showAudioLoad, nullptr };
 const strItemTypeListTextWithAction setupPadResponse{ &mtConfig.general.padResponse, std::size(padResponseTexts), padResponseTexts, setPadResponse };
 #endif
@@ -195,6 +196,11 @@ cMenuItem melAudioLoad(menuGeneral,
                        audioLoadDesc,
                        menuTypeItemActionButton,
                        &setupAudioLoad);
+cMenuItem melHeadphoneCurve(menuGeneral,
+                            "Headphone EQ",
+                            headphoneCurveDesc,
+                            menuTypeItemListTextWithAction,
+                            &setupHeadphoneCurve);
 #endif
 cMenuItem melPerformButtons(menuGeneral,
                             "Perform tracks",

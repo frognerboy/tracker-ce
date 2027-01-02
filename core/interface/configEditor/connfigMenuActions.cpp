@@ -6,6 +6,7 @@
 
 #include "fileManager.h"
 
+#include "MasterEnhancer/mtMasterEnhancer.h"
 #include "mtAudioEngine.h"
 #include "mtPadBoard.h"
 
@@ -30,6 +31,7 @@ void initConfigValuesAfterReadConfig()
     setDisplayBrightness();
     setPadResponse();
     setAudioBuffer();
+    setHeadphoneCurve();
 }
 
 // reset config actions
@@ -42,6 +44,7 @@ void restartConfigAllActions()
     setPadsBrightness();
     setPadResponse();
     setAudioBuffer();
+    setHeadphoneCurve();
 
     setPadBoardValues();
 
@@ -100,6 +103,14 @@ void setAudioBuffer()
     static constexpr uint8_t kBlocksAhead[AudioBuffer::kAudioBufferCount] = { 1, 2, 3, 5 }; // of 2.9 ms
     mtInterface.getPlatform()->setAudioBlocksAhead(
       kBlocksAhead[std::min<int>(mtConfig.general.audioBuffer, AudioBuffer::kAudioBufferCount - 1)]);
+}
+
+void setHeadphoneCurve()
+{
+#ifndef PLATFORM_IMX
+    masterEnhancer.fiveBandsEq.setHeadphoneCurve(mtConfig.general.headphoneCurve * 10,
+                                                 mtProject.values.eqBandAdjustment);
+#endif
 }
 
 // Since the last time that it was shown

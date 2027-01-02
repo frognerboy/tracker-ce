@@ -868,8 +868,10 @@ void cMasterParams::showEqualizerScreen()
     display.setControlText(label[2], "990 Hz");
     display.setControlText(label[3], "3000 Hz");
     display.setControlText(label[4], "9900 Hz");
-    display.setControlText(label[5], " ");
-    display.setControlText2(label[5], " ");
+    // The five bands have to wait then.
+    const bool isForHeadphones = masterEnhancer.fiveBandsEq.getHeadphoneCurve() != 0;
+    display.setControlText(label[5], isForHeadphones ? "HD 25 is on" : " ");
+    display.setControlText2(label[5], isForHeadphones ? "No 5 bands" : " ");
     display.setControlText(label[6], "Console");
     display.setControlText2(label[6], getConsoleName());
     display.setControlText(label[7], "Back");

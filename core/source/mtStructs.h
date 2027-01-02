@@ -1521,6 +1521,7 @@ struct strMtConfig
         uint8_t audioBuffer;
         uint8_t performButtons;
         uint8_t newestProjectsFirst;
+        uint8_t headphoneCurve; // tenths
     } general;
 
     struct strInterfaceState

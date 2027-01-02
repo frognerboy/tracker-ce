@@ -319,6 +319,8 @@ class Sgtl5000
     virtual void configureEnhanceBass(EnhanceBassParams* params) = 0;
     virtual void setEqualizerType(EqualizerType type) = 0;
     virtual void configureFiveBandEqualizer(float* values) = 0; // 5 bands, each : -1.0f - 1.0f
+    // One of 7: b0, b1, b2, -a1, -a2, as half of their value in 20 bits with a sign
+    virtual void configureParametricFilter(int, int*) {}
     virtual void enableSurroundSound(bool enabled) = 0;
     virtual void configureSurroundSound(SurroundSoundParams* params) = 0;
     virtual void enableHardwareProcessor(bool enabled) = 0;

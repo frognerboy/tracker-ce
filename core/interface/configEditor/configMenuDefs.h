@@ -203,6 +203,13 @@ const char* const audioBufferTexts[AudioBuffer::kAudioBufferCount] = {
     "15 ms",
 };
 
+#ifndef PLATFORM_IMX
+const char* const headphoneCurveTexts[] = {
+    "Off",       "HD 25 10%", "HD 25 20%", "HD 25 30%", "HD 25 40%",  "HD 25 50%",
+    "HD 25 60%", "HD 25 70%", "HD 25 80%", "HD 25 90%", "HD 25 100%",
+};
+#endif
+
 const char* const performButtonsTexts[PerformButtons::kPerformButtonsCount] = {
     "On press",
     "On release",
@@ -320,6 +327,7 @@ constexpr const char padResponseDesc[] = "padResponse";
 constexpr const char performButtonsDesc[] = "performButtons";
 constexpr const char audioBufferDesc[] = "audioBuffer";
 constexpr const char audioLoadDesc[] = "audioLoad";
+constexpr const char headphoneCurveDesc[] = "headphoneEq";
 constexpr const char confirmFileDeleteDesc[] = "confirmFileDelete";
 constexpr const char usbAudioDesc[] = "usbAudio";
 #ifdef PLATFORM_IMX
