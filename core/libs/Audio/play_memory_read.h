@@ -17,6 +17,19 @@ namespace pm_read
 {
 constexpr int32_t kMax16Bit = 65535;
 
+// interpolationCondition: 0 interpolates with the neighbour in memory, 1 does not interpolate, and
+// kNearEdge says that the block may reach the edge of the sample, so each neighbour is checked.
+constexpr uint32_t kNearEdge = 2;
+
+// Difference to the sample at neighbour, or 0 when that is outside the sample.
+static inline __attribute__((always_inline)) int32_t edgeDif(const int16_t* in,
+                                                             int32_t neighbour,
+                                                             uint32_t length,
+                                                             int16_t cur)
+{
+    return (uint32_t)neighbour < length ? in[neighbour] - cur : 0;
+}
+
 // in[0] and in[1] with one 32 bit load
 static inline __attribute__((always_inline)) void load2(const int16_t* in, int32_t& a, int32_t& b)
 {

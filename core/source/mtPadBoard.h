@@ -21,7 +21,8 @@ class cMtPadBoard
                                     std::vector<int16_t*> addres,
                                     uint32_t length,
                                     int8_t velocity,
-                                    int16_t source);
+                                    int16_t source,
+                                    bool isBesideSong = false);
     void stopInstrument(int16_t pad);
     void cutInstrument(uint8_t pad);
     int8_t getVoiceTakenByPad(int16_t pad);
@@ -34,6 +35,8 @@ class cMtPadBoard
     uint8_t countPadsWithNote(int8_t note, uint8_t* pads);
     uint8_t getNoteFromPad(int8_t pad, bool isBeatSlice = false);
     int8_t getEmptyVoice();
+    // While a song plays: one that is silent, or the last
+    int8_t getEmptyVoiceBesideSong();
 
   private:
     uint8_t lastScale = 255;

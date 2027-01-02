@@ -4,6 +4,7 @@
 #include "util_string.h"
 
 #include <algorithm>
+#include <cr_section_macros.h>
 #include <string.h>
 
 void FileBrowser::start(FileSystem* fileSystem, FileBrowserData* fileBrowserData)
@@ -16,6 +17,49 @@ void FileBrowser::start(FileSystem* fileSystem, FileBrowserData* fileBrowserData
     data = fileBrowserData;
 
     refresh();
+}
+
+// They come in the order of their names. Of folders with the same date, as all projects have that an
+// older firmware has saved, the one that stands further back on the card is usually newer.
+void FileBrowser::sortByDate(char** folders, int count)
+{
+    struct Entry
+    {
+        char* name;
+        uint32_t date;
+        int place;
+    };
+    __NOINIT(EXTERNAL_RAM) static Entry entries[kMaxFilesListLength];
+
+    count = std::min(count, kMaxFilesListLength);
+    for (int i = 0; i < count; i++)
+    {
+        entries[i] = { folders[i], 0, 0 };
+    }
+    int place = 0;
+    fileSystem->readFolderDates(
+      data->currentPath,
+      [&](const char* name, uint32_t date)
+      {
+          Entry* const entry = std::lower_bound(
+            entries,
+            entries + count,
+            name,
+            [](const Entry& a, const char* b) { return strcasecmp(a.name + 1, b) < 0; });
+          if (entry != entries + count && strcasecmp(entry->name + 1, name) == 0)
+          {
+              entry->date = date;
+              entry->place = ++place;
+          }
+      });
+    std::sort(entries,
+              entries + count,
+              [](const Entry& a, const Entry& b)
+              { return a.date != b.date ? a.date > b.date : a.place > b.place; });
+    for (int i = 0; i < count; i++)
+    {
+        folders[i] = entries[i].name;
+    }
 }
 
 void FileBrowser::refresh()
@@ -93,6 +137,10 @@ void FileBrowser::refresh()
             std::sort(folderOut,
                       folderOut + folderListLength,
                       [](const char* a, const char* b) { return strcasecmp(a, b) < 0; });
+            if (data->isNewestFirst)
+            {
+                sortByDate(folderOut, folderListLength);
+            }
         }
 
         // check is projects / packages - selection list
