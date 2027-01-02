@@ -31,7 +31,7 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit interface/songEditor/fS
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects $(BUILD)/test_slices $(BUILD)/test_headphones $(BUILD)/test_filepads
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects $(BUILD)/test_slices $(BUILD)/test_headphones $(BUILD)/test_filepads $(BUILD)/test_load
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
@@ -44,6 +44,7 @@ test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tr
 	$(BUILD)/test_slices
 	$(BUILD)/test_headphones
 	$(BUILD)/test_filepads
+	$(BUILD)/test_load
 	$(BUILD)/test_tape
 	$(BUILD)/test_perform
 	$(BUILD)/test_keys
@@ -162,6 +163,11 @@ HEADPHONES_SRCS := $(addprefix AudioEngine/MasterEnhancer/,headphoneCurve mtFive
 $(BUILD)/test_headphones: $(BUILD)/test_headphones.o $(patsubst %,$(BUILD)/core/%.o,$(HEADPHONES_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_headphones_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_headphones_stubs.S
+
+LOAD_SRCS := $(RELOAD_SRCS) FileManager/SampleImport FileManager/InstrumentDelete source/wavHeaderReader
+$(BUILD)/test_load: $(BUILD)/test_load.o $(patsubst %,$(BUILD)/core/%.o,$(LOAD_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_load_stubs.S $(CXX) -m32 -Wl,--gc-sections,-z,muldefs $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections,-z,muldefs -o $@ $(filter %.o,$^) $(BUILD)/test_load_stubs.S
 
 FILE_PADS_SRCS := interface/sampleImporter/filePads source/wavHeaderReader FileManager/instrumentFileValidation FileManager/fileManager
 $(BUILD)/test_filepads: $(BUILD)/test_filepads.o $(patsubst %,$(BUILD)/core/%.o,$(FILE_PADS_SRCS)) stubs.py

@@ -536,6 +536,8 @@ void SampleImport::loadImportingSamplesData(FileManagerOperation::SampleLoadData
                     {
                         newFileManager.setDefaultActiveInstrument(&mtProject.instrument[instrIdx]);
                     }
+                    // That of a Lo-Fi sample before it would make this one an octave lower.
+                    mtProject.instrument[instrIdx].tuneResample = 0;
 
                     if (importIsLofi)
                     {
