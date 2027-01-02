@@ -1,12 +1,28 @@
 #include "mtSliceDetector.h"
+#include "VoiceStreamManager.h"
 
+#include <algorithm>
 #include <cr_section_macros.h>
 
-__NOINIT(EXTERNAL_RAM) uint32_t measureBuffer[INSTANT_BUFFER_SIZE];
+__NOINIT(EXTERNAL_RAM) alignas(32) uint32_t measureBuffer[INSTANT_BUFFER_SIZE];
 
 mtSliceDetector sliceDetector;
 
-void mtSliceDetector::start(int16_t* addr, uint32_t len, uint16_t* sliceTab, uint8_t* sliceNumber)
+const int16_t* mtSliceDetector::getSamples(uint32_t from, uint32_t count, int16_t* room)
+{
+    if (streamed < 0)
+    {
+        return address + from;
+    }
+    voiceStreamManager.readInstrumentFramesBlocking(streamed, 0, from, count, room);
+    return room;
+}
+
+void mtSliceDetector::start(int16_t* addr,
+                            uint32_t len,
+                            uint16_t* sliceTab,
+                            uint8_t* sliceNumber,
+                            int streamedInstrument)
 {
     if (len < LOCAL_BUFFER_SIZE)
         return;
@@ -17,6 +33,7 @@ void mtSliceDetector::start(int16_t* addr, uint32_t len, uint16_t* sliceTab, uin
     averagePositionHead = 0;
     currentSlice = 0;
     address = addr;
+    streamed = streamedInstrument;
     slice = sliceTab;
     length = len;
     sliceNumberToWrite = sliceNumber;
@@ -26,7 +43,6 @@ void mtSliceDetector::update()
     if (state == detectState::ended)
         return;
 
-    int16_t* localAddr = address + position;
     uint32_t dif = length - position;
 
     uint16_t constrainSize = (dif < INSTANT_BUFFER_SIZE) ? (uint16_t)dif : INSTANT_BUFFER_SIZE;
@@ -34,6 +50,9 @@ void mtSliceDetector::update()
     if (constrainSize != INSTANT_BUFFER_SIZE)
         lastBufferFlag = 1;
 
+    // In the second half of the buffer each sample is read before its place is written to.
+    const int16_t* const localAddr =
+      getSamples(position, constrainSize, (int16_t*)(measureBuff + INSTANT_BUFFER_SIZE / 2));
     for (uint16_t i = 0; i < constrainSize; i++)
     {
         measureBuff[i] = localAddr[i] * localAddr[i];
@@ -180,18 +199,25 @@ uint32_t mtSliceDetector::preciseDetect(uint32_t presicePosition)
         presicePosition -= (PRECISE_LOCAL_BUFFER_SIZE / 2);
     }
 
-    int16_t* localAddr = address + presicePosition;
     uint32_t presiceMeasureBuf[PRECISE_INSTANT_BUFFER_SIZE];
     uint32_t preciseInstantAverageBuffer[PRECISE_LOCAL_BUFFER_SIZE / PRECISE_INSTANT_BUFFER_SIZE];
 
     uint16_t localConstrain = localLength / PRECISE_INSTANT_BUFFER_SIZE;
 
+    constexpr int kInPiece = 2 * INSTANT_BUFFER_SIZE / PRECISE_INSTANT_BUFFER_SIZE; // all of measureBuff
+    const int16_t* piece = nullptr;
     for (uint16_t j = 0; j < localConstrain; j++)
     {
+        if (j % kInPiece == 0)
+        {
+            piece = getSamples(presicePosition + j * PRECISE_INSTANT_BUFFER_SIZE,
+                               std::min<int>(kInPiece, localConstrain - j) * PRECISE_INSTANT_BUFFER_SIZE,
+                               (int16_t*)measureBuff);
+        }
+        const int16_t* const localAddr = piece + j % kInPiece * PRECISE_INSTANT_BUFFER_SIZE;
         for (uint16_t i = 0; i < PRECISE_INSTANT_BUFFER_SIZE; i++)
         {
-            presiceMeasureBuf[i] = localAddr[i + j * PRECISE_INSTANT_BUFFER_SIZE] *
-                                   localAddr[i + j * PRECISE_INSTANT_BUFFER_SIZE];
+            presiceMeasureBuf[i] = localAddr[i] * localAddr[i];
         }
         preciseInstantAverageBuffer[j] =
           calcInstantAverage(presiceMeasureBuf, PRECISE_INSTANT_BUFFER_SIZE);

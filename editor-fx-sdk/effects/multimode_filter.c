@@ -1,6 +1,6 @@
 // PTFX_NAME: Multi-Mode Filter
 // PTFX_AUTHOR: Polyend
-// PTFX_FLAGS: EFFECT, STEREO
+// PTFX_FLAGS: EFFECT, STEREO, MONO_ONCE
 // PTFX_SCRATCH: 0
 
 #include "tracker_plugin.h"
@@ -22,6 +22,7 @@ static int   s_drive = 0;
 // Chamberlin / Cytomic SVF state per channel (2 cascaded stages for 24dB mode)
 static float s_ic1eq[2][2];
 static float s_ic2eq[2][2];
+static uint8_t s_is_mono = 1;
 
 void plugin_init(void* scratch_mem, uint32_t scratch_size, const PtfxHostApi* host) {
     (void)scratch_mem;
@@ -31,6 +32,7 @@ void plugin_init(void* scratch_mem, uint32_t scratch_size, const PtfxHostApi* ho
     s_cutoff = 1200.0f;
     s_reso = 0.30f;
     s_drive = 0;
+    s_is_mono = 1;
 
     for (int ch = 0; ch < 2; ch++) {
         for (int st = 0; st < 2; st++) {
@@ -120,7 +122,17 @@ int32_t plugin_process_block(const int16_t** in, int16_t** out, uint32_t samples
 
     uint8_t num_ch = (channels > 2) ? 2 : channels;
 
-    for (uint8_t ch = 0; ch < num_ch; ch++) {
+    // While both sides are the same, one is enough.
+    if (s_is_mono && num_ch == 2 && in[1] && in[1] != in[0]) {
+        s_is_mono = 0;
+        for (int st = 0; st < 2; st++) {
+            s_ic1eq[1][st] = s_ic1eq[0][st];
+            s_ic2eq[1][st] = s_ic2eq[0][st];
+        }
+    }
+    const int is_copied = s_is_mono && num_ch == 2 && out[1];
+
+    for (uint8_t ch = 0; ch < (is_copied ? 1 : num_ch); ch++) {
         const int16_t* src = in[ch] ? in[ch] : in[0];
         int16_t* dst = out[ch];
         if (!dst) continue;
@@ -181,6 +193,9 @@ int32_t plugin_process_block(const int16_t** in, int16_t** out, uint32_t samples
         s_ic2eq[ch][0] = ic2_0;
         s_ic1eq[ch][1] = ic1_1;
         s_ic2eq[ch][1] = ic2_1;
+    }
+    if (is_copied) {
+        s_host->memcpy(out[1], out[0], samples * sizeof(int16_t));
     }
 
     return samples;

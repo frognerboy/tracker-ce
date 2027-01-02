@@ -23,9 +23,20 @@ public:
     static const int16_t* getSecondarySample(uint32_t* outFrames, uint8_t* outChannels);
     static void setSelectedFilePath(uint8_t paramIndex, const char* filepath);
     static const char* getSelectedFilePath(uint8_t paramIndex);
-    static void clearSelectedFiles();
+    static void clearSelectedFiles(uint16_t kept = 0); // bits: these stay
 
     static void syncInstructionCache(void* addr, uint32_t size);
+
+    // The original Tracker has no cache for its external RAM, where the code is loaded to: every
+    // instruction comes over the slow bus. While an effect runs, a copy of it in internal RAM does the
+    // work, if there is room. On the others these do nothing.
+    static void moveToFastRam();
+    static void leaveFastRam();
+    template<typename Function>
+    static Function inFastRam(Function function)
+    {
+        return reinterpret_cast<Function>(reinterpret_cast<uintptr_t>(function) + s_fastOffset);
+    }
 
     // Reads 472-byte PtfxHeader from a file on SD card
     static bool readHeader(const char* filepath, PtfxHeader& outHeader);
@@ -36,6 +47,11 @@ public:
                            PtfxInitFunc& outInit,
                            PtfxSetParamFunc& outSetParam,
                            PtfxProcessBlockFunc& outProcessBlock);
+
+private:
+    static uint8_t* s_fastCode;
+    static uintptr_t s_fastOffset;
+    static uint32_t s_loadedSize; // the code and its variables
 };
 
 #endif /* PTFX_LOADER_H_ */

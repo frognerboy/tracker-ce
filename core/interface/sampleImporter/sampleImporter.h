@@ -5,6 +5,7 @@
 #include "core/modulesBase.h"
 #include "mtKeyboardManager.h"
 #include "mtStructs.h"
+#include "sampleImporter/filePads.h"
 
 //#define PREVIOUS_POSITION_LIFO	25
 #define MAX_SELECT 48
@@ -191,10 +192,15 @@ class cSampleImporter : public ModuleBase
 
     //--------------------------------------------------------------
     // odsluch
+    // To be called when the cursor of the list is on another entry, or the entry is another
+    void onFileUnderCursor();
+    FilePads filePads;
+
     void playSelectedSdFile(uint16_t from, uint16_t to);
     void playSampleFromBank(uint8_t pad, uint8_t state, int16_t velo);
     void stopPlaying(uint8_t pad, uint8_t state, int16_t velo);
     void stopPlayingAll();
+    void onPad(uint8_t pad, uint8_t state, int16_t velo);
     void playFromPads(uint8_t pad, uint8_t state, int16_t velo);
 
     uint8_t playMode;

@@ -70,10 +70,19 @@ endif
 
 
 
+# On the original Tracker the screens are compiled for size: they wait for the user, and flash is short. What the interrupts of the
+# sequencer and the audio can reach stays as fast as it was: the performance effects, the song timer, and all
+# that is not a screen. So does what works through sound or a whole pattern.
+ifeq ($(PLATFORM), MK66)
+SMALL_SRCS	:= $(filter-out ./interface/performanceMode/% ./interface/core/songTimer.cpp ./interface/core/modulesBase.cpp ./interface/core/graphicProcessing.cpp \
+  ./interface/patternEditor/resample.cpp ./interface/samplePlayback/soundEqCompare.cpp, $(filter ./interface/%, $(CPP_SRCS)))
+$(addprefix $(OBJ_DIR)/, $(patsubst ./%.cpp, %.o, $(SMALL_SRCS))): SIZE_OPTION := -Os
+endif
+
 # Build rules
 
 $(OBJ_DIR)/%.o: %.cpp
-	$(TOOLCHAIN)c++ $(DEFINES) $(INCLUDES) $(CPP_OPTIONS) $(COMPILER_OPTIONS) -o "$@" "$<"
+	$(TOOLCHAIN)c++ $(DEFINES) $(INCLUDES) $(CPP_OPTIONS) $(COMPILER_OPTIONS) $(SIZE_OPTION) -o "$@" "$<"
 
 $(OBJ_DIR)/%.o: %.c
 	$(TOOLCHAIN)gcc $(DEFINES) $(INCLUDES) $(CC_OPTIONS) $(COMPILER_OPTIONS) -o "$@" "$<"

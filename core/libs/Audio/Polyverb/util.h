@@ -38,7 +38,11 @@
 inline int32_t Clip16(int32_t x)
 {
     int32_t result;
+#ifdef __arm__
     __asm("ssat %0, %1, %2" : "=r"(result) : "I"(16), "r"(x));
+#else // the tests on a computer
+    result = x > 32767 ? 32767 : x < -32768 ? -32768 : x;
+#endif
     return result;
 }
 

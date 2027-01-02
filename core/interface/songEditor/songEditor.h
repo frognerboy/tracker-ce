@@ -88,8 +88,39 @@ class cSongEditor : public ModuleBase
 
     //--------------------------------------------------------------
     // patterns
-    void refreshPatternsList();
+    void refreshPatternsList(const uint8_t* patterns = mtProject.song.playlist);
     void cleanPatternsListResources();
+
+    // For the song recorder: another list than the song, and the keys under the screen
+    void showList(const uint8_t* patterns, int count, int position);
+    void showRecorderLabels(const char* const top[8], const char* const bottom[8]);
+
+    //--------------------------------------------------------------
+    // Which steps of its pattern a slot plays (fSongPart.cpp)
+    static SongPart getPart(int slot); // all of it, when there is none
+    static bool setPart(int slot, const SongPart& part); // false: there are too many
+    char* addPartToName(int slot, char* name);
+    bool isPartScreen = false;
+    void openPartScreen();
+    void closePartScreen();
+    void showPartScreen();
+    void setPartScreenFunct();
+    void updatePartScreen();
+    void selectPartPlace(int place); // 0 = the first step, 1 = the last one
+    void changePart(int value);
+    void changePartSlot(int value);
+    void playWholePattern();
+    void writePart(int slot, char* text, size_t size); // empty: all of it
+    void openPerform(); // for the settings of this slot
+    void clearPerform();
+    void forgetUndo(); // of the slots
+    bool isPartKeyShown() const;
+    void showPartKey();
+    int partPlace = 0;
+    int partLastStep = 0; // of the pattern
+    int partSlot = -1, partPattern = 0; // what is on the screen
+    uint8_t editModeBeforePart = 0;
+    char partText[4][12] = {};
 
     uint16_t songLength = 1;
     uint8_t selectedSongPosition = 0;
@@ -131,8 +162,20 @@ class cSongEditor : public ModuleBase
 
     song_selection_t copyCurrentData;
     uint8_t isSomethingCopied = 0;
+
+    // The pattern numbers of the last copy, and what the last paste of them replaced.
+    uint8_t copiedPatterns[SONG_MAX];
+    uint8_t copiedPatternsCount = 0;
+    uint8_t replacedPatterns[SONG_MAX];
+    uint8_t replacedPatternsStart = 0;
+    uint8_t replacedPatternsCount = 0;
+    void setSongPatterns(uint8_t start,
+                         const uint8_t* patterns,
+                         const SongPart* parts,
+                         uint8_t count);
+    void pastePatternNumbers();
+    bool undoPastePatternNumbers();
     uint8_t isCopyingInProgress = 0;
-    bool clearSelectionAfterCopying = false;
     uint8_t copyElementMax;
     uint8_t currentCopyElement;
     uint8_t currSelDirection;

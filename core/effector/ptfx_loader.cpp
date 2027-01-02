@@ -8,12 +8,22 @@
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
+#include <cr_section_macros.h>
 
 extern uint8_t externalRamScratchBuff[];
+#ifndef PLATFORM_IMX
+extern "C" void* _sbrk(int incr);
+#endif
 
 static uint32_t s_secondarySampleFrames = 0;
 static uint8_t s_secondarySampleChannels = 0;
-static char s_selectedFilePaths[12][kMaxFilePathLen + 1]{};
+// Hardly ever read, so not in the memory next to the processor. What is there at the start is not text yet.
+static uint16_t s_hasFilePath = 0; // a bit for each
+#ifdef PLATFORM_IMX
+static char s_selectedFilePaths[12][kMaxFilePathLen + 1] __attribute__((section(".bss.$SRAM_OC")));
+#else
+static __NOINIT(EXTERNAL_RAM) char s_selectedFilePaths[12][kMaxFilePathLen + 1];
+#endif
 
 static FileSystem* getFileSystem()
 {
@@ -345,25 +355,32 @@ void PtfxLoader::setSelectedFilePath(uint8_t paramIndex, const char* filepath)
         return;
     if (!filepath)
     {
-        s_selectedFilePaths[paramIndex][0] = '\0';
+        s_hasFilePath &= ~(1u << paramIndex);
         return;
     }
+    s_hasFilePath |= 1u << paramIndex;
     strncpy(s_selectedFilePaths[paramIndex], filepath, kMaxFilePathLen);
     s_selectedFilePaths[paramIndex][kMaxFilePathLen] = '\0';
 }
 
 const char* PtfxLoader::getSelectedFilePath(uint8_t paramIndex)
 {
-    if (paramIndex >= 12)
+    if (paramIndex >= 12 || !(s_hasFilePath & (1u << paramIndex)))
         return "";
     return s_selectedFilePaths[paramIndex];
 }
 
-void PtfxLoader::clearSelectedFiles()
+void PtfxLoader::clearSelectedFiles(uint16_t kept)
 {
     s_secondarySampleFrames = 0;
     s_secondarySampleChannels = 0;
-    memset(s_selectedFilePaths, 0, sizeof(s_selectedFilePaths));
+    for (uint8_t i = 0; i < 12; i++)
+    {
+        if (!(kept >> i & 1))
+        {
+            setSelectedFilePath(i, nullptr);
+        }
+    }
 }
 
 uint8_t* PtfxLoader::getCodeBuffer()
@@ -453,6 +470,44 @@ void PtfxLoader::syncInstructionCache([[maybe_unused]] void* addr, [[maybe_unuse
 #endif
 }
 
+uint8_t* PtfxLoader::s_fastCode = nullptr;
+uintptr_t PtfxLoader::s_fastOffset = 0;
+uint32_t PtfxLoader::s_loadedSize = 0;
+
+void PtfxLoader::moveToFastRam()
+{
+    leaveFastRam();
+#ifndef PLATFORM_IMX
+    // Between the heap and the stack. Asking malloc() for more, to see whether it is there, would leave
+    // the heap that large, and something else could be put where the stack needs to go.
+    // The screen alone needs 5 KB of it, and the audio interrupt can come on top of that.
+    constexpr int32_t kLeftForStack = 16 * 1024;
+    const char* const stack = static_cast<const char*>(__builtin_frame_address(0));
+    const int32_t room = stack - static_cast<const char*>(_sbrk(0));
+    if (s_loadedSize == 0 || room < static_cast<int32_t>(s_loadedSize) + kLeftForStack)
+    {
+        return;
+    }
+    s_fastCode = static_cast<uint8_t*>(malloc(s_loadedSize + 8));
+    if (s_fastCode == nullptr)
+    {
+        return;
+    }
+    uint8_t* const code =
+      reinterpret_cast<uint8_t*>((reinterpret_cast<uintptr_t>(s_fastCode) + 7) & ~uintptr_t(7));
+    memcpy(code, getCodeBuffer(), s_loadedSize);
+    s_fastOffset = code - getCodeBuffer();
+    syncInstructionCache(code, s_loadedSize);
+#endif
+}
+
+void PtfxLoader::leaveFastRam()
+{
+    s_fastOffset = 0;
+    free(s_fastCode);
+    s_fastCode = nullptr;
+}
+
 bool PtfxLoader::readHeader(const char* filepath, PtfxHeader& outHeader)
 {
     FileSystem* fs = getFileSystem();
@@ -486,6 +541,8 @@ bool PtfxLoader::loadPlugin(const char* filepath,
     outInit         = nullptr;
     outSetParam     = nullptr;
     outProcessBlock = nullptr;
+    leaveFastRam();
+    s_loadedSize = 0;
 
     FileSystem* fs = getFileSystem();
     if (!filepath || !fs)
@@ -574,6 +631,7 @@ bool PtfxLoader::loadPlugin(const char* filepath,
 
     // Synchronize cache: clean & invalidate D-cache to RAM, invalidate I-cache
     syncInstructionCache(codeBuf, totalCodeSize);
+    s_loadedSize = totalCodeSize;
 
     // Compute ARM Cortex-M Thumb-2 entry points (bit 0 set to 1)
     uintptr_t base = reinterpret_cast<uintptr_t>(codeBuf);

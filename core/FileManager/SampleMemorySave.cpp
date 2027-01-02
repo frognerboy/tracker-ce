@@ -119,6 +119,12 @@ bool SampleMemorySave::saveSampleFromSampleEditor(int16_t* memoryAddressL,
     if (newFileManager.getCurrentOperation() != fmNoOperation)
         return false;
 
+    change.slot = instrumentIdx;
+    change.sizeBefore = newFileManager.getSampleMemorySize(instrumentIdx, instrumentIdx);
+    change.sizeAfter =
+      samplesCount * (memoryAddressR != memoryAddressL && memoryAddressR != nullptr ? 4 : 2);
+    change.wasStreamed = mtProject.sampleMemory[instrumentIdx].isStreamed;
+
     if (mtProject.instrument[instrumentIdx].isActive == 0)
     {
         if (samplesCount > 0)
