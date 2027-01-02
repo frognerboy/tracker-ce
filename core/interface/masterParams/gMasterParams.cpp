@@ -63,6 +63,14 @@ void cMasterParams::initDisplayControls()
         label[i] = display.createControl<cLabel>(&prop2);
     }
 
+    // What is made first lies on top.
+    prop2.style = 0;
+    prop2.value = 0;
+    prop2.data = &panelData;
+    meterNeedle = display.createControl<cMeterNeedle>(&prop2);
+    knobPanel = display.createControl<cKnobPanel>(&prop2);
+    prop2.data = nullptr;
+
     prop2.text = nullptr;
     prop2.colors = nullptr;
     prop2.value = 255; // 84
@@ -1065,6 +1073,11 @@ void cMasterParams::resizeToDefaultConfig()
 
 void cMasterParams::resizeBarControl(displayMode val)
 {
+    for (hControl control : { knobPanel, meterNeedle }) // showTapeScreen() shows them
+    {
+        display.setControlHide(control);
+        display.refreshControl(control);
+    }
     uint32_t shadow = (display.getTheme().bottomScreenShadow > 0 ? controlStyleBottomShadow : 0);
     uint32_t gradient = (display.getTheme().barShadow > 0 ? controlStyleGradient : 0);
 

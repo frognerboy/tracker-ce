@@ -42,6 +42,12 @@ constexpr float kMostIn = 1.4f; // from here on it does not grow any more
 // more keeps it from swinging around the right one.
 constexpr float kAhead = 0.6f;
 
+// The meter of the original is a 1 mA movement, straight on this voltage: linear, 20 dB at its end. How it
+// moves is not written down, so it does as the standard of such meters has it (ANSI C16.5): 99 % of the
+// way after 300 ms, and 1 to 1.5 % too far.
+constexpr float kNeedleDamping = 0.8127f;
+constexpr float kNeedleTurn = (float)(13.513 * AUDIO_BLOCK_SAMPLES / kRate); // radians for each block
+
 // The gain follows the voltage through 100 nF and 227 ohms.
 constexpr float kFollow = 0.6318f;
 
@@ -212,11 +218,21 @@ void BusCompressor::set(const Settings& settings)
     current = next;
 }
 
-float BusCompressor::getReduction()
+float BusCompressor::getReduction() const
 {
-    const float units = most;
-    most = 0.0f;
-    return units * (float)kDecibels;
+    return average * (float)kDecibels;
+}
+
+float BusCompressor::getNeedle() const
+{
+    return needle * (float)kDecibels;
+}
+
+AUDIO_CORE_RAM void BusCompressor::moveNeedle(float volts)
+{
+    average = volts;
+    needleSpeed += kNeedleTurn * (kNeedleTurn * (volts - needle) - 2.0f * kNeedleDamping * needleSpeed);
+    needle = needle + needleSpeed;
 }
 
 AUDIO_CORE_RAM void BusCompressor::rest()
@@ -230,6 +246,7 @@ AUDIO_CORE_RAM void BusCompressor::rest()
     volts2 *= goal.rest2;
     gain = halve(kOctaves * (volts1 + volts2));
     audioGain = gain;
+    moveNeedle(volts1 + volts2);
     low[0] = low[1] = 0.0f;
     previous[0] = previous[1] = offset[0] = offset[1] = 0.0f;
     level = goal.level;
@@ -257,7 +274,7 @@ __attribute__((always_inline)) inline void BusCompressor::compress(const Goal& g
     const float keep1 = goal.keep1, keep2 = goal.keep2, leak1 = goal.leak1, leak2 = goal.leak2;
     const float charge = goal.charge, share1 = goal.share1, share2 = goal.share2;
     float v1 = volts1, v2 = volts2, g = gain, out = audioGain;
-    float lowLeft = low[0], lowRight = low[1], highest = most;
+    float lowLeft = low[0], lowRight = low[1], sum = 0.0f;
 
     int32_t* const end = left + AUDIO_BLOCK_SAMPLES;
     do
@@ -329,7 +346,7 @@ __attribute__((always_inline)) inline void BusCompressor::compress(const Goal& g
         const float now = isAuto ? v1 + v2 : v1;
         g = halve(kOctaves * now);
         out += kFollow * (g - out);
-        highest = now > highest ? now : highest;
+        sum += now;
 
         dryNow += dryStep;
         wetNow += wetStep;
@@ -344,7 +361,7 @@ __attribute__((always_inline)) inline void BusCompressor::compress(const Goal& g
     audioGain = out;
     low[0] = lowLeft;
     low[1] = lowRight;
-    most = highest;
+    moveNeedle(sum * (1.0f / AUDIO_BLOCK_SAMPLES));
     level = levelNow;
     dry = dryNow;
     wet = wetNow;
@@ -407,6 +424,7 @@ AUDIO_CORE_RAM void BusCompressor::process(int32_t* left, int32_t* right)
         }
         isActive = true;
         volts1 = volts2 = 0.0f;
+        needle = needleSpeed = 0.0f;
         gain = audioGain = 1.0f;
         low[0] = low[1] = 0.0f;
         previous[0] = previous[1] = offset[0] = offset[1] = colour = 0.0f;

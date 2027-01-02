@@ -322,6 +322,48 @@ int main()
         }
     }
 
+    printf("The meter\n");
+    {
+        // A step: 99 % after 300 ms, and 1 to 1.5 % too far, up and down (ANSI C16.5)
+        BusCompressor c;
+        for (double to : { 20.0, 0.0 })
+        {
+            const double from = 20.0 - to;
+            double far = 0, arrived = -1;
+            for (int b = 0; b < 700; b++)
+            {
+                c.moveNeedle(to);
+                const double way = (c.needle - from) / (to - from);
+                far = std::max(far, way);
+                if (way >= 0.99 && arrived < 0)
+                    arrived = (b + 1) * kBlock / kRate;
+            }
+            printf("  99 %% after %.0f ms, %.2f %% too far\n", 1000 * arrived, 100 * (far - 1));
+            CHECK(arrived > 0.27 && arrived < 0.33 && far > 1.01 && far < 1.015 && fabs(c.needle - to) < 1e-3);
+        }
+        // On a tone it shows what the tone is turned down by.
+        for (int level : { -18, -10, 0 })
+        {
+            BusCompressor d;
+            d.set(make(2, 3, 1, -20));
+            d.restart();
+            double sum = 0;
+            int count = 0;
+            for (int b = 0; b < 1400; b++)
+            {
+                int32_t l[kBlock], r[kBlock], before[kBlock];
+                for (int n = 0; n < kBlock; n++)
+                    before[n] = l[n] = r[n] = lround(32767 * pow(10, level / 20.0) * sin(2 * M_PI * 1000 * (b * kBlock + n) / kRate));
+                d.process(l, r);
+                for (int n = 0; n < kBlock && b >= 1000; n++)
+                    if (abs(before[n]) > 300)
+                        sum -= dB((double)l[n] / before[n]), count++;
+            }
+            printf("  %d dB in: the needle %.2f, measured %.2f\n", level, d.getNeedle(), sum / count);
+            CHECK(fabs(d.getNeedle() - sum / count) < 0.05);
+        }
+    }
+
     printf("Make-up and Mix\n");
     {
         Settings s = make(2, 3, 1, 0);

@@ -47,8 +47,10 @@ class BusCompressor
     void process(int32_t* left, int32_t* right); // of any level
     void rest();                                 // a block of silence
 
-    // For the screen: the most since the last time, in dB
-    float getReduction();
+    // For the screen, in dB: what the control voltage of the amplifiers asks for, as an average of the last
+    // block, and what a moving-coil meter on that voltage shows
+    float getReduction() const;
+    float getNeedle() const;
 
   private:
     struct Goal
@@ -86,7 +88,9 @@ class BusCompressor
     float level = 0.0f, dry = 1.0f, wet = 0.0f;
     float colour = 0.0f; // the size of each harmonic at full scale
     float previous[2] = {}, offset[2] = {};
-    volatile float most = 0.0f;
+    void moveNeedle(float volts);
+    volatile float average = 0.0f, needle = 0.0f; // in the same units
+    float needleSpeed = 0.0f;
 };
 
 #endif /* LIBS_AUDIO_BUS_COMPRESSOR_H_ */

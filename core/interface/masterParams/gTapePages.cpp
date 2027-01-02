@@ -38,6 +38,7 @@ struct Knob
     TapeParameter parameter;
     Unit unit;
     bool isOfChannel = false; // the middle and the sides have one each
+    const char* marks = nullptr; // around it, on the panel of the compressor
 };
 struct Page
 {
@@ -106,23 +107,23 @@ constexpr Page kPages[] = {
         ofChannel("High Freq", kConsoleHighFreq, Unit::kFrequency),
         { "Colour", kConsoleColour, Unit::kNumber },
         { "Output", kConsoleOutput, Unit::kHalfDecibel } } },
-    // As on the front of the SSL 4000 G, and two knobs of its later versions
+    // In the order of the knobs of the SSL 4000 G, and two of its later versions. Drawn as a panel
     { "Bus Comp 1/2",
       7,
       cMasterParams::kCompressorMoreScreen,
       0,
-      { { "Ratio", kCompRatio, Unit::kRatio },
-        { "Threshold", kCompThreshold, Unit::kDecibel },
-        { "Attack", kCompAttack, Unit::kAttack },
-        { "Release", kCompRelease, Unit::kRelease },
-        { "Make-up", kCompMakeUp, Unit::kHalfDecibel },
-        { "Bass Cut", kCompLowCut, Unit::kLowCut }, // only of what it listens to
-        { "Dry/Wet", kCompMix, Unit::kPercent } } },
+      { { "Threshold", kCompThreshold, Unit::kDecibel, false, "40|30|20|10|0" },
+        { "Attack", kCompAttack, Unit::kAttack, false, ".1|.3|1|3|10|30" },
+        { "Ratio", kCompRatio, Unit::kRatio, false, "Off|2|4|10" },
+        { "Release", kCompRelease, Unit::kRelease, false, ".1|.3|.6|1.2|A" },
+        { "Make-up", kCompMakeUp, Unit::kHalfDecibel, false, "0|5|10|15" },
+        { "Bass Cut", kCompLowCut, Unit::kLowCut, false, "Off|30|60|105|125|185" }, // only of what it listens to
+        { "Dry/Wet", kCompMix, Unit::kPercent, false, "0|25|50|75|100" } } },
     { "Bus Comp 2/2",
       1,
       0,
       cMasterParams::kCompressorScreen,
-      { { "Colour", kCompColour, Unit::kColour } } },
+      { { "Colour", kCompColour, Unit::kColour, false, "Off|1|3|10|30" } } },
 };
 const Page& getPage(uint8_t screen)
 {
@@ -206,6 +207,11 @@ const uint16_t kFrames[8][4] = {
     { 1, 31, 97, 391 },   { 101, 31, 97, 391 }, { 201, 31, 97, 391 }, { 301, 31, 97, 391 },
     { 401, 31, 97, 391 }, { 501, 31, 97, 391 }, { 601, 31, 97, 391 }, { 701, 31, 97, 391 },
 };
+// Around the knobs of the panel
+const uint16_t kPanelFrames[8][4] = {
+    { 1, 270, 97, 152 },   { 101, 270, 97, 152 }, { 201, 270, 97, 152 }, { 301, 270, 97, 152 },
+    { 401, 270, 97, 152 }, { 501, 270, 97, 152 }, { 601, 270, 97, 152 }, { 701, 270, 97, 152 },
+};
 const char* const kSpeedNames[] = { "30 ips", "15 ips", "7.5 ips", "Cassette" };
 strList speedList;
 
@@ -264,13 +270,21 @@ const char* cMasterParams::getCompressorName() const
     return kRatioNames[mtProject.values.getTape(kCompRatio)];
 }
 
-// In place of the last bar: how much the compressor turns down, up to 20 dB
+// The needle of the panel, and the number on the last key: how much the compressor turns down
 void cMasterParams::showReduction(bool isAlways)
 {
-    constexpr float kFallback = 0.8f; // dB, each time
-    const float now = engine.getMixerAndFx()->getCompressor()->getReduction();
-    reduction = std::max(now, reduction - kFallback);
-    const int tenths = (int)(reduction * 10.0f + 0.5f);
+    const BusCompressor* const compressor = engine.getMixerAndFx()->getCompressor();
+    // Once it is off nothing moves the needle any more, so it falls back here.
+    needle = compressor->isOn() ? std::max(0.0f, compressor->getNeedle()) : needle * 0.75f;
+    const int hundredths = (int)(needle * 100.0f + 0.5f);
+    if (hundredths != shownNeedle || isAlways)
+    {
+        shownNeedle = hundredths;
+        display.setControlValue(meterNeedle, hundredths);
+        display.refreshControl(meterNeedle);
+    }
+
+    const int tenths = (int)(needle * 10.0f + 0.5f);
     if (tenths == shownReduction && !isAlways)
     {
         return;
@@ -279,8 +293,6 @@ void cMasterParams::showReduction(bool isAlways)
     sprintf(tapeVal[7], "-%d.%d dB", tenths / 10, tenths % 10);
     display.setControlText2(label[7], tapeVal[7]);
     display.refreshControl(label[7]);
-    display.setControlValue(barControl[7], std::min(tenths / 2, 100));
-    display.refreshControl(barControl[7]);
 }
 
 const char* cMasterParams::getConsoleName() const
@@ -357,7 +369,7 @@ void cMasterParams::showTapeScreen()
         display.setControlShow(label[i]);
         display.refreshControl(label[i]);
 
-        if (isUsed && page.knobs[i].unit != Unit::kList)
+        if (isUsed && page.knobs[i].unit != Unit::kList && !isPanelScreen())
         {
             display.setControlShow(barControl[i]);
         }
@@ -381,7 +393,7 @@ void cMasterParams::showTapeScreen()
     frameData.startPlace = selectedPlaceTape[tapeScreen];
     for (int i = 0; i < 8; i++)
     {
-        frameData.places[i] = &kFrames[i][0];
+        frameData.places[i] = isPanelScreen() ? &kPanelFrames[i][0] : &kFrames[i][0];
     }
     refreshTapeFrame();
 
@@ -391,11 +403,16 @@ void cMasterParams::showTapeScreen()
     // empty space covers
     display.setControlPosition(blankSpaceCover[0], (800 / 8) * page.count + 2, -1);
     display.setControlSize(blankSpaceCover[0], (800 / 8) * (8 - page.count) - 3, -1);
-    if (tapeScreen == kCompressorScreen)
+    if (isPanelScreen())
     {
         display.setControlHide(blankSpaceCover[0]);
-        display.setControlShow(barControl[7]);
-        reduction = 0.0f;
+        panelData.count = page.count;
+        for (hControl control : { knobPanel, meterNeedle })
+        {
+            display.setControlShow(control);
+            display.refreshControl(control);
+        }
+        needle = 0.0f;
         showReduction(true);
     }
     else
@@ -496,7 +513,14 @@ void cMasterParams::showTapeValue(int column)
     }
 
     const TapeRange& range = kTapeRanges[knob.parameter];
-    display.setControlValue(barControl[column], (value - range.min) * 100 / (range.max - range.min));
+    const int position = (value - range.min) * 100 / (range.max - range.min);
+    if (knob.marks != nullptr)
+    {
+        panelData.knobs[column] = { (uint8_t)position, knob.marks };
+        panelData.isLit = mtProject.values.getTape(kCompRatio) != BusCompressor::kOff;
+        display.refreshControl(knobPanel);
+    }
+    display.setControlValue(barControl[column], position);
     display.refreshControl(barControl[column]);
     display.setControlText2(label[column], text);
     display.refreshControl(label[column]);

@@ -188,12 +188,13 @@ void cMasterParams::update()
 
     // gdyby byla taka potrzeba mozna sprobowac tu odswiezac rowniez levele, a obliczac w kazdej
     // petli
-    if (refreshTimer < 50)
+    const bool hasNeedle =
+      displayType == displayMode::masterValues && isPanelScreen() && !keyboardManager.getState();
+    if (refreshTimer < (hasNeedle ? 33 : 50))
         return;
     refreshTimer = 0;
 
-    if (displayType == displayMode::masterValues && tapeScreen == kCompressorScreen &&
-        !keyboardManager.getState())
+    if (hasNeedle)
     {
         showReduction(false);
         display.synchronizeRefresh();

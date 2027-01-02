@@ -144,7 +144,11 @@ class cMasterParams : public ModuleBase
     const char* getConsoleName() const;
     const char* getCompressorName() const;
     void showReduction(bool isAlways);
-    float reduction;    // dB
+    bool isPanelScreen() const { return tapeScreen == kCompressorScreen || tapeScreen == kCompressorMoreScreen; }
+    hControl knobPanel, meterNeedle;
+    strKnobPanelData panelData = {};
+    float needle = 0.0f; // dB
+    int shownNeedle = 0;
     int shownReduction; // tenths
     void showTapeTitle();
     void showTapeValue(int column);

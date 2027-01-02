@@ -126,6 +126,8 @@ int main()
     m.saturationList = next++;
     for (auto& cover : m.blankSpaceCover)
         cover = next++;
+    m.knobPanel = next++;
+    m.meterNeedle = next++;
     m.displayType = cMasterParams::displayMode::masterValues;
     m.setMasterScreenFunct();
 
@@ -377,36 +379,42 @@ int main()
         CHECK(title == "Bus Comp 1/2" && !m.isLimiterScreen && frame() == 0);
         for (int i = 0; i < 8; i++)
             printf("  %s: %s, bar %d%s\n", label(i).text.c_str(), label(i).text2.c_str(), bar(i).value, bar(i).isShown ? "" : " hidden");
-        CHECK(label(0).text2 == "Off" && label(1).text2 == "-12 dB" && label(2).text2 == "10 ms" && label(3).text2 == "Auto");
+        CHECK(label(0).text2 == "-12 dB" && label(1).text2 == "10 ms" && label(2).text2 == "Off" && label(3).text2 == "Auto");
+        const auto& panel = m.panelData;
+        CHECK(panel.count == 7 && !panel.isLit && panel.knobs[0].position == 70 && panel.knobs[1].position == 80 && panel.knobs[2].position == 0 && panel.knobs[6].position == 100);
         CHECK(label(4).text2 == "0.0 dB" && label(5).text2 == "Off" && label(6).text2 == "100%" && label(7).text == "More" && label(7).text2 == "-0.0 dB");
-        CHECK(bar(7).isShown && !controls[m.blankSpaceCover[0]].isShown);
+        CHECK(controls[m.knobPanel].isShown && controls[m.meterNeedle].isShown && !bar(0).isShown && !bar(7).isShown && !controls[m.blankSpaceCover[0]].isShown);
+        press(interfaceButton2);
         turn(9); // one at a time
+        press(interfaceButton2);
+        CHECK(label(2).text2 == "4:1" && values().getTape(kCompRatio) == 2 && panel.isLit && panel.knobs[2].position == 66);
         press(interfaceButton0);
-        CHECK(label(0).text2 == "4:1" && values().getTape(kCompRatio) == 2);
-        press(interfaceButton1);
         turn(-5);
-        CHECK(label(1).text2 == "-17 dB");
+        CHECK(label(0).text2 == "-17 dB" && panel.knobs[0].position == 57);
         press(interfaceButton4);
         turn(5);
         CHECK(label(4).text2 == "+2.5 dB" && compressorRefreshes == 4 && refreshes == tapes && consoleRefreshes == consoles);
         // The meter
-        compressor.most = 7.4f;
+        const auto needle = [&] { return controls[m.meterNeedle].value; };
+        compressor.goals[compressor.current].isOn = true;
+        compressor.needle = 7.4f;
         m.showReduction(false);
-        CHECK(label(7).text2 == "-3.2 dB" && bar(7).value == 16);
+        CHECK(label(7).text2 == "-3.2 dB" && needle() == 320);
+        compressor.goals[compressor.current].isOn = false; // it falls back
         m.showReduction(false);
-        CHECK(label(7).text2 == "-2.4 dB");
-        for (int i = 0; i < 9; i++)
+        CHECK(label(7).text2 == "-2.4 dB" && needle() < 250);
+        for (int i = 0; i < 40; i++)
             m.showReduction(false);
-        CHECK(label(7).text2 == "-0.0 dB" && bar(7).value == 0);
+        CHECK(label(7).text2 == "-0.0 dB" && needle() == 0);
         press(interfaceButton7);
-        CHECK(title == "Bus Comp 2/2" && label(0).text == "Colour" && label(0).text2 == "Off" && label(7).text == "Back" && !bar(7).isShown);
+        CHECK(title == "Bus Comp 2/2" && panel.count == 1 && panel.isLit && controls[m.knobPanel].isShown && label(0).text == "Colour" && label(0).text2 == "Off" && label(7).text == "Back" && !bar(7).isShown);
         turn(9);
         CHECK(label(0).text2 == "SSL" && values().getTape(kCompColour) == 1 && compressorRefreshes == 5);
         press(interfaceButton7);
-        CHECK(title.find("Master 1") == 0);
+        CHECK(title.find("Master 1") == 0 && !controls[m.knobPanel].isShown && !controls[m.meterNeedle].isShown);
         press(interfaceButton6);
         press(interfaceButton6);
-        CHECK(title == "Tape 1/3" && !bar(7).isShown && controls[m.blankSpaceCover[0]].isShown);
+        CHECK(title == "Tape 1/3" && !controls[m.knobPanel].isShown && !bar(7).isShown && controls[m.blankSpaceCover[0]].isShown);
     }
 
     printf("Every knob on all pages, up and down, and back to its default\n");
