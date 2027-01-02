@@ -210,6 +210,54 @@ int main()
     playBlocks(3);
     CHECK(level() == whole && fabs(delaySend(1) - delay) < 1e-4 && fabs(reverbSend(1) - reverb) < 1e-4);
 
+    printf("The input of the reverb\n");
+    {
+        auto& left = engine.getMixerAndFx()->preFxMixer[MixerAndFxs<8>::kReverb];
+        auto& right = *engine.getMixerAndFx()->getReverbRight();
+        const auto gain = [](auto& mixer, int i) { return mixer.multiplier[i] / 65536.0f; };
+        const auto is = [&](float l, float l2, float r, float r2) {
+            printf("  %.3f %.3f  %.3f %.3f\n", gain(left, 1), gain(left, 11), gain(right, 1), gain(right, 11));
+            return fabsf(gain(left, 1) - l) < 1e-4f && fabsf(gain(left, 11) - l2) < 1e-4f && fabsf(gain(right, 1) - r) < 1e-4f && fabsf(gain(right, 11) - r2) < 1e-4f;
+        };
+        setTrack(kTrackPan, 1, 25);
+        playBlocks(3);
+        CHECK(is(reverb, 0, 0, 0)); // the classic one: mono, without the panning
+        values().setTape(kReverbType, 1);
+        engine.refreshReverb();
+        playBlocks(3);
+        CHECK(is(reverb / 2, 0, reverb, 0));
+        setTrack(kTrackPan, 1, -25); // it follows the panning
+        playBlocks(3);
+        CHECK(is(reverb, 0, reverb / 2, 0));
+        setTrack(kTrackPan, 1, 0);
+        instrumentPlayer[1].voiceIsStereo = true;
+        engine.refreshTrackMix();
+        playBlocks(3);
+        CHECK(is(reverb, 0, 0, reverb)); // each side to its own
+        values().setTape(kReverbIsMono, 1);
+        engine.refreshReverb();
+        playBlocks(3);
+        CHECK(is(reverb / 2, reverb / 2, 0, 0));
+        instrumentPlayer[1].voiceIsStereo = false;
+        values().lineInVolume = values().lineInReverbSend = 100;
+        engine.prePolyverbMixer = &left;
+        engine.refreshLineInStreamReverbSend();
+        const float line = gain(left, 8);
+        CHECK(line > 0 && gain(left, 9) == line && gain(right, 8) == 0 && gain(right, 9) == 0);
+        values().setTape(kReverbIsMono, 0);
+        engine.refreshReverb();
+        CHECK(fabsf(gain(left, 8) - 2 * line) < 1e-4f && gain(left, 9) == 0 && gain(right, 8) == 0 && fabsf(gain(right, 9) - 2 * line) < 1e-4f);
+        note(1, 5);
+        instrumentPlayer[1].playMemPtr[0]->playing = 0;
+        note(1, 5); // from silence
+        playBlocks(3);
+        CHECK(is(reverb, 0, reverb, 0));
+        values().setTape(kReverbType, 0); // and back
+        engine.refreshReverb();
+        playBlocks(3);
+        CHECK(is(reverb, 0, 0, 0) && gain(left, 9) == line && gain(right, 9) == 0);
+    }
+
     printf("Ducking\n");
     note(0, 2);
     playBlocks(3);

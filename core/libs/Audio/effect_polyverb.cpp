@@ -11,14 +11,18 @@ static uint16_t internalRamReverbBuff[16384] __attribute__((section(".noinit")))
 #else
 // On MK66 keep buffer E in external SDRAM to preserve internal heap/stack headroom.
 static __NOINIT(EXTERNAL_RAM) uint16_t internalRamReverbBuff[16384];
+alignas(4) static __NOINIT(EXTERNAL_RAM) int16_t studioReverbBuff[StudioReverb::kExternalSamples];
 #endif
 
 AudioEffectPolyverb::AudioEffectPolyverb()
-  : AudioStream(2, inputQueueArray)
+  : AudioStream(kInputs, inputQueueArray)
 {
     buffer = internalRamReverbBuff;
     buffer2 = externalRamReverbBuff;
     reverb.Init(buffer, buffer2);
+#ifdef HAS_STUDIO_REVERB
+    studio.setMemory(studioReverbBuff);
+#endif
 
     reverb.SetInputGain(0.1f);
     reverb.SetDiffusion(0.625f);
@@ -51,6 +55,11 @@ AUDIO_CORE_RAM void AudioEffectPolyverb::update(void)
 {
     if (isBlockedUpdate)
         return;
+
+#ifdef HAS_STUDIO_REVERB
+    if (updateStudio())
+        return;
+#endif
 
     audio_block_t* block_left;
     audio_block_t* block_right;
@@ -121,10 +130,29 @@ AUDIO_CORE_RAM void AudioEffectPolyverb::update(void)
     }
 #endif
 
+#ifdef HAS_STUDIO_REVERB
+    if (isBack)
+    {
+        StudioReverb::fadeIn(block_left->data);
+        StudioReverb::fadeIn(block_right->data);
+        isBack = false;
+    }
+#endif
     reverb.Process(block_left->data, block_right->data, AUDIO_BLOCK_SAMPLES);
 #ifdef AUDIO_NULL_IS_SILENCE
     if (!silentIn)
         reverb.ClearQuiet();
+#endif
+
+#ifdef HAS_STUDIO_REVERB
+    if (isStudioWanted)
+    {
+        // Its last block: it fades out.
+        StudioReverb::fadeOut(block_left->data);
+        StudioReverb::fadeOut(block_right->data);
+        isStudio = true;
+        classicToClear = 2 * 16384;
+    }
 #endif
 
     transmit(block_left, 0);
@@ -134,10 +162,86 @@ AUDIO_CORE_RAM void AudioEffectPolyverb::update(void)
     release(block_right);
 }
 
+#ifdef HAS_STUDIO_REVERB
+// Returns true when it has done the block, and the classic reverb has nothing to do.
+AUDIO_CORE_RAM bool AudioEffectPolyverb::updateStudio()
+{
+    if (!isStudio)
+    {
+        if (audio_block_t* block = receiveReadOnly(2))
+            release(block);
+        // With nothing to fade out it can change at once.
+        if (!isStudioWanted || !reverb.IsQuiet())
+            return false;
+        isStudio = true;
+    }
+    if (classicToClear > 0)
+    {
+        classicToClear -= 4096;
+        uint16_t* const from = classicToClear >= 16384 ? buffer2 + classicToClear - 16384 : buffer + classicToClear;
+        memset(from, 0, 4096 * sizeof(uint16_t));
+        if (classicToClear == 0)
+            reverb.ResetState();
+    }
+
+    audio_block_t* in[kInputs];
+    for (int i = 0; i < kInputs; i++)
+        in[i] = receiveReadOnly(i);
+    const audio_block_t* const inLeft = in[0];
+    const audio_block_t* const inRight = isStereoIn ? in[2] : in[0];
+    if (!isStudioWanted)
+        studio.leave();
+
+    bool hasLeft = studio.isResting();
+    if (isStudioWanted ? !hasLeft || !isSilentOrMissing(inLeft) || !isSilentOrMissing(inRight) : !hasLeft)
+    {
+        audio_block_t* const left = allocate();
+        audio_block_t* const right = allocate();
+        if (left != nullptr && right != nullptr)
+        {
+            const auto copy = [](audio_block_t* to, const audio_block_t* from) {
+                from != nullptr ? memcpy(to->data, from->data, sizeof(to->data)) : memset(to->data, 0, sizeof(to->data));
+            };
+            copy(left, inLeft);
+            copy(right, inRight);
+            hasLeft = true;
+            if (studio.process(left->data, right->data))
+            {
+                transmit(left, 0);
+                transmit(right, 1);
+            }
+        }
+        if (left != nullptr)
+            release(left);
+        if (right != nullptr)
+            release(right);
+    }
+    if (!isStudioWanted && hasLeft && classicToClear == 0)
+    {
+        isStudio = false; // its last block was faded out
+        isBack = true;
+    }
+    for (audio_block_t* block : in)
+    {
+        if (block != nullptr)
+            release(block);
+    }
+    return true;
+}
+#endif
+
 AUDIO_CORE_FLASH void AudioEffectPolyverb::reset(void)
 {
     blockUpdate();
     reverb.Reset();
+#ifdef HAS_STUDIO_REVERB
+    if (isStudioWanted || isStudio)
+    {
+        studio.restart(); // an export goes on from here
+        classicToClear = 0;
+        isStudio = isStudioWanted;
+    }
+#endif
     unblockUpdate();
 }
 

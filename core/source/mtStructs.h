@@ -1072,6 +1072,16 @@ enum TapeParameter : uint8_t
     kTrackReverb = kTrackDelay + 8,
     kTrackDuck = kTrackReverb + 8, // see TrackDuck
     kDuckRelease = kTrackDuck + 8, // 10 ms
+    kReverbType, // 0 = the classic one
+    kReverbDecay,
+    kReverbSize,
+    kReverbBass,
+    kReverbModRate,
+    kReverbModDepth,
+    kReverbColour, // see StudioReverb
+    kReverbLowCut,
+    kReverbHighCut,
+    kReverbIsMono,
     kTapeParametersCount
 };
 enum ConsoleSplit : uint8_t
@@ -1148,6 +1158,17 @@ inline constexpr TapeRange kTapeRanges[kTapeParametersCount] = {
     EACH_TRACK({ -1, 100, 0 }),   // ducking, -1 = the trigger
 #undef EACH_TRACK
     { 5, 100, 25 },               // its release
+
+    { 0, 4, 0 },    // reverb: classic, plate, hall, chamber, gated
+    { 0, 100, 50 }, // decay
+    { 0, 100, 50 }, // size
+    { 0, 100, 50 }, // decay of the bass
+    { 0, 100, 30 }, // speed of the modulation
+    { 0, 100, 30 }, // its depth
+    { 0, 2, 1 },    // 70s, 80s, clean
+    { 0, 5, 0 },    // low cut
+    { 0, 5, 0 },    // high cut
+    { 0, 1, 0 },    // its input: stereo, mono
 };
 
 // A slot of the song that plays its pattern only from one step to another, both included

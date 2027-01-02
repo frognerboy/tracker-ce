@@ -39,6 +39,9 @@ class MixerAndFxs
 
     MixerAndFxs();
     AudioMixer<kSendsInputsCount>* getPreFxMixer(FxType type);
+#ifdef HAS_STUDIO_REVERB
+    AudioMixer<kSendsInputsCount>* getReverbRight() { return &reverbRight; }
+#endif
     AudioMixer<kTracksAndSynthVoices>* getTracksMixer(MixerAndFxChannelType channel);
     AudioMixer<kTrackAndSendsMixerInputs>* getTracksAndSendsMixer(MixerAndFxChannelType channel);
     AudioEffectShortDelay* getDelay();
@@ -69,6 +72,9 @@ class MixerAndFxs
     } duck;
 
     AudioMixer<kSendsInputsCount> preFxMixer[FxType::kFxCount];
+#ifdef HAS_STUDIO_REVERB
+    AudioMixer<kSendsInputsCount> reverbRight; // while its input is stereo, preFxMixer is the left side
+#endif
     AudioMixer<kTracksAndSynthVoices>
       tracksAndSynthMixer[(int)MixerAndFxChannelType::kChannelCount];
     AudioMixer<kTrackAndSendsMixerInputs>

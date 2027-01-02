@@ -87,6 +87,8 @@ static int refreshes = 0;
 void audioEngine::refreshTape() { refreshes++; }
 static int consoleRefreshes = 0;
 void audioEngine::refreshConsole(bool) { consoleRefreshes++; }
+static int reverbRefreshes = 0;
+void audioEngine::refreshReverb() { reverbRefreshes++; }
 static int compressorRefreshes = 0;
 void audioEngine::refreshCompressor() { compressorRefreshes++; }
 static BusCompressor compressor;
@@ -438,12 +440,43 @@ int main()
         CHECK(title == "Tape 1/3" && !controls[m.knobPanel].isShown && !bar(7).isShown && controls[m.blankSpaceCover[0]].isShown);
     }
 
+    printf("Styles of the reverb\n");
+    {
+        m.switchToMaster();
+        press(interfaceButton1);
+        CHECK(title == "Master Reverb" && label(5).text == "Style" && label(5).text2 == "Classic" && bar(5).isShown == false);
+        press(interfaceButton5);
+        CHECK(title == "Reverb Style 1/2" && label(0).text2 == "Classic" && label(1).text2 == "50" && label(6).text2 == "1980s" && label(7).text == "More" && !m.isReverbScreen);
+        const int before = reverbRefreshes;
+        turn(3);
+        CHECK(label(0).text2 == "Plate" && label(1).text2 == "1.90 s" && reverbRefreshes == before + 1 && values().getTape(kReverbType) == 1);
+        turn(1);
+        CHECK(label(0).text2 == "Hall" && label(1).text2 == "4.90 s");
+        press(interfaceButton1);
+        turn(50);
+        CHECK(label(1).text2 == "40.0 s");
+        press(interfaceButtonDelete);
+        press(interfaceButton7);
+        CHECK(title == "Reverb Style 2/2" && label(2).text2 == "Stereo" && label(7).text == "Back");
+        press(interfaceButton7);
+        CHECK(title.find("Master 1") == 0);
+        press(interfaceButton1);
+        CHECK(label(5).text2 == "Hall");
+        press(interfaceButton1); // the other knobs are for both
+        turn(1);
+        CHECK(reverbRefreshes > before + 3);
+        press(interfaceButton5);
+        press(interfaceButton0);
+        press(interfaceButtonDelete);
+        CHECK(label(0).text2 == "Classic");
+    }
+
     printf("Every knob on all pages, up and down, and back to its default\n");
     {
         bool isRight = true;
         size_t longest = 0;
         for (int screen : { cMasterParams::kTapeScreen, cMasterParams::kTapeMoreScreen, cMasterParams::kWobbleScreen, cMasterParams::kConsoleScreen,
-                             cMasterParams::kConsoleMoreScreen, cMasterParams::kCompressorScreen, cMasterParams::kCompressorMoreScreen })
+                             cMasterParams::kConsoleMoreScreen, cMasterParams::kCompressorScreen, cMasterParams::kCompressorMoreScreen, cMasterParams::kReverbStyleScreen, cMasterParams::kReverbMoreScreen })
         {
             m.switchToMaster();
             m.switchToTapeScreen(screen);

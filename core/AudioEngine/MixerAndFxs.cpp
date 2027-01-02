@@ -17,6 +17,13 @@ MixerAndFxs<voicesCount>::MixerAndFxs()
     connections.push_back(new AudioConnection(
       &preFxMixer[FxType::kReverb], 0, &polyverb, (int)MixerAndFxChannelType::kRight));
 
+#ifdef HAS_STUDIO_REVERB
+    for (int input = 0; input < kSendsInputsCount; input++)
+    {
+        reverbRight.gain(input, 0.0f);
+    }
+    connections.push_back(new AudioConnection(&reverbRight, 0, &polyverb, 2));
+#endif
     connections.push_back(new AudioConnection(&preFxMixer[FxType::kDelay], &shortDelay));
 
     for (int channel = 0; channel < (int)MixerAndFxChannelType::kChannelCount; channel++)

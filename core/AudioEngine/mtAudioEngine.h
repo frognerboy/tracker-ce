@@ -107,6 +107,7 @@ class audioEngine
     // And the console equaliser. isExact: without the small differences between left and right
     void refreshConsole(bool isExact = false);
     void refreshCompressor();
+    void refreshReverb();
     void refreshTrackMix(); // panning, sends and ducking of the tracks
 #ifdef FEATURE_SYNTH
     enum SynthValuesSource
@@ -226,6 +227,7 @@ class audioEngine
     friend class playerEngine;
 
   private:
+    void setLineInReverbGain(float gain);
 #ifdef FEATURE_SYNTH
     void updateSynthParams();
     void updateSynthParam(int synthIdx, SynthParam param);
@@ -633,6 +635,14 @@ class playerEngine
     AudioVoice audioVoice;
     std::vector<AudioAmplifier*> panningAmplifierPtr;
     bool voiceIsStereo = false;
+    void setReverbGain(float gain);
+#ifdef HAS_STUDIO_REVERB
+  public:
+    inline static bool isReverbStereo = false; // each side goes to its own input of the reverb
+
+  private:
+    float reverbGain = 0.0f, panningGains[2] = { 1.0f, 1.0f };
+#endif
     std::vector<AudioPlayMemory*> playMemPtr;
     std::vector<VoiceAmplifier*> ampPtr;
     std::vector<AudioFilterStateVariable*> filterPtr;

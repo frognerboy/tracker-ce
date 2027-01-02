@@ -1,9 +1,9 @@
-// The pages behind Tape and Wobble on the Master screen, Console on its EQ page and Bus Comp on its
-// Limiter page. One table says
-// which knob is where.
+// The pages behind Tape and Wobble on the Master screen, Console on its EQ page, Style on its Reverb page
+// and Bus Comp on its Limiter page. One table says which knob is where.
 #include "masterParams.h"
 #include "fileManager.h"
 #include "mtAudioEngine.h"
+#include "studio_reverb.h"
 
 static cMasterParams* const MP = &masterParams;
 
@@ -28,6 +28,12 @@ enum class Unit : uint8_t
     kRelease,
     kLowCut,
     kColour,
+    kReverbName,
+    kSeconds, // of its decay
+    kReverbColourName,
+    kReverbLowCut,
+    kReverbHighCut,
+    kReverbInput,
     kHalfDecibel,
     kFrequency,
     kChannels // both sides together, or the one that the knobs are for
@@ -124,6 +130,24 @@ constexpr Page kPages[] = {
       0,
       cMasterParams::kCompressorScreen,
       { { "Colour", kCompColour, Unit::kColour, false, "Off|1|3|10|30" } } },
+    { "Reverb Style 1/2",
+      7,
+      cMasterParams::kReverbMoreScreen,
+      0,
+      { { "Style", kReverbType, Unit::kReverbName },
+        { "Decay", kReverbDecay, Unit::kSeconds },
+        { "Size", kReverbSize, Unit::kNumber },
+        { "Bass", kReverbBass, Unit::kNumber },
+        { "Low Cut", kReverbLowCut, Unit::kReverbLowCut },
+        { "High Cut", kReverbHighCut, Unit::kReverbHighCut },
+        { "Colour", kReverbColour, Unit::kReverbColourName } } },
+    { "Reverb Style 2/2",
+      3,
+      0,
+      cMasterParams::kReverbStyleScreen,
+      { { "Mod Rate", kReverbModRate, Unit::kNumber },
+        { "Mod Depth", kReverbModDepth, Unit::kNumber },
+        { "Input", kReverbIsMono, Unit::kReverbInput } } },
 };
 const Page& getPage(uint8_t screen)
 {
@@ -179,6 +203,15 @@ const char* const kAttackNames[] = { "0.1 ms", "0.3 ms", "1 ms", "3 ms", "10 ms"
 const char* const kReleaseNames[] = { "0.1 s", "0.3 s", "0.6 s", "1.2 s", "Auto" };
 const char* const kLowCutNames[] = { "Off", "30 Hz", "60 Hz", "105 Hz", "125 Hz", "185 Hz" };
 const char* const kColourNames[] = { "Off", "SSL", "SSL x3", "SSL x10", "SSL x30" };
+const char* const kReverbNames[] = { "Classic", "Plate", "Hall", "Chamber", "Gated" };
+const char* const kReverbColourNames[] = { "1970s", "1980s", "Clean" };
+const char* const kReverbLowCutNames[] = { "Off", "60 Hz", "120 Hz", "200 Hz", "350 Hz", "600 Hz" };
+const char* const kReverbHighCutNames[] = { "Off", "12 kHz", "8 kHz", "6 kHz", "4 kHz", "2.5 kHz" };
+const char* const kReverbInputNames[] = { "Stereo", "Mono" };
+static_assert(std::size(kReverbNames) == 1 + StudioReverb::kTypes);
+static_assert(std::size(kReverbColourNames) == StudioReverb::kColours);
+static_assert(std::size(kReverbLowCutNames) == StudioReverb::kLowCuts);
+static_assert(std::size(kReverbHighCutNames) == StudioReverb::kHighCuts);
 static_assert(std::size(kAttackNames) == BusCompressor::kAttacks);
 static_assert(std::size(kReleaseNames) == BusCompressor::kReleases);
 static_assert(std::size(kLowCutNames) == BusCompressor::kLowCuts);
@@ -198,8 +231,29 @@ const char* const* getNames(Unit unit)
         case Unit::kRelease: return kReleaseNames;
         case Unit::kLowCut: return kLowCutNames;
         case Unit::kColour: return kColourNames;
+        case Unit::kReverbName: return kReverbNames;
+        case Unit::kReverbColourName: return kReverbColourNames;
+        case Unit::kReverbLowCut: return kReverbLowCutNames;
+        case Unit::kReverbHighCut: return kReverbHighCutNames;
+        case Unit::kReverbInput: return kReverbInputNames;
         default: return nullptr;
     }
+}
+// The same number is another time in another style.
+void writeSeconds(char* text, int decay)
+{
+    const int type = mtProject.values.getTape(kReverbType);
+    if (type == 0)
+    {
+        sprintf(text, "%d", decay);
+        return;
+    }
+    StudioReverb::Settings settings;
+    settings.type = type - 1;
+    settings.decay = decay;
+    const int hundredths = (int)(StudioReverb::getSeconds(settings) * 100.0f + 0.5f);
+    hundredths < 1000 ? sprintf(text, "%d.%02d s", hundredths / 100, hundredths % 100)
+                      : sprintf(text, "%d.%d s", hundredths / 100, hundredths % 100 / 10);
 }
 const char* const kChannelNames[] = { "Stereo", "Middle", "Sides" };
 
@@ -265,6 +319,11 @@ void cMasterParams::showTape()
     display.refreshControl(label[6]);
 }
 
+const char* cMasterParams::getReverbName() const
+{
+    return kReverbNames[mtProject.values.getTape(kReverbType)];
+}
+
 const char* cMasterParams::getCompressorName() const
 {
     return kRatioNames[mtProject.values.getTape(kCompRatio)];
@@ -323,6 +382,8 @@ void cMasterParams::switchToTapeScreen(uint8_t screen)
     ip->clearButtonsRange(interfaceButton0, interfaceButton7);
     ip->clearButton(interfaceButtonShift);
 
+    isDelayScreen = false;
+    isReverbScreen = false;
     isEqualizerScreen = false;
     isLimiterScreen = false;
     tapeScreen = screen;
@@ -495,7 +556,13 @@ void cMasterParams::showTapeValue(int column)
         case Unit::kAttack:
         case Unit::kRelease:
         case Unit::kLowCut:
-        case Unit::kColour: strcpy(text, getNames(knob.unit)[value]); break;
+        case Unit::kColour:
+        case Unit::kReverbName:
+        case Unit::kReverbColourName:
+        case Unit::kReverbLowCut:
+        case Unit::kReverbHighCut:
+        case Unit::kReverbInput: strcpy(text, getNames(knob.unit)[value]); break;
+        case Unit::kSeconds: writeSeconds(text, value); break;
         case Unit::kChannels:
             value = getChannels();
             strcpy(text, kChannelNames[value]);
@@ -550,7 +617,11 @@ void cMasterParams::refreshTapeFrame()
 static void setValue(TapeParameter parameter, int value)
 {
     mtProject.values.setTape(parameter, value);
-    if (parameter >= kCompRatio)
+    if (parameter >= kReverbType)
+    {
+        engine.refreshReverb();
+    }
+    else if (parameter >= kCompRatio)
     {
         engine.refreshCompressor();
     }
@@ -671,9 +742,10 @@ void cMasterParams::showAllTapeValues()
 
 void cMasterParams::showChangedTapeValue(int column)
 {
-    if (getPage(tapeScreen).knobs[column].unit == Unit::kConsoleName)
+    const Unit unit = getPage(tapeScreen).knobs[column].unit;
+    if (unit == Unit::kConsoleName || unit == Unit::kReverbName)
     {
-        showAllTapeValues(); // the other console has other frequencies
+        showAllTapeValues(); // the other one has other frequencies, or times
         return;
     }
     showTapeValue(column);

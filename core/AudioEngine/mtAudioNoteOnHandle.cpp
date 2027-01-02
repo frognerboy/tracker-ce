@@ -551,11 +551,7 @@ AUDIO_CORE_RAM void playerEngine::handleNoteOnReverbSend()
     assert(playMemPtr[0] != nullptr);
     if (!playMemPtr[0]->isPlaying()) // todo: see handleNoteOnGain() description
     {
-        prePolyverbMixer->gain(nChannel, 0.0f);
-        prePolyverbMixer->gain(nChannel, 0.0f);
-        static constexpr int kInputsChannels = 2;
-        prePolyverbMixer->gain(nChannel + audioEngine::kVoices + kInputsChannels, 0.0f);
-        prePolyverbMixer->gain(nChannel + audioEngine::kVoices + kInputsChannels, 0.0f);
+        setReverbGain(0.0f);
     }
 
     setRefreshBit(REVERB_SEND_MASK);

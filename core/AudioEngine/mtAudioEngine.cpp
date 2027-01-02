@@ -234,6 +234,7 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
     refreshTape();
     refreshConsole();
     refreshCompressor();
+    refreshReverb();
 
     codec->setMasterVolume(mtConfig.audioCodecConfig.volume / 100.0f);
     setPreviewVolume(mtConfig.general.previewVolume);
@@ -360,6 +361,14 @@ void audioEngine::connectVoiceToMixer(AudioVoice* voice, MixerAndFxs<kVoices>* m
                           0,
                           mixerAndFxs->getPreFxMixer(MixerAndFxs<kVoices>::FxType::kReverb),
                           kVoices + kInputsChannels + idx));
+#ifdef HAS_STUDIO_REVERB
+    connections.push_back(new AudioConnection(
+      voice->getFilter(AudioVoice::VoiceChannels::kLeft), 0, mixerAndFxs->getReverbRight(), idx));
+    connections.push_back(new AudioConnection(voice->getFilter(AudioVoice::VoiceChannels::kRight),
+                                              0,
+                                              mixerAndFxs->getReverbRight(),
+                                              kVoices + kInputsChannels + idx));
+#endif
 
     connections.push_back(
       new AudioConnection(voice->getFilter(AudioVoice::VoiceChannels::kLeft),
@@ -401,6 +410,12 @@ void audioEngine::connectInputToMixer(AudioInput* input, MixerAndFxs<kVoices>* m
                           0,
                           mixerAndFxs->getPreFxMixer(MixerAndFxs<kVoices>::FxType::kReverb),
                           kRightInputMixerChannel));
+#ifdef HAS_STUDIO_REVERB
+    connections.push_back(new AudioConnection(input->getGate(AudioInput::InputChannels::kRight),
+                                              0,
+                                              mixerAndFxs->getReverbRight(),
+                                              kRightInputMixerChannel));
+#endif
 
 #ifdef AUDIO_NULL_IS_SILENCE
     input->getGate(AudioInput::InputChannels::kLeft)
@@ -412,7 +427,13 @@ void audioEngine::connectInputToMixer(AudioInput* input, MixerAndFxs<kVoices>* m
       ->setSilenceWatch(mixerAndFxs->getPreFxMixer(MixerAndFxs<kVoices>::FxType::kDelay),
                         kRightInputMixerChannel,
                         mixerAndFxs->getPreFxMixer(MixerAndFxs<kVoices>::FxType::kReverb),
-                        kRightInputMixerChannel);
+                        kRightInputMixerChannel
+#ifdef HAS_STUDIO_REVERB
+                        ,
+                        mixerAndFxs->getReverbRight(),
+                        kRightInputMixerChannel
+#endif
+      );
 #endif
 
     constexpr int kTracksAndSendsMixerInputIdx = 3;
@@ -936,8 +957,21 @@ void audioEngine::refreshLineInStreamReverbSend()
         gain = 0;
     }
 
+    setLineInReverbGain(gain);
+}
+
+// `gain` is the half, since both sides are added to a mono send.
+void audioEngine::setLineInReverbGain(float gain)
+{
+#ifdef HAS_STUDIO_REVERB
+    const bool isStereo = playerEngine::isReverbStereo;
+    prePolyverbMixer->gain(8, isStereo ? gain * 2 : gain);
+    prePolyverbMixer->gain(9, isStereo ? 0.0f : gain);
+    mixerAndFxs.getReverbRight()->gain(9, isStereo ? gain * 2 : 0.0f);
+#else
     prePolyverbMixer->gain(8, gain);
     prePolyverbMixer->gain(9, gain);
+#endif
 }
 
 void audioEngine::disableLineInImpact()
@@ -946,8 +980,7 @@ void audioEngine::disableLineInImpact()
     tracksAndFxsMixer[(int)MixerAndFxChannelType::kRight]->gain(3, AMP_MUTED);
     preDelayMixer->gain(8, AMP_MUTED);
     preDelayMixer->gain(9, AMP_MUTED);
-    prePolyverbMixer->gain(8, AMP_MUTED);
-    prePolyverbMixer->gain(9, AMP_MUTED);
+    setLineInReverbGain(AMP_MUTED);
 }
 void audioEngine::enableLineInImpact()
 {
@@ -1644,6 +1677,47 @@ void audioEngine::refreshCompressor()
     getMixerAndFx()->getCompressor()->set(settings);
 }
 
+// The style of the reverb. The classic one has its own settings, see setReverbSize() and so on.
+void audioEngine::refreshReverb()
+{
+#ifdef HAS_STUDIO_REVERB
+    const auto value = [](TapeParameter parameter) { return mtProject.values.getTape(parameter); };
+    const int type = value(kReverbType);
+    const bool isStereo = type != 0 && value(kReverbIsMono) == 0;
+    if (type != 0)
+    {
+        const auto percent = [](float part) { return (uint8_t)clamp<int>((int)(part * 100.0f + 0.5f), 0, 100); };
+        StudioReverb::Settings settings;
+        settings.type = type - 1;
+        settings.decay = value(kReverbDecay);
+        settings.size = value(kReverbSize);
+        settings.bass = value(kReverbBass);
+        settings.modRate = value(kReverbModRate);
+        settings.modDepth = value(kReverbModDepth);
+        settings.colour = value(kReverbColour);
+        settings.lowCut = value(kReverbLowCut);
+        settings.highCut = value(kReverbHighCut);
+        settings.damp = percent(mtProject.values.reverb.damp);
+        settings.preDelay = percent(mtProject.values.reverb.predelay);
+        settings.diffusion = percent(mtProject.values.reverb.diffusion / REVERB_DIFFUSION_MAX);
+        polyverb->setStudio(settings, isStereo);
+    }
+    else
+    {
+        polyverb->setClassic();
+    }
+    if (isStereo != playerEngine::isReverbStereo)
+    {
+        playerEngine::isReverbStereo = isStereo;
+        for (auto& player : instrumentPlayer)
+        {
+            player.setRefreshBit(REVERB_SEND_MASK);
+        }
+        refreshLineInStreamReverbSend();
+    }
+#endif
+}
+
 void audioEngine::refreshTrackMix()
 {
     int8_t amounts[TrackDuck::kTracks];
@@ -1828,6 +1902,14 @@ AUDIO_CORE_RAM void playerEngine ::modPanning(int16_t value)
     }
     panningAmplifierPtr[(int)MixerAndFxChannelType::kLeft]->gain(gainL);
     panningAmplifierPtr[(int)MixerAndFxChannelType::kRight]->gain(gainR);
+#ifdef HAS_STUDIO_REVERB
+    panningGains[0] = gainL;
+    panningGains[1] = gainR;
+    if (isReverbStereo)
+    {
+        setReverbGain(reverbGain);
+    }
+#endif
 }
 
 AUDIO_CORE_RAM void playerEngine::modVolume(float value)
@@ -1995,24 +2077,35 @@ AUDIO_CORE_RAM void playerEngine ::modDelaySend(uint8_t value)
         }
     }
 }
+AUDIO_CORE_RAM void playerEngine::setReverbGain(float gain)
+{
+    const int second = nChannel + audioEngine::kVoices + 2; // the right side of a stereo sound
+#ifdef HAS_STUDIO_REVERB
+    reverbGain = gain;
+    auto* const right = engine.getMixerAndFx()->getReverbRight();
+    if (isReverbStereo)
+    {
+        // Each side by itself, with the panning
+        prePolyverbMixer->gain(nChannel, gain * panningGains[0]);
+        prePolyverbMixer->gain(second, 0.0f);
+        right->gain(nChannel, voiceIsStereo ? 0.0f : gain * panningGains[1]);
+        right->gain(second, voiceIsStereo ? gain * panningGains[1] : 0.0f);
+        return;
+    }
+    right->gain(nChannel, 0.0f);
+    right->gain(second, 0.0f);
+#endif
+    prePolyverbMixer->gain(nChannel, voiceIsStereo ? gain / 2.0f : gain);
+    prePolyverbMixer->gain(second, voiceIsStereo ? gain / 2.0f : 0.0f);
+}
 AUDIO_CORE_RAM void playerEngine ::modReverbSend(uint8_t value)
 {
-    static constexpr int kInputsChannels = 2;
     if (mtProject.values.sendsMode == sendsModePreFader)
     {
         float gain = mtProject.values.reverbMute
                        ? AMP_MUTED
                        : sendsAmpLogValues[value] * mixAmpLogValues[mtProject.values.reverbVolume];
-        if (voiceIsStereo)
-        {
-            prePolyverbMixer->gain(nChannel, gain / 2.0f);
-            prePolyverbMixer->gain(nChannel + audioEngine::kVoices + kInputsChannels, gain / 2.0f);
-        }
-        else
-        {
-            prePolyverbMixer->gain(nChannel, gain);
-            prePolyverbMixer->gain(nChannel + audioEngine::kVoices + kInputsChannels, 0.0f);
-        }
+        setReverbGain(gain);
     }
     else if (mtProject.values.sendsMode == sendsModePostFader)
     {
@@ -2024,16 +2117,7 @@ AUDIO_CORE_RAM void playerEngine ::modReverbSend(uint8_t value)
                                mixAmpLogValues[mtProject.values.trackVolume[nChannel]];
 
         float gain = isMute ? AMP_MUTED : gainFromReverb * gainFromVolume;
-        if (voiceIsStereo)
-        {
-            prePolyverbMixer->gain(nChannel, gain / 2.0f);
-            prePolyverbMixer->gain(nChannel + audioEngine::kVoices + kInputsChannels, gain / 2.0f);
-        }
-        else
-        {
-            prePolyverbMixer->gain(nChannel, gain);
-            prePolyverbMixer->gain(nChannel + audioEngine::kVoices + kInputsChannels, 0.0f);
-        }
+        setReverbGain(gain);
     }
 }
 

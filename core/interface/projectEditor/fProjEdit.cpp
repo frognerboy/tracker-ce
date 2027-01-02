@@ -434,6 +434,7 @@ uint8_t cProjectEditor::loadProjectValues()
     engine.refreshTape();
     engine.refreshConsole();
     engine.refreshCompressor();
+    engine.refreshReverb();
     engine.refreshTrackMix();
     engine.clearSoundMutes();
     engine.refreshDelayVolume();

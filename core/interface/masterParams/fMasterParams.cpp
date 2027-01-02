@@ -61,6 +61,9 @@ static void functSelectReverbDamp();
 static void functSelectReverbPredelay();
 static void functSelectReverbDiffusion();
 static void functReverbLineIn();
+#ifdef HAS_STUDIO_REVERB
+static void functReverbStyle();
+#endif
 static void functReverbCancel();
 // limiter
 static void functSelectLimiterAttack();
@@ -1151,6 +1154,13 @@ static void functConsole()
     MP->switchToTapeScreen(cMasterParams::kConsoleScreen);
 }
 
+#ifdef HAS_STUDIO_REVERB
+static void functReverbStyle()
+{
+    MP->switchToTapeScreen(cMasterParams::kReverbStyleScreen);
+}
+#endif
+
 static void functBusCompressor()
 {
     MP->switchToTapeScreen(cMasterParams::kCompressorScreen);
@@ -1368,6 +1378,9 @@ void cMasterParams::switchToReverbScreen()
     ip->setButtonObj(interfaceButton2, buttonPress, functSelectReverbPredelay);
     ip->setButtonObj(interfaceButton3, buttonPress, functSelectReverbDiffusion);
     ip->setButtonObj(interfaceButton4, buttonPress, functReverbLineIn);
+#ifdef HAS_STUDIO_REVERB
+    ip->setButtonObj(interfaceButton5, buttonPress, functReverbStyle);
+#endif
     ip->setButtonObj(interfaceButton7, buttonPress, functReverbCancel);
 
     keyboardManager.deactivateKeyboard();
@@ -2672,6 +2685,7 @@ void cMasterParams::changeReverbDamp(int16_t val)
         mtProject.values.reverb.damp += v;
 
     engine.setReverbDamp(mtProject.values.reverb.damp);
+    engine.refreshReverb();
 
     showReverbDamp();
 
@@ -2689,6 +2703,7 @@ void cMasterParams::changeReverbPredelay(int16_t val)
         mtProject.values.reverb.predelay += v;
 
     engine.setReverbPredelay(mtProject.values.reverb.predelay);
+    engine.refreshReverb();
 
     showReverbPredelay();
 
@@ -2706,6 +2721,7 @@ void cMasterParams::changeReverbDiffusion(int16_t val)
         mtProject.values.reverb.diffusion += v;
 
     engine.setReverbDiffusion(mtProject.values.reverb.diffusion);
+    engine.refreshReverb();
 
     showReverbDiffusion();
 
@@ -2939,6 +2955,7 @@ void cMasterParams::setDefaultReverbDamp()
     mtProject.values.reverb.damp = DEFAULT_REVERB_DAMP;
 
     engine.setReverbDamp(mtProject.values.reverb.damp);
+    engine.refreshReverb();
 
     showReverbDamp();
 
@@ -2949,6 +2966,7 @@ void cMasterParams::setDefaultReverbPredelay()
     mtProject.values.reverb.predelay = DEFAULT_REVERB_PREDELAY;
 
     engine.setReverbPredelay(mtProject.values.reverb.predelay);
+    engine.refreshReverb();
 
     showReverbPredelay();
 
@@ -2959,6 +2977,7 @@ void cMasterParams::setDefaultReverbDiffusion()
     mtProject.values.reverb.diffusion = DEFAULT_REVERB_DIFFUSION;
 
     engine.setReverbDiffusion(mtProject.values.reverb.diffusion);
+    engine.refreshReverb();
 
     showReverbDiffusion();
 

@@ -372,8 +372,15 @@ void cMasterParams::showReverbScreen()
     display.setControlText(label[2], "Predelay");
     display.setControlText(label[3], "Diffusion");
     display.setControlText(label[4], "Line in");
+#ifdef HAS_STUDIO_REVERB
+    constexpr int kUsed = 6;
+    display.setControlText(label[5], "Style");
+    display.setControlText2(label[5], getReverbName());
+#else
+    constexpr int kUsed = 5;
     display.setControlText(label[5], " ");
     display.setControlText2(label[5], " ");
+#endif
     display.setControlText(label[6], " ");
     display.setControlText2(label[6], " ");
     display.setControlText(label[7], "Back");
@@ -433,8 +440,8 @@ void cMasterParams::showReverbScreen()
     }
 
     // empty space covers
-    display.setControlPosition(blankSpaceCover[0], (800 / 8) * 5 + 2, -1);
-    display.setControlSize(blankSpaceCover[0], (800 / 8) * 3 - 3, -1);
+    display.setControlPosition(blankSpaceCover[0], (800 / 8) * kUsed + 2, -1);
+    display.setControlSize(blankSpaceCover[0], (800 / 8) * (8 - kUsed) - 3, -1);
     display.setControlShow(blankSpaceCover[0]);
     display.refreshControl(blankSpaceCover[0]);
 
