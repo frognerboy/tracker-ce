@@ -126,6 +126,8 @@ int main()
         h.id_file[0] = 'T', h.id_file[1] = 'I', h.type = 1, h.size = sizeof(strInstrument);
         memset(h.fileStructureVersion, INSTRUMENT_FILE_VERSION, 4);
         image.instrumentDataAndHeader.instrument.sample.length = 50000;
+        auto& settings = image.instrumentDataAndHeader.instrument;
+        settings.endPoint = MAX_16BIT, settings.tuneResample = -12, settings.tune = 3;
         std::vector<uint8_t> f((uint8_t*)&image, (uint8_t*)&image + sizeof(image));
         for (int c = 0; c < channels; c++) for (int i = 0; i < 50000; i++) put(f, (uint16_t)(int16_t)lround(wave(c, i)), 2);
         card.files["b.pti"] = f;
@@ -133,7 +135,7 @@ int main()
         pads.setFile("b.pti");
         pads.press(0);
         idle(100);
-        CHECK(notes.size() == 1 && notes[0].length == 50000 && worst(notes[0], channels, 50000) < 1.1 && (notes[0].left != notes[0].right) == (channels == 2));
+        CHECK(notes.size() == 1 && notes[0].note == 48 - 9 && notes[0].length == 50000 && worst(notes[0], channels, 50000) < 1.1 && (notes[0].left != notes[0].right) == (channels == 2));
         pads.release(0);
     }
 

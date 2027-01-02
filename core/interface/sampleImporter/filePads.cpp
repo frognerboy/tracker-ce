@@ -7,6 +7,7 @@
 #include "mtAudioUtil.h"
 #include "mtPadBoard.h"
 #include "mtStructs.h"
+#include "util_math.h"
 #include "util_string.h"
 #include "wavHeaderReader.h"
 
@@ -126,7 +127,7 @@ void FilePads::update(bool mayRead)
 
 void FilePads::play(uint8_t pad)
 {
-    const uint8_t note = mtPadBoard.getNoteFromPad(pad);
+    const int note = clamp<int>(mtPadBoard.getNoteFromPad(pad) + tune, MIN_NOTE, MAX_NOTE);
     // The card is faster than any note, but the first piece and some more has to be there.
     readUpTo((uint32_t)(44100 * 0.05f * exp2f(std::max(note - 60, 0) / 12.0f)));
     if (length == 0)
@@ -175,7 +176,8 @@ bool FilePads::open()
             bytes = header.bitsPerSample / 8;
             rate = header.sampleRate;
             isFloat = header.AudioFormat == wavFormatFloat;
-            isPlanar = false;
+            toRight = 0;
+            tune = 0;
             isGood = (channels == 1 || channels == 2) && rate >= 4000 && rate <= 192000 &&
                      (isFloat ? bytes == 4
                               : header.AudioFormat == wavFormatPCM && bytes >= 1 && bytes <= 4);
@@ -200,15 +202,23 @@ bool FilePads::open()
                                                            result))
         {
             const uint32_t samples = (size - std::min(size, result.dataOffset)) / sizeof(int16_t);
-            framesInFile = image.instrumentDataAndHeader.instrument.sample.length;
+            const strInstrument& instrument = image.instrumentDataAndHeader.instrument;
+            framesInFile = instrument.sample.length;
             channels = framesInFile != 0 && samples == framesInFile * 2 ? 2 : 1;
             framesInFile = std::min(framesInFile, samples / channels);
             dataStart = result.dataOffset;
+            toRight = channels == 2 ? framesInFile * sizeof(int16_t) : 0;
+            tune = instrument.tune + instrument.tuneResample;
             bytes = 2;
             rate = 44100;
             isFloat = false;
-            isPlanar = channels == 2;
             isGood = true;
+            if (instrument.playMode <= playModePingpong && instrument.startPoint < instrument.endPoint)
+            {
+                const uint32_t start = (uint64_t)framesInFile * instrument.startPoint / MAX_16BIT;
+                framesInFile = (uint64_t)framesInFile * instrument.endPoint / MAX_16BIT - start;
+                dataStart += start * sizeof(int16_t);
+            }
         }
     }
 
@@ -233,6 +243,7 @@ bool FilePads::open()
 bool FilePads::readPiece()
 {
     FileSystem* fs = newFileManager.getFileSystem();
+    const bool isPlanar = toRight != 0;
     const uint32_t frameSize = isPlanar ? bytes : bytes * channels;
     const uint32_t room = isPlanar ? kPiece / 2 : kPiece;
     // Up to where a sector ends, from there on the card is fastest
@@ -244,7 +255,7 @@ bool FilePads::readPiece()
     bool isRead = count > 0;
     for (int side = 0; isRead && side < (isPlanar ? 2 : 1); side++)
     {
-        isRead = fs->seekFile(from + side * framesInFile * sizeof(int16_t), file) &&
+        isRead = fs->seekFile(from + side * toRight, file) &&
                  fs->readFile(data + side * (kPiece / 2), count * frameSize, file) ==
                    (int32_t)(count * frameSize);
     }

@@ -52,7 +52,8 @@ class FilePads
     uint32_t rate = 44100;
     uint8_t channels = 1, bytes = 2; // of one sample
     bool isFloat = false;
-    bool isPlanar = false; // first all of the left side, then all of the right
+    uint32_t toRight = 0; // bytes; 0 = the sides are not apart
+    int tune = 0;         // semitones
 
     // Of the memory
     uint32_t length = 0, ready = 0; // frames
