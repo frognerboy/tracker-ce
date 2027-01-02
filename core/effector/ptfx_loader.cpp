@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
+#include <cr_section_macros.h>
 
 extern uint8_t externalRamScratchBuff[];
 #ifndef PLATFORM_IMX
@@ -16,11 +17,12 @@ extern "C" void* _sbrk(int incr);
 
 static uint32_t s_secondarySampleFrames = 0;
 static uint8_t s_secondarySampleChannels = 0;
-// On the Tracker+ and Mini the memory next to the processor is full, and these are hardly ever read.
+// Hardly ever read, so not in the memory next to the processor. What is there at the start is not text yet.
+static uint16_t s_hasFilePath = 0; // a bit for each
 #ifdef PLATFORM_IMX
 static char s_selectedFilePaths[12][kMaxFilePathLen + 1] __attribute__((section(".bss.$SRAM_OC")));
 #else
-static char s_selectedFilePaths[12][kMaxFilePathLen + 1]{};
+static __NOINIT(EXTERNAL_RAM) char s_selectedFilePaths[12][kMaxFilePathLen + 1];
 #endif
 
 static FileSystem* getFileSystem()
@@ -353,16 +355,17 @@ void PtfxLoader::setSelectedFilePath(uint8_t paramIndex, const char* filepath)
         return;
     if (!filepath)
     {
-        s_selectedFilePaths[paramIndex][0] = '\0';
+        s_hasFilePath &= ~(1u << paramIndex);
         return;
     }
+    s_hasFilePath |= 1u << paramIndex;
     strncpy(s_selectedFilePaths[paramIndex], filepath, kMaxFilePathLen);
     s_selectedFilePaths[paramIndex][kMaxFilePathLen] = '\0';
 }
 
 const char* PtfxLoader::getSelectedFilePath(uint8_t paramIndex)
 {
-    if (paramIndex >= 12)
+    if (paramIndex >= 12 || !(s_hasFilePath & (1u << paramIndex)))
         return "";
     return s_selectedFilePaths[paramIndex];
 }
