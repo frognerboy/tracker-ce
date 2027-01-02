@@ -414,7 +414,7 @@ void cSampleEditor::showEffectParamsScreen()
         display.setControlText2(label[1], "");
         display.setControlText(label[2], "Reset Params");
         display.setControlText2(label[2], "");
-        display.setControlText(label[3], "");
+        display.setControlText(label[3], "Next Preset");
         display.setControlText2(label[3], "");
     }
     else

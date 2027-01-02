@@ -183,7 +183,7 @@ void envelopeGenerator::calc()
         if (attack < 1000.0f) attack = 1000.0f;
 
         float p = 0.0f;
-        if (isSync)
+        if (isSynced())
         {
             uint32_t ticksOnPeriod = (6912 / 12) * syncRate;
             if (ticksOnPeriod > 0)
@@ -273,7 +273,7 @@ void envelopeGenerator::calc()
             // etap skończony
             else
             {
-                if (isRandom && !isSync)
+                if (isRandom && !isSynced())
                 {
                     utilMathRandom::randomSeed(timer->micros());
                     randomValue = utilMathRandom::random(0, envelope->amount * 1000) / 1000.0;
@@ -309,7 +309,7 @@ void envelopeGenerator::calc()
                 envTemp.timer = 0;
                 if (isRandom)
                 {
-                    if (!isSync)
+                    if (!isSynced())
                     {
                         utilMathRandom::randomSeed(timer->micros());
                         randomValue = utilMathRandom::random(0, envelope->amount * 1000) / 1000.0;
@@ -565,7 +565,7 @@ void envelopeGenerator::setSync(uint8_t state)
 }
 void envelopeGenerator::calcSyncSeq()
 {
-    if (!isSync)
+    if (!isSynced())
         return;
 
     uint32_t ticksOnPeriod = (6912 / 12) * syncRate;

@@ -29,6 +29,7 @@ struct FileBrowserData
     const char* defaultPath;
     const char* customExtension;
     const char* packageMarkerFile = nullptr;
+    bool isNewestFirst = false; // the folders, by their dates
 
     // outputs
     int browserListLength;
@@ -81,6 +82,8 @@ class FileBrowser
                                       int maxNamesCount,
                                       int selectionListOffset);
     void processCurrentPathFileList(char* buffer, int bufferSize, int maxNamesCount);
+
+    void sortByDate(char** folders, int count);
 
     void openFolder(int position);
     void openParentFolder();

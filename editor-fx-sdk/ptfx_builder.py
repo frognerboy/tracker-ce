@@ -26,6 +26,7 @@ FLAG_MAP = {
     "WAVETABLE": 0x0004,
     "CONVERT_TO_MONO": 0x0008,
     "IMX_ONLY": 0x0010,
+    "MONO_ONCE": 0x0020,
 }
 
 LINKER_SCRIPT = """
@@ -312,6 +313,7 @@ def build_ptfx(c_file, output_file, name=None, author=None, flags_str=None, scra
             "-fno-builtin",
             "-fno-tree-loop-distribute-patterns",
             "-fPIC",
+            "-fvisibility=hidden", # or tables are found through addresses that nobody corrects
             "-mpic-data-is-text-relative",
             "-mlong-calls",
             "-nostdlib",
@@ -367,6 +369,14 @@ def build_ptfx(c_file, output_file, name=None, author=None, flags_str=None, scra
             parts = line.split()
             if len(parts) >= 3:
                 symbols[parts[2]] = int(parts[0], 16)
+
+        # The code runs wherever it is loaded to, so there must not be a table of fixed addresses (the
+        # first three words of a .got.plt are always there and are not used).
+        res = subprocess.run([toolchain + "readelf", "-r", obj_path], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        for line in res.stdout.decode().splitlines():
+            if "_GOT_BREL" in line or "_GOT_PREL" in line or "R_ARM_GOT32" in line:
+                print("Error: an address in the code is fixed: " + line, file=sys.stderr)
+                sys.exit(1)
 
         init_offset = symbols.get("plugin_init", 0)
         set_param_offset = symbols.get("plugin_set_param", 0)
