@@ -28,6 +28,7 @@
 #define output_i2s_h_
 
 #include "Arduino.h"
+#include "BlockRing.h"
 #include "DMAChannel.h"
 #include "config.h"
 #include "interruptsConfig.h"
@@ -46,19 +47,27 @@ class AudioOutputI2S
     static void update(void);
     void begin(void (*updateBuffersFunc)(void* left, void* right));
 
+    // How many blocks are made ahead, from 1. At any time
+    void setAhead(int blocks) { ring.setAhead(blocks); }
+    // Blocks that were not ready in time, since the start
+    uint32_t getLate() const { return ring.getLate(); }
+
     friend class AudioInputI2S;
 
   protected:
     AudioOutputI2S(int) {} // to be used only inside AudioOutputI2Sslave !!
     static void config_i2s(void);
+    static void setupBlocks();
     static DMAChannel dma;
     static void isr(void);
 
     static void (*updateBuffersFunc)(void* left, void* right);
 
   private:
-    static int16_t buffer_left[kAudioBlockSamples * 2];
-    static int16_t buffer_right[kAudioBlockSamples * 2];
+    static int getPlaying(); // block
+    static BlockRing ring;
+    static int16_t buffer_left[kAudioBlockSamples];
+    static int16_t buffer_right[kAudioBlockSamples];
 };
 
 class AudioOutputI2Sslave : public AudioOutputI2S

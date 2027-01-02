@@ -15,7 +15,18 @@ class SampleMemorySave : public FileManagerOperation
                                     uint32_t samplesCount,
                                     uint8_t instrumentIdx);
 
+    // What the last save did to the place that the sample needs in memory
+    struct Change
+    {
+        int slot = -1;
+        uint32_t sizeBefore = 0, sizeAfter = 0; // bytes, all channels
+        bool wasStreamed = false;
+    };
+    const Change& getLastSave() const { return change; }
+
   private:
+    Change change;
+
     enum SampleMemorySaveStep
     {
         initStep,

@@ -41,8 +41,8 @@ static void functSelectVolume(uint8_t state);
 static void functSwitchToLimiterScreen();
 static void functSwitchToEqualizerScreen();
 static void functSelectSaturation();
-static void functSelectBassBoost();
-static void functSelectStereoBoost();
+static void functSelectTape();
+static void functSelectWobble();
 
 // delay
 static void functSwitchToDelayWindow();
@@ -94,13 +94,13 @@ static void functSelectSynth3(uint8_t state);
 // MASTER EDIT FUNCTIONS
 void changeVolume(int16_t value);
 void changeSaturationType(int16_t value);
-void changeBassBoost(int16_t value);
-void changeStereoBoost(int16_t value);
+void changeTape(int16_t value);
+void changeWobble(int16_t value);
 
 void setDefaultMasterVolume();
 void setDefaultSaturationType();
-void setDefaultBassBoost();
-void setDefaultStereoBoost();
+void setDefaultTape();
+void setDefaultWobble();
 
 // limiter screen
 void changeLimiterAttack(int16_t value);
@@ -192,6 +192,16 @@ void cMasterParams::update()
         return;
     refreshTimer = 0;
 
+    if (displayType == displayMode::masterValues && tapeScreen == kCompressorScreen &&
+        !keyboardManager.getState())
+    {
+        showReduction(false);
+        display.synchronizeRefresh();
+    }
+    if (areSoundsShown || isChoosingSounds())
+    {
+        showSounds();
+    }
     if (displayType == displayMode::mixer && !keyboardManager.getState())
     {
         const uint8_t activeSampleTracks = getProjectActiveSampleTracks();
@@ -332,6 +342,8 @@ void cMasterParams::start(uint32_t options)
             switchToLimiterScreen();
         else if (isEqualizerScreen)
             switchToEqualizerScreen();
+        else if (tapeScreen)
+            switchToTapeScreen(tapeScreen);
         else
             switchToMaster();
     }
@@ -345,6 +357,7 @@ void cMasterParams::start(uint32_t options)
     isReverbScreenBeforeMasterPress = isReverbScreen;
     isLimiterScreenBeforeMasterPress = isLimiterScreen;
     isEqualizerScreenBeforeMasterPress = isEqualizerScreen;
+    tapeScreenBeforeMasterPress = tapeScreen;
     selectedPlaceBeforeMasterPress = selectedPlace;
     showMasterVolumeOnHold = true;
     resetMixerLevels();
@@ -391,8 +404,8 @@ void cMasterParams::setMasterScreenFunct()
     ip->setButtonObj(interfaceButton3, buttonPress, functSwitchToLimiterScreen);
     ip->setButtonObj(interfaceButton4, buttonPress, functSwitchToEqualizerScreen);
     ip->setButtonObj(interfaceButton5, buttonPress, functSelectSaturation);
-    ip->setButtonObj(interfaceButton6, buttonPress, functSelectBassBoost);
-    ip->setButtonObj(interfaceButton7, buttonPress, functSelectStereoBoost);
+    ip->setButtonObj(interfaceButton6, buttonPress, functSelectTape);
+    ip->setButtonObj(interfaceButton7, buttonPress, functSelectWobble);
     ip->setButtonObj(interfaceButtonMiniMiddle, functMiniMiddle);
 
     ip->setPotObj(interfacePot0, functEncoder);
@@ -480,15 +493,11 @@ static void functEncoder(int16_t value)
 
     if (MP->displayType == cMasterParams::displayMode::mixer)
     {
-        const uint8_t activeSampleTracks = getProjectActiveSampleTracks();
-        for (uint8_t track = 0; track < activeSampleTracks; track++)
+        if (MP->mixerLayer == cMasterParams::kDuckLayer && !MP->isAnyTrackEdited())
         {
-            if (MP->trackIsEdited[track])
-            {
-                MP->changeTrackVolume(value, track);
-                MP->ignoreMuteRelease[track] = true;
-            }
+            MP->changeDuckRelease(value);
         }
+        MP->changeEditedTracks(value);
         return;
     }
 
@@ -574,14 +583,18 @@ static void functEncoder(int16_t value)
     {
         MP->changeEqualizerBandAdjust(MP->selectedPlaceEqualizer, value);
     }
+    else if (MP->tapeScreen)
+    {
+        MP->changeTapeValue(value, true);
+    }
     else
     {
         switch (MP->selectedPlace)
         {
             case 0: changeVolume(value); break;
             case 5: changeSaturationType(interfaceGlobals.invertValForList ? -value : value); break;
-            case 6: changeBassBoost(value); break;
-            case 7: changeStereoBoost(value); break;
+            case 6: changeTape(value); break;
+            case 7: changeWobble(value); break;
             default: break;
         }
     }
@@ -591,6 +604,7 @@ static void functLeft()
 {
     if (MP->displayType == cMasterParams::displayMode::mixer)
     {
+        MP->changeMixerLayer(-1);
         return;
     }
     if (MP->displayType == cMasterParams::displayMode::mixerDelayReverb)
@@ -630,6 +644,10 @@ static void functLeft()
             MP->selectedPlaceEqualizer--;
         MP->refreshEqualizerFrame();
     }
+    else if (MP->tapeScreen)
+    {
+        MP->moveTapeColumn(-1);
+    }
     else
     {
         if (MP->selectedPlace > 0)
@@ -655,6 +673,7 @@ static void functRight()
 {
     if (MP->displayType == cMasterParams::displayMode::mixer)
     {
+        MP->changeMixerLayer(1);
         return;
     }
     if (MP->displayType == cMasterParams::displayMode::mixerDelayReverb)
@@ -694,6 +713,10 @@ static void functRight()
             MP->selectedPlaceEqualizer++;
         MP->refreshEqualizerFrame();
     }
+    else if (MP->tapeScreen)
+    {
+        MP->moveTapeColumn(1);
+    }
     else
     {
         if (MP->selectedPlace < MP->frameData.placesCount - 1)
@@ -719,15 +742,7 @@ static void functUp()
 {
     if (MP->displayType == cMasterParams::displayMode::mixer)
     {
-        const uint8_t activeSampleTracks = getProjectActiveSampleTracks();
-        for (uint8_t track = 0; track < activeSampleTracks; track++)
-        {
-            if (MP->trackIsEdited[track])
-            {
-                MP->changeTrackVolume(1, track);
-                MP->ignoreMuteRelease[track] = true;
-            }
-        }
+        MP->changeEditedTracks(1);
 
         return;
     }
@@ -808,14 +823,18 @@ static void functUp()
     {
         MP->changeEqualizerBandAdjust(MP->selectedPlaceEqualizer, 1);
     }
+    else if (MP->tapeScreen)
+    {
+        MP->changeTapeValue(1, false);
+    }
     else
     {
         switch (MP->selectedPlace)
         {
             case 0: changeVolume(1); break;
             case 5: changeSaturationType(-1); break;
-            case 6: changeBassBoost(1); break;
-            case 7: changeStereoBoost(1); break;
+            case 6: changeTape(1); break;
+            case 7: changeWobble(1); break;
             default: break;
         }
     }
@@ -825,15 +844,7 @@ static void functDown()
 {
     if (MP->displayType == cMasterParams::displayMode::mixer)
     {
-        const uint8_t activeSampleTracks = getProjectActiveSampleTracks();
-        for (uint8_t track = 0; track < activeSampleTracks; track++)
-        {
-            if (MP->trackIsEdited[track])
-            {
-                MP->changeTrackVolume(-1, track);
-                MP->ignoreMuteRelease[track] = true;
-            }
-        }
+        MP->changeEditedTracks(-1);
 
         return;
     }
@@ -913,14 +924,18 @@ static void functDown()
     {
         MP->changeEqualizerBandAdjust(MP->selectedPlaceEqualizer, -1);
     }
+    else if (MP->tapeScreen)
+    {
+        MP->changeTapeValue(-1, false);
+    }
     else
     {
         switch (MP->selectedPlace)
         {
             case 0: changeVolume(-1); break;
             case 5: changeSaturationType(1); break;
-            case 6: changeBassBoost(-1); break;
-            case 7: changeStereoBoost(-1); break;
+            case 6: changeTape(-1); break;
+            case 7: changeWobble(-1); break;
             default: break;
         }
     }
@@ -930,12 +945,18 @@ static void functDelete()
 {
     if (MP->displayType == cMasterParams::displayMode::mixer)
     {
+        if (MP->buttons->isButtonPressed(interfaceButtonShift) && !MP->isAnyTrackEdited())
+        {
+            engine.clearSoundMutes();
+            MP->titleBar->setTitle("All sounds on");
+            return;
+        }
         const uint8_t activeSampleTracks = getProjectActiveSampleTracks();
         for (uint8_t track = 0; track < activeSampleTracks; track++)
         {
             if (MP->trackIsEdited[track])
             {
-                MP->setDefaultTrackVolume(track);
+                MP->setDefaultOfTrack(track);
                 MP->ignoreMuteRelease[track] = true;
             }
         }
@@ -1019,14 +1040,18 @@ static void functDelete()
     {
         MP->setDefaultEqualizerBandAdjust(MP->selectedPlaceEqualizer);
     }
+    else if (MP->tapeScreen)
+    {
+        MP->setDefaultTapeValue();
+    }
     else
     {
         switch (MP->selectedPlace)
         {
             case 0: setDefaultMasterVolume(); break;
             case 5: setDefaultSaturationType(); break;
-            case 6: setDefaultBassBoost(); break;
-            case 7: setDefaultStereoBoost(); break;
+            case 6: setDefaultTape(); break;
+            case 7: setDefaultWobble(); break;
             default: break;
         }
     }
@@ -1041,7 +1066,7 @@ static void functPlayAction()
 
     if (sequencer.getSeqState() == Sequencer::SEQ_STATE_STOP)
     {
-        if (MP->buttons->isButtonPressed(interfaceButtonShift))
+        if (playButtonStartsSong(MP->buttons->isButtonPressed(interfaceButtonShift)))
         {
             sequencer.playSong();
         }
@@ -1112,14 +1137,34 @@ static void functSelectSaturation()
     }
 }
 
-static void functSelectBassBoost()
+static void functConsole()
 {
+    MP->switchToTapeScreen(cMasterParams::kConsoleScreen);
+}
+
+static void functBusCompressor()
+{
+    MP->switchToTapeScreen(cMasterParams::kCompressorScreen);
+}
+
+static void functSelectTape()
+{
+    if (MP->selectedPlace == 6)
+    {
+        MP->switchToTapeScreen(cMasterParams::kTapeScreen);
+        return;
+    }
     MP->selectedPlace = 6;
     MP->activateLabelsBorder();
 }
 
-static void functSelectStereoBoost()
+static void functSelectWobble()
 {
+    if (MP->selectedPlace == 7)
+    {
+        MP->switchToTapeScreen(cMasterParams::kWobbleScreen);
+        return;
+    }
     MP->selectedPlace = 7;
     MP->activateLabelsBorder();
 }
@@ -1161,6 +1206,8 @@ void cMasterParams::switchScreen()
             switchToLimiterScreen();
         else if (isEqualizerScreen)
             switchToEqualizerScreen();
+        else if (tapeScreen)
+            switchToTapeScreen(tapeScreen);
         else
             switchToMaster();
     }
@@ -1188,6 +1235,8 @@ void cMasterParams::returnToScreen()
             MP->switchToLimiterScreen();
         else if (isEqualizerScreenBeforeMasterPress)
             MP->switchToEqualizerScreen();
+        else if (tapeScreenBeforeMasterPress)
+            MP->switchToTapeScreen(tapeScreenBeforeMasterPress);
         else
             switchToMaster();
     }
@@ -1207,8 +1256,8 @@ void cMasterParams::switchToMaster()
     ip->setButtonObj(interfaceButton3, buttonPress, functSwitchToLimiterScreen);
     ip->setButtonObj(interfaceButton4, buttonPress, functSwitchToEqualizerScreen);
     ip->setButtonObj(interfaceButton5, buttonPress, functSelectSaturation);
-    ip->setButtonObj(interfaceButton6, buttonPress, functSelectBassBoost);
-    ip->setButtonObj(interfaceButton7, buttonPress, functSelectStereoBoost);
+    ip->setButtonObj(interfaceButton6, buttonPress, functSelectTape);
+    ip->setButtonObj(interfaceButton7, buttonPress, functSelectWobble);
 
     keyboardManager.deactivateKeyboard();
 
@@ -1217,6 +1266,7 @@ void cMasterParams::switchToMaster()
     isReverbScreen = false;
     isLimiterScreen = false;
     isEqualizerScreen = false;
+    tapeScreen = kNoTapeScreen;
 
     showMasterScreen();
 }
@@ -1328,6 +1378,7 @@ void cMasterParams::switchToLimiterScreen()
     ip->setButtonObj(interfaceButton1, buttonPress, functSelectLimiterRelease);
     ip->setButtonObj(interfaceButton2, buttonPress, functSelectLimiterThreshold);
     ip->setButtonObj(interfaceButton4, buttonPress, functSelectLimiterSidechain);
+    ip->setButtonObj(interfaceButton6, buttonPress, functBusCompressor);
     ip->setButtonObj(interfaceButton7, buttonPress, functLimiterCancel);
 
     keyboardManager.deactivateKeyboard();
@@ -1349,6 +1400,7 @@ void cMasterParams::switchToEqualizerScreen()
     ip->setButtonObj(interfaceButton3, functSelectEqualizerBand);
     ip->setButtonObj(interfaceButton4, functSelectEqualizerBand);
 
+    ip->setButtonObj(interfaceButton6, buttonPress, functConsole);
     ip->setButtonObj(interfaceButton7, buttonPress, functEqualizerCancel);
 
     keyboardManager.deactivateKeyboard();
@@ -1681,16 +1733,17 @@ void cMasterParams::calcLevel(strTrackLevel* level, float value)
     constexpr uint8_t CLIP_TRESHOLD_LEVEL_BAR = 95;
     constexpr uint8_t MAX_LEVEL_BAR = 100;
 
-    level->measureSum += value;
+    // The loudest moment of ten: an average of them hardly shows a drum.
+    level->measureMost = std::max(level->measureMost, value);
     level->measureCounter++;
 
     if (level->measureCounter == 10)
     {
         level->measureCounter = 0;
 
-        float averageMeasure = level->measureSum / 10.0f;
+        const float averageMeasure = level->measureMost;
         int16_t averageMeasureInDecibels = (averageMeasure > 0.0f)
-                                             ? 10 * log10f(averageMeasure / RMS_LEVEL_0DB)
+                                             ? 20 * log10f(averageMeasure / RMS_LEVEL_0DB)
                                              : LOW_MIXER_LEVEL_IN_DECIBELS;
 
         if (averageMeasureInDecibels < LOW_MIXER_LEVEL_IN_DECIBELS)
@@ -1718,7 +1771,7 @@ void cMasterParams::calcLevel(strTrackLevel* level, float value)
         if (localLevel > (level->value + 1))
             level->value = localLevel;
 
-        level->measureSum = 0;
+        level->measureMost = 0;
     }
 }
 
@@ -1772,7 +1825,7 @@ void cMasterParams::resetLevel(strTrackLevel* level)
 {
     level->lastValue = 0;
     level->measureCounter = 0;
-    level->measureSum = 0.0f;
+    level->measureMost = 0.0f;
     level->redColorTimer = 350;
     level->timer = 0;
     level->value = 0;
@@ -1796,6 +1849,41 @@ static void functSoloMute(uint8_t state)
     {
         MP->isSolo = state;
         MP->showMixerScreen();
+    }
+}
+
+// Without a solo: mute, or begin one. While there is one, the key takes the track into it or out of it, and
+// after the last one the mutes are as they were.
+void cMasterParams::toggleTrack(uint8_t track)
+{
+    uint8_t* const mutes = mtProject.values.trackMute;
+    const int count = getProjectActiveSampleTracks();
+    const uint8_t all = (1 << count) - 1, bit = 1 << track;
+    uint8_t muted = 0;
+    for (int i = 0; i < count; i++)
+    {
+        muted |= (mutes[i] != 0) << i;
+    }
+    if (soloTracks != 0 && muted != (all & ~soloTracks))
+    {
+        soloTracks = 0; // another page has changed the mutes since
+    }
+    if (soloTracks == 0 && !isSolo)
+    {
+        muted ^= bit;
+    }
+    else
+    {
+        if (soloTracks == 0)
+        {
+            mutesBeforeSolo = muted;
+        }
+        soloTracks ^= bit;
+        muted = soloTracks != 0 ? all & ~soloTracks : mutesBeforeSolo;
+    }
+    for (int i = 0; i < count; i++)
+    {
+        mutes[i] = muted >> i & 1;
     }
 }
 
@@ -1826,31 +1914,7 @@ static void functSoloMuteTrack(uint8_t n, uint8_t state)
             return;
         }
 
-        if (MP->isSolo)
-        {
-            if ((uint8_t)MP->soloTrack == n)
-            {
-                MP->soloTrack = -1;
-                for (uint8_t i = 0; i < activeSampleTracks; i++)
-                {
-                    mtProject.values.trackMute[i] = 0;
-                }
-            }
-            else
-            {
-                for (uint8_t i = 0; i < activeSampleTracks; i++)
-                {
-                    mtProject.values.trackMute[i] = 1;
-                }
-                mtProject.values.trackMute[n] = 0;
-                MP->soloTrack = n;
-            }
-        }
-        else
-        {
-            mtProject.values.trackMute[n] = !mtProject.values.trackMute[n];
-            MP->soloTrack = -1;
-        }
+        MP->toggleTrack(n);
 
         for (uint8_t i = 0; i < activeSampleTracks; i++)
         {
@@ -2182,6 +2246,7 @@ static void functSwitchModeMaster(uint8_t state)
         MP->isReverbScreenBeforeMasterPress = MP->isReverbScreen;
         MP->isLimiterScreenBeforeMasterPress = MP->isLimiterScreen;
         MP->isEqualizerScreenBeforeMasterPress = MP->isEqualizerScreen;
+        MP->tapeScreenBeforeMasterPress = MP->tapeScreen;
         MP->selectedPlaceBeforeMasterPress = MP->selectedPlace;
 
         MP->sourceModuleButton = interfaceButtonMaster;
@@ -2220,6 +2285,7 @@ static void functSwitchModeMaster(uint8_t state)
                 MP->isReverbScreen = MP->isReverbScreenBeforeMasterPress;
                 MP->isLimiterScreen = MP->isLimiterScreenBeforeMasterPress;
                 MP->isEqualizerScreen = MP->isEqualizerScreenBeforeMasterPress;
+                MP->tapeScreen = MP->tapeScreenBeforeMasterPress;
                 MP->selectedPlace = MP->selectedPlaceBeforeMasterPress;
 
                 if (MP->sourceModuleButton == interfaceButtonSampleRec)
@@ -2352,34 +2418,30 @@ void changeSaturationType(int16_t value)
     MP->showSaturationType();
 }
 
-void changeBassBoost(int16_t value)
+static void setTape(int value)
 {
-    if (mtProject.values.bassBoost + value > BASS_BOOST_MAX)
-        mtProject.values.bassBoost = BASS_BOOST_MAX;
-    else if (mtProject.values.bassBoost + value < BASS_BOOST_MIN)
-        mtProject.values.bassBoost = BASS_BOOST_MIN;
-    else
-        mtProject.values.bassBoost += value;
-
-    masterEnhancer.changeBassBoost(mtProject.values.bassBoost);
-
+    mtProject.values.setTape(kTapeDrive, value);
+    engine.refreshTape();
     newFileManager.setProjectStructChanged();
-    MP->showBassBoost();
+    MP->showTape();
 }
 
-void changeStereoBoost(int16_t value)
+static void setWobble(int value)
 {
-    if (mtProject.values.stereoBoost + value > STEREO_BOOST_MAX)
-        mtProject.values.stereoBoost = STEREO_BOOST_MAX;
-    else if (mtProject.values.stereoBoost + value < STEREO_BOOST_MIN)
-        mtProject.values.stereoBoost = STEREO_BOOST_MIN;
-    else
-        mtProject.values.stereoBoost += value;
-
-    masterEnhancer.changeStereoBoost(mtProject.values.stereoBoost);
-
+    mtProject.values.setTape(kTapeWobble, value);
+    engine.refreshTape();
     newFileManager.setProjectStructChanged();
-    MP->showStereoBoost();
+    MP->showWobble();
+}
+
+void changeTape(int16_t value)
+{
+    setTape(mtProject.values.getTape(kTapeDrive) + value);
+}
+
+void changeWobble(int16_t value)
+{
+    setWobble(mtProject.values.getTape(kTapeWobble) + value);
 }
 
 void setDefaultMasterVolume()
@@ -2452,23 +2514,14 @@ void setDefaultLimiterSidechain()
     MP->showLimiterSidechain();
 }
 
-void setDefaultBassBoost()
+void setDefaultTape()
 {
-    mtProject.values.bassBoost = BASS_BOOST_DEFAULT;
-
-    masterEnhancer.changeBassBoost(mtProject.values.bassBoost);
-
-    newFileManager.setProjectStructChanged();
-    MP->showBassBoost();
+    setTape(0);
 }
-void setDefaultStereoBoost()
+
+void setDefaultWobble()
 {
-    mtProject.values.stereoBoost = STEREO_BOOST_DEFAULT;
-
-    masterEnhancer.changeStereoBoost(mtProject.values.stereoBoost);
-
-    newFileManager.setProjectStructChanged();
-    MP->showStereoBoost();
+    setWobble(0);
 }
 
 void cMasterParams::changeDelayPingPongEnable(int16_t val, bool rollListOver)
@@ -2982,6 +3035,24 @@ static void functPads(uint8_t pad, uint8_t state, int16_t velo)
     bool isBeatSlice =
       mtProject.values.lastUsedInstrument < kSampleInstrumentsCount &&
       mtProject.instrument[mtProject.values.lastUsedInstrument].playMode == playModeBeatSlice;
+
+    // Those that did not play a note must not end one either.
+    static uint64_t chosenPads = 0;
+    const uint64_t bit = 1ull << pad;
+    if (state == buttonPress && MP->isChoosingSounds())
+    {
+        chosenPads |= bit;
+        MP->toggleSound(pad);
+        return;
+    }
+    if (chosenPads & bit)
+    {
+        if (state == buttonRelease)
+        {
+            chosenPads &= ~bit;
+        }
+        return;
+    }
 
     if (state == buttonPress)
     {

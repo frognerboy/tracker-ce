@@ -133,7 +133,7 @@ void Profiler::stopMeasuringAudio()
 
 void Profiler::getAudioProcessingUsageUs(AudioProcessorUsage& usage, bool resetTempMaximum)
 {
-    usage.average = sumOfSamples / samples;
+    usage.average = sumOfSamples / std::max(samples, 1);
     usage.last = lastSampleUs;
     usage.maximum = maxSampleUs;
     usage.minimum = minSampleUs;

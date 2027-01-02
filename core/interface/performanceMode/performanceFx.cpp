@@ -72,6 +72,9 @@ enum
     mtPerfSynth3Macro5,
     mtPerfSynth3Macro6,
 #endif
+    mtPerfVarispeed,
+    mtPerfTapeStop,
+    mtPerfRecord,
     //--- dodwac efekty powyzej /\ ---
     performanceFxesCount
 };
@@ -197,6 +200,66 @@ void tuneClear(uint8_t track)
 const fxSetup tuneSetup = { -48, 48, nullptr };
 
 cPerformFx tunePerfFx(mtPerfTune, "Tune", tuneSet, tuneClear, &tuneSetup);
+
+//########## VARISPEED, TAPE STOP ##########################################################
+void varispeedSet(uint8_t track, int16_t value)
+{
+    if (isSampleTrack(track))
+    {
+        instrumentPlayer[track].setVarispeed(value * 0.1f);
+    }
+}
+void varispeedClear(uint8_t track)
+{
+    varispeedSet(track, 0);
+}
+// Tenths of a semitone
+const fxSetup varispeedSetup = { -120, 120, nullptr };
+
+cPerformFx varispeedPerfFx(mtPerfVarispeed,
+                           "Sample varispeed",
+                           varispeedSet,
+                           varispeedClear,
+                           &varispeedSetup);
+
+void tapeStopSet(uint8_t track, int16_t value)
+{
+    static constexpr float kSeconds[] = { 0.0f, 0.15f, 0.3f, 0.6f, 1.2f, 2.4f };
+    if (isSampleTrack(track))
+    {
+        instrumentPlayer[track].setTapeStop(kSeconds[clamp<int>(value, 0, 5)]);
+    }
+}
+void tapeStopClear(uint8_t track)
+{
+    tapeStopSet(track, 0);
+}
+const char tapeStopPerfLabels[6][5] = { "Off", "0.15", "0.3s", "0.6s", "1.2s", "2.4s" };
+const fxSetup tapeStopSetup = { 0, 5, &tapeStopPerfLabels[0][0], 5 };
+
+cPerformFx tapeStopPerfFx(mtPerfTapeStop,
+                          "Sample tape stop",
+                          tapeStopSet,
+                          tapeStopClear,
+                          &tapeStopSetup);
+
+// The wow of a record, at the speed that it turns: LP, single or shellac, and three sizes of it
+void recordSet(uint8_t track, int16_t value)
+{
+    if (isSampleTrack(track))
+    {
+        instrumentPlayer[track].setRecord(value);
+    }
+}
+void recordClear(uint8_t track)
+{
+    recordSet(track, 0);
+}
+const char recordPerfLabels[10][5] = { "Off",  "33 1", "33 2", "33 3", "45 1",
+                                       "45 2", "45 3", "78 1", "78 2", "78 3" };
+const fxSetup recordSetup = { 0, 9, &recordPerfLabels[0][0], 5 };
+
+cPerformFx recordPerfFx(mtPerfRecord, "Sample vinyl rpm", recordSet, recordClear, &recordSetup);
 
 //########## FILTER ########################################################################
 void lowPassSet(uint8_t track, int16_t value)
@@ -819,6 +882,55 @@ cPerformFx patternLengthPerfFx(mtPerfPatternLength,
                                patternLengthClear,
                                &patternLengthSetup);
 
-//##########  ########################################################################
+// Varispeed is nearly the same as Tune. Projects that use it go on, but it cannot be chosen any more.
+bool cPerformEngine::isHidden(uint8_t fx)
+{
+    return fx == mtPerfVarispeed;
+}
 
-//##########  ########################################################################
+// Not the order of the steps, which the moves depend on themselves
+bool cPerformEngine::canBeMove(uint8_t fx)
+{
+    return fx != mtPerfFxNone && fx != mtPerfPatternPlayMode && fx != mtPerfPatternLength &&
+           !performance.isGlobalFx(fx);
+}
+
+//########## SLOTS OF THE SONG #####################################################################
+bool cPerformEngine::hasPlayOrder(const PerformState& state)
+{
+    return state.tracks != 0 && state.find(mtPerfPatternPlayMode) >= 0;
+}
+
+// The numbers above depend on the model. Those in files must stay as they are.
+constexpr int kSynthFileNumber = 40;
+constexpr int kLaterFileNumber = 100;
+
+int cPerformEngine::getFileNumber(uint8_t fx)
+{
+    return fx >= mtPerfVarispeed   ? kLaterFileNumber + fx - mtPerfVarispeed
+           : fx > mtPerfOverdrive ? kSynthFileNumber + fx - mtPerfOverdrive - 1
+                                   : fx;
+}
+
+int cPerformEngine::fromFileNumber(uint8_t number)
+{
+    for (int fx = 0; fx < performanceFxesCount; fx++)
+    {
+        if (getFileNumber(fx) == number)
+        {
+            return fx;
+        }
+    }
+    return mtPerfFxNone;
+}
+
+int cPerformEngine::limitValue(uint8_t fx, int value) const
+{
+    const fxSetup* const setup = fxList[fx]->setup;
+    value = clamp<int>(value, setup->min, setup->max);
+    if (fx == mtPerfPatternLength && value > 0 && value < 3)
+    {
+        return 3; // four steps, as the next pattern has to come from the card meanwhile
+    }
+    return value;
+}
