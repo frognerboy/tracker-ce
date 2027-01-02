@@ -119,7 +119,11 @@ void cPerformanceMode::initDisplayControls()
 void cPerformanceMode::showPerformanceFxes()
 {
     titleBar->show();
-    titleBar->setTitle("Performance FX");
+    if (songSlot >= 0)
+    {
+        snprintf(slotTitle, sizeof(slotTitle), "Performance   Song slot %d", songSlot + 1);
+    }
+    titleBar->setTitle(songSlot >= 0 ? slotTitle : "Performance FX");
 
     for (uint8_t i = 0; i < 8; i++)
     {

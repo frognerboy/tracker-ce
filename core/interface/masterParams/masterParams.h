@@ -5,6 +5,7 @@
 #include "mtKeyboardManager.h"
 
 #include "mtStructs.h"
+#include "bus_compressor.h"
 
 #undef MAX_SELECT_NODES
 #define MAX_SELECT_NODES 7
@@ -46,8 +47,8 @@ class cMasterParams : public ModuleBase
     void shiftHandler();
     // master
     void showVolume();
-    void showBassBoost();
-    void showStereoBoost();
+    void showTape();
+    void showWobble();
     void showSaturationType();
     // delay
     void showDelayScreen();
@@ -123,6 +124,46 @@ class cMasterParams : public ModuleBase
     bool isLimiterScreen;
     bool isLimiterScreenBeforeMasterPress;
     bool isEqualizerScreen;
+    // The pages behind Tape and Wobble
+    enum TapeScreen : uint8_t
+    {
+        kNoTapeScreen,
+        kTapeScreen,
+        kTapeMoreScreen,
+        kWobbleScreen,
+        kConsoleScreen,
+        kConsoleMoreScreen,
+        kCompressorScreen,
+        kCompressorMoreScreen,
+        kTapeScreensCount
+    };
+    uint8_t tapeScreen = kNoTapeScreen;
+    uint8_t tapeScreenBeforeMasterPress = kNoTapeScreen;
+    uint8_t selectedPlaceTape[kTapeScreensCount] = {}; // by TapeScreen
+    void switchToTapeScreen(uint8_t screen);
+    void showTapeScreen();
+    const char* getConsoleName() const;
+    const char* getCompressorName() const;
+    void showReduction(bool isAlways);
+    bool isPanelScreen() const { return tapeScreen == kCompressorScreen || tapeScreen == kCompressorMoreScreen; }
+    hControl knobPanel, meterNeedle;
+    strKnobPanelData panelData = { 0, BusCompressor::kReductionMeter };
+    float needle = 0.0f; // 1 at the end of the scale
+    void changeMeter(int direction); // input, reduction, output
+    int shownNeedle = 0;
+    int shownReduction; // tenths
+    void showTapeTitle();
+    void showTapeValue(int column);
+    void showAllTapeValues();
+    void showChangedTapeValue(int column);
+    void moveTapeColumn(int direction);
+    char tapeTitle[32];
+    void refreshTapeFrame();
+    int getTapeColumns() const;
+    // Turns the selected knob, or puts it back to its default
+    void changeTapeValue(int value, bool isWheel);
+    void setDefaultTapeValue();
+    void selectTapeColumn(uint8_t column);
     bool isEqualizerScreenBeforeMasterPress;
     uint8_t selectedPlaceBeforeMasterPress;
     bool showMasterVolumeOnHold;
@@ -168,7 +209,7 @@ class cMasterParams : public ModuleBase
 
     struct strTrackLevel
     {
-        float measureSum = 0;
+        float measureMost = 0;
         uint8_t measureCounter = 0;
         elapsedMicros timer = 0;
         elapsedMillis redColorTimer = 0;
@@ -189,7 +230,36 @@ class cMasterParams : public ModuleBase
     } gainReduce;
 
     uint8_t isSolo = 0;
-    int8_t soloTrack = -1;
+    int8_t soloTrack = -1; // delay, reverb and so on; the tracks have these:
+    uint8_t soloTracks = 0, mutesBeforeSolo = 0; // a bit for each
+    void toggleTrack(uint8_t track);
+
+    // What the bars of the mixer are for. Left and Right change it.
+    enum MixerLayer : uint8_t
+    {
+        kVolumeLayer,
+        kPanLayer,
+        kDelayLayer,
+        kReverbLayer,
+        kDuckLayer,
+        kMixerLayersCount
+    };
+    uint8_t mixerLayer = kVolumeLayer;
+    bool isAnyTrackEdited() const;
+    void changeMixerLayer(int direction);
+    void changeEditedTracks(int value);
+    void setDefaultOfTrack(uint8_t track);
+    TapeParameter getTrackParameter(uint8_t track) const;
+    void setTrackParameter(uint8_t track, int value);
+    void changeDuckRelease(int value);
+    void showMixerTitle();
+    int writeTrackParameter(char* text, uint8_t track) const; // and returns the height of its bar
+
+    // Shift or Copy and a pad: mute or solo of a sound
+    bool areSoundsShown = false;
+    bool isChoosingSounds() const;
+    void toggleSound(uint8_t pad);
+    void showSounds();
     char mixerLabel[8][7];
     char mixerVolumeLabel[8][12];
     char delayVolumeLabel[12];
@@ -409,8 +479,7 @@ class cMasterParams : public ModuleBase
     char delayFeedbackVal[4];
     char delayTimeVal[9];
     char delayFilterFreqVal[9];
-    char bassBoostVal[4];
-    char stereoBoostVal[4];
+    char tapeVal[8][9];
 
     char reverbSizeVal[4];
     char reverbDampVal[4];

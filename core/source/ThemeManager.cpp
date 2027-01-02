@@ -217,6 +217,9 @@ static constexpr ColorKeyMapping kKeyboardMap[] = {
     { "activeKey", 2 },
 };
 
+// Inlined, these take 9 KB of flash, and a theme is only read when it is chosen.
+#define ONE_COPY __attribute__((noinline))
+
 // Minimal, zero-allocation streaming JSON reader
 struct JsonReader
 {
@@ -224,13 +227,13 @@ struct JsonReader
     size_t len;
     size_t pos;
 
-    void skipWhitespace()
+    ONE_COPY void skipWhitespace()
     {
         while (pos < len && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\r' || json[pos] == '\n'))
             pos++;
     }
 
-    bool match(char c)
+    ONE_COPY bool match(char c)
     {
         skipWhitespace();
         if (pos < len && json[pos] == c)
@@ -241,13 +244,13 @@ struct JsonReader
         return false;
     }
 
-    bool peek(char c)
+    ONE_COPY bool peek(char c)
     {
         skipWhitespace();
         return (pos < len && json[pos] == c);
     }
 
-    bool readString(char* outBuf, size_t maxLen)
+    ONE_COPY bool readString(char* outBuf, size_t maxLen)
     {
         skipWhitespace();
         if (pos >= len || json[pos] != '"')
@@ -272,7 +275,7 @@ struct JsonReader
         return true;
     }
 
-    void skipValue()
+    ONE_COPY void skipValue()
     {
         skipWhitespace();
         if (pos >= len)
@@ -314,7 +317,7 @@ struct JsonReader
         }
     }
 
-    bool readColor(uint32_t& outColor)
+    ONE_COPY bool readColor(uint32_t& outColor)
     {
         char str[16];
         if (readString(str, sizeof(str)))
@@ -325,7 +328,7 @@ struct JsonReader
         return false;
     }
 
-    bool readColorMap(uint32_t* out, size_t maxCount, const ColorKeyMapping* map, size_t mapLen, bool allowScalar = false)
+    ONE_COPY bool readColorMap(uint32_t* out, size_t maxCount, const ColorKeyMapping* map, size_t mapLen, bool allowScalar = false)
     {
         skipWhitespace();
         if (match('{'))
@@ -376,7 +379,7 @@ struct JsonReader
         return readColorMap(out, maxCount, map, N, allowScalar);
     }
 
-    bool readListColors(uint32_t* out)
+    ONE_COPY bool readListColors(uint32_t* out)
     {
         skipWhitespace();
         if (match('{'))
@@ -411,7 +414,7 @@ struct JsonReader
         return readMapped(out, 7, kListMap);
     }
 
-    bool readPerformance(Theme& outTheme)
+    ONE_COPY bool readPerformance(Theme& outTheme)
     {
         skipWhitespace();
         if (match('{'))

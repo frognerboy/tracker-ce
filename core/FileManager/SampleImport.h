@@ -40,6 +40,7 @@ class SampleImport : public FileManagerOperation
 
     SampleImportStep operationStep;
     SampleLoadMode importLoadMode = SampleLoadMode::kRam;
+    bool isWithNewSettings = false;
 
     uint32_t currentInstrumentFileStructSize;
     int currentInstrument;
