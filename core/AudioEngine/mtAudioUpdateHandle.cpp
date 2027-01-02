@@ -368,6 +368,11 @@ inline void playerEngine::handleUpdateRefreshPanning()
         localPanning = (int16_t)clamp<int>(
           (int)localPanning + (int)localPanningMod, (int)PANNING_MIN, (int)PANNING_MAX);
 
+        localPanning = (int16_t)clamp<int>(
+          localPanning + mtProject.values.getTape((TapeParameter)(kTrackPan + nChannel)),
+          (int)PANNING_MIN,
+          (int)PANNING_MAX);
+
         modPanning(localPanning);
     }
 }
@@ -453,9 +458,13 @@ void playerEngine::handleUpdateRefreshDelay()
         }
 
         if (((muteState == MUTE_DISABLE) && (onlyDelayMuteState == MUTE_DISABLE)) ||
-            ((engine.forceDelaySend == 1) && !isSampleTrackMutedOrHidden(nChannel)))
+            ((engine.forceDelaySend == 1) && !(muteState & kMutedSound) &&
+             !isSampleTrackMutedOrHidden(nChannel)))
         {
-            modDelaySend(localDelaySend);
+            modDelaySend(
+              clamp<int>(localDelaySend + mtProject.values.getTape((TapeParameter)(kTrackDelay + nChannel)),
+                         (int)SEND_MIN,
+                         (int)SEND_MAX));
         }
         else
         {
@@ -491,9 +500,13 @@ void playerEngine::handleUpdateRefreshReverb()
         }
 
         if (((muteState == 0) && (onlyReverbMuteState == 0)) ||
-            ((engine.forceReverbSend == 1) && !isSampleTrackMutedOrHidden(nChannel)))
+            ((engine.forceReverbSend == 1) && !(muteState & kMutedSound) &&
+             !isSampleTrackMutedOrHidden(nChannel)))
         {
-            modReverbSend(localReverbSend);
+            modReverbSend(
+              clamp<int>(localReverbSend + mtProject.values.getTape((TapeParameter)(kTrackReverb + nChannel)),
+                         (int)SEND_MIN,
+                         (int)SEND_MAX));
         }
         else
         {

@@ -1644,6 +1644,48 @@ void audioEngine::refreshCompressor()
     getMixerAndFx()->getCompressor()->set(settings);
 }
 
+void audioEngine::refreshTrackMix()
+{
+    int8_t amounts[TrackDuck::kTracks];
+    for (int track = 0; track < TrackDuck::kTracks; track++)
+    {
+        amounts[track] = mtProject.values.getTape((TapeParameter)(kTrackDuck + track));
+        instrumentPlayer[track].setRefreshBit(PANNING_MASK | DELAY_SEND_MASK | REVERB_SEND_MASK);
+    }
+    getMixerAndFx()->getDuck()->set(amounts, mtProject.values.getTape(kDuckRelease) * 10);
+}
+
+void audioEngine::toggleSoundMute(uint8_t instrument)
+{
+    mutedSounds[instrument / 32] ^= 1u << (instrument % 32);
+    refreshSoundMutes();
+}
+
+void audioEngine::toggleSoundSolo(uint8_t instrument)
+{
+    soloSounds[instrument / 32] ^= 1u << (instrument % 32);
+    refreshSoundMutes();
+}
+
+void audioEngine::clearSoundMutes()
+{
+    memset(mutedSounds, 0, sizeof(mutedSounds));
+    memset(soloSounds, 0, sizeof(soloSounds));
+    refreshSoundMutes();
+}
+
+// For the notes that sound already. They go and come back as with the mute of a track.
+void audioEngine::refreshSoundMutes()
+{
+    for (playerEngine& voice : instrumentPlayer)
+    {
+        DISABLE_GLOBAL_INTERRUPTS();
+        voice.setSoundMute(isSoundSilent(voice.currentInstrument_idx));
+        ENABLE_GLOBAL_INTERRUPTS();
+        voice.setRefreshBit(VOLUME_MASK | DELAY_SEND_MASK | REVERB_SEND_MASK);
+    }
+}
+
 void audioEngine::setSaturationType(SaturationType type)
 {
     getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kLeft)->setSaturationType(type);
@@ -2501,14 +2543,17 @@ void audioEngine::muteTrack(uint8_t channel, uint8_t state)
         return;
     }
 
+    // A note may change it, in the interrupt of the sequencer.
+    DISABLE_GLOBAL_INTERRUPTS();
     if (state == MUTE_DISABLE)
     {
-        instrumentPlayer[channel].muteState = 0;
+        instrumentPlayer[channel].muteState &= playerEngine::kMutedSound;
     }
     else
     {
-        instrumentPlayer[channel].muteState = 1;
+        instrumentPlayer[channel].muteState |= 1;
     }
+    ENABLE_GLOBAL_INTERRUPTS();
 
     instrumentPlayer[channel].setRefreshBit(VOLUME_MASK);
     instrumentPlayer[channel].setRefreshBit(DELAY_SEND_MASK);

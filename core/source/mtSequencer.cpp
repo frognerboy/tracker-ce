@@ -2936,7 +2936,7 @@ AUDIO_CORE_RAM void Sequencer::sendNoteOn(uint8_t track,
     bool toMidi = isMidiInstrument(step->instrument);
     bool toSynth = isSynthInstrument(step->instrument);
 
-    if (toSynth && synthsMuteState == MuteState::kMuted)
+    if (toSynth && (synthsMuteState == MuteState::kMuted || engine.hasSoundSolo()))
     {
         return;
     }

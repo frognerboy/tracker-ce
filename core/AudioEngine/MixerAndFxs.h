@@ -1,6 +1,7 @@
 #ifndef AUDIOENGINE_MIXERANDFXS_H_
 #define AUDIOENGINE_MIXERANDFXS_H_
 #include "Audio.h"
+#include "trackDuck.h"
 
 enum struct MixerAndFxChannelType
 {
@@ -41,6 +42,7 @@ class MixerAndFxs
     AudioMixer<kTracksAndSynthVoices>* getTracksMixer(MixerAndFxChannelType channel);
     AudioMixer<kTrackAndSendsMixerInputs>* getTracksAndSendsMixer(MixerAndFxChannelType channel);
     AudioEffectShortDelay* getDelay();
+    TrackDuck* getDuck() { return &duck; }
     Tape* getTape(MixerAndFxChannelType channel) { return &masterTape[(int)channel]; }
     ConsoleEq* getConsole();
     BusCompressor* getCompressor();
@@ -53,6 +55,19 @@ class MixerAndFxs
 #endif
 
   private:
+    // Ahead of the mixers: they are updated in this order.
+    struct Duck : TrackDuck
+    {
+        MixerAndFxs* owner = nullptr;
+        void setMixers(int track, float gain) override
+        {
+            for (auto& mixer : owner->tracksAndSynthMixer)
+            {
+                mixer.gain(track, gain);
+            }
+        }
+    } duck;
+
     AudioMixer<kSendsInputsCount> preFxMixer[FxType::kFxCount];
     AudioMixer<kTracksAndSynthVoices>
       tracksAndSynthMixer[(int)MixerAndFxChannelType::kChannelCount];

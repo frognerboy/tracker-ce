@@ -107,6 +107,7 @@ class audioEngine
     // And the console equaliser. isExact: without the small differences between left and right
     void refreshConsole(bool isExact = false);
     void refreshCompressor();
+    void refreshTrackMix(); // panning, sends and ducking of the tracks
 #ifdef FEATURE_SYNTH
     enum SynthValuesSource
     {
@@ -151,6 +152,18 @@ class audioEngine
     float getSynthVoiceRMS(uint8_t channel, int synthIdx);
 #endif
     void muteTrack(uint8_t channel, uint8_t state);
+
+    // Sounds that are silent on all tracks. While there are soloed ones, all others are. Not saved
+    bool isSoundSilent(uint8_t instrument) const
+    {
+        return instrument < kSampleInstrumentsCount &&
+               (hasSoundSolo() ? !hasSound(soloSounds, instrument) : hasSound(mutedSounds, instrument));
+    }
+    bool hasSoundSolo() const { return (soloSounds[0] | soloSounds[1]) != 0; }
+    bool isSoundSoloed(uint8_t instrument) const { return hasSound(soloSounds, instrument); }
+    void toggleSoundMute(uint8_t instrument);
+    void toggleSoundSolo(uint8_t instrument);
+    void clearSoundMutes();
     void soloTrack(uint8_t channel, uint8_t state);
     bool isDelaySendMuted(uint8_t channel) const;
     bool isReverbSendMuted(uint8_t channel) const;
@@ -231,6 +244,12 @@ class audioEngine
     UsbAudio* usbAudio;
 
     uint8_t forceDelaySend;
+    uint32_t mutedSounds[2] = {}, soloSounds[2] = {}; // a bit for each
+    static bool hasSound(const uint32_t* sounds, uint8_t instrument)
+    {
+        return sounds[instrument / 32] >> (instrument % 32) & 1;
+    }
+    void refreshSoundMutes();
     uint8_t forceReverbSend;
     float lastTempo[4];
     float currentTempo;
@@ -606,6 +625,7 @@ class playerEngine
     float getRMSValue();
     AudioVoice* getAudioVoice();
     bool isSounding() const { return playMemPtr[0]->isPlaying(); }
+    uint8_t getInstrument() const { return currentInstrument_idx; }
 
   private:
     friend audioEngine;
@@ -630,7 +650,13 @@ class playerEngine
     uint8_t currentPlayState = 0;
     uint8_t lastPlayState = 0;
 
-    uint8_t muteState = 0;
+    uint8_t muteState = 0; // 1 = the track, 2 = the sound
+    static constexpr uint8_t kMutedSound = 2;
+    void setSoundMute(bool isSilent)
+    {
+        muteState = isSilent ? muteState | kMutedSound : muteState & ~kMutedSound;
+    }
+    void onNoteOfSound();
     uint8_t onlyDelayMuteState = 0;
     uint8_t onlyReverbMuteState = 0;
 

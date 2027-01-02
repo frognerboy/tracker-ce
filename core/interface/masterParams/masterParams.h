@@ -203,7 +203,7 @@ class cMasterParams : public ModuleBase
 
     struct strTrackLevel
     {
-        float measureSum = 0;
+        float measureMost = 0;
         uint8_t measureCounter = 0;
         elapsedMicros timer = 0;
         elapsedMillis redColorTimer = 0;
@@ -224,7 +224,36 @@ class cMasterParams : public ModuleBase
     } gainReduce;
 
     uint8_t isSolo = 0;
-    int8_t soloTrack = -1;
+    int8_t soloTrack = -1; // delay, reverb and so on; the tracks have these:
+    uint8_t soloTracks = 0, mutesBeforeSolo = 0; // a bit for each
+    void toggleTrack(uint8_t track);
+
+    // What the bars of the mixer are for. Left and Right change it.
+    enum MixerLayer : uint8_t
+    {
+        kVolumeLayer,
+        kPanLayer,
+        kDelayLayer,
+        kReverbLayer,
+        kDuckLayer,
+        kMixerLayersCount
+    };
+    uint8_t mixerLayer = kVolumeLayer;
+    bool isAnyTrackEdited() const;
+    void changeMixerLayer(int direction);
+    void changeEditedTracks(int value);
+    void setDefaultOfTrack(uint8_t track);
+    TapeParameter getTrackParameter(uint8_t track) const;
+    void setTrackParameter(uint8_t track, int value);
+    void changeDuckRelease(int value);
+    void showMixerTitle();
+    int writeTrackParameter(char* text, uint8_t track) const; // and returns the height of its bar
+
+    // Shift or Copy and a pad: mute or solo of a sound
+    bool areSoundsShown = false;
+    bool isChoosingSounds() const;
+    void toggleSound(uint8_t pad);
+    void showSounds();
     char mixerLabel[8][7];
     char mixerVolumeLabel[8][12];
     char delayVolumeLabel[12];

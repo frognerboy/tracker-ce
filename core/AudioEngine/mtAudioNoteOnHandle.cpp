@@ -35,6 +35,16 @@ AUDIO_CORE_RAM void playerEngine::rollNoteRandom()
     }
 }
 
+// Only what the sequencer plays can be silent: without it the pads and the editors can always be heard.
+AUDIO_CORE_RAM void playerEngine::onNoteOfSound()
+{
+    setSoundMute(sequencer.isPlay() && engine.isSoundSilent(currentInstrument_idx));
+    if (muteState == 0)
+    {
+        engine.getMixerAndFx()->getDuck()->onNote(nChannel);
+    }
+}
+
 //********************************** NOTE_ON
 uint8_t playerEngine ::noteOn(uint8_t instr_idx, int8_t note, int8_t _velocity)
 {
@@ -53,6 +63,7 @@ uint8_t playerEngine ::noteOn(uint8_t instr_idx, int8_t note, int8_t _velocity)
     uint8_t status;
 
     currentInstrument_idx = instr_idx;
+    onNoteOfSound();
     currentNote = note;
     stepVelocity = _velocity;
     voiceIsStereo = mtProject.sampleMemory[instr_idx].isStereo;
@@ -134,6 +145,7 @@ AUDIO_CORE_RAM uint8_t playerEngine ::noteOn(uint8_t instr_idx,
     uint8_t status;
 
     currentInstrument_idx = instr_idx;
+    onNoteOfSound();
     currentNote = note;
     stepVelocity = velocity;
     voiceIsStereo = mtProject.sampleMemory[instr_idx].isStereo;
@@ -507,8 +519,9 @@ AUDIO_CORE_RAM void playerEngine::handleNoteOnPanning()
     assert(playMemPtr[0] != nullptr);
     if (!playMemPtr[0]->isPlaying()) // todo: see handleNoteOnGain() description
     {
-        engine.getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kLeft)->gain(nChannel, 1.0f);
-        engine.getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kRight)->gain(nChannel, 1.0f);
+        const float gain = engine.getMixerAndFx()->getDuck()->getGain(nChannel);
+        engine.getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kLeft)->gain(nChannel, gain);
+        engine.getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kRight)->gain(nChannel, gain);
     }
 
     setRefreshBit(PANNING_MASK);

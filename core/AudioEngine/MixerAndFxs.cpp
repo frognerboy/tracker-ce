@@ -10,6 +10,7 @@ static ConsoleLink consoleLink;
 template<int voicesCount>
 MixerAndFxs<voicesCount>::MixerAndFxs()
 {
+    duck.owner = this;
 
     connections.push_back(new AudioConnection(
       &preFxMixer[FxType::kReverb], 0, &polyverb, (int)MixerAndFxChannelType::kLeft));

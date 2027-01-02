@@ -1410,11 +1410,7 @@ void cMasterParams::showMixerScreen()
     display.setControlHide(saturationList);
 
     titleBar->show();
-#ifdef FEATURE_SYNTH
-    titleBar->setTitle("Sample Track Mixer 2/3");
-#else
-    titleBar->setTitle("Track Mixer 2/3");
-#endif
+    showMixerTitle();
 
     const uint8_t activeSampleTracks = getProjectActiveSampleTracks();
 
@@ -1422,7 +1418,7 @@ void cMasterParams::showMixerScreen()
     {
         for (uint8_t i = 0; i < activeSampleTracks; i++)
         {
-            sprintf(mixerLabel[i], "%s", soloTrack == i ? (char*)"Unsolo" : (char*)"Solo");
+            sprintf(mixerLabel[i], "%s", (soloTracks >> i & 1) ? (char*)"Unsolo" : (char*)"Solo");
         }
     }
     else
@@ -1793,9 +1789,15 @@ void cMasterParams::showLevelBar(uint8_t n, strTrackLevel* level)
 
 void cMasterParams::showTrackVolumeBar(uint8_t n)
 {
-    float trackVolumeInDecybels = calcLevelDecybelValue(mtProject.values.trackVolume[n]);
-
-    sprintf(mixerVolumeLabel[n], "%0.2f dB", trackVolumeInDecybels);
+    int bar = mtProject.values.trackVolume[n];
+    if (mixerLayer == kVolumeLayer)
+    {
+        sprintf(mixerVolumeLabel[n], "%0.2f dB", calcLevelDecybelValue(bar));
+    }
+    else
+    {
+        bar = writeTrackParameter(mixerVolumeLabel[n], n);
+    }
 
     display.setControlShow(trackVolumeBar[n]);
 
@@ -1804,7 +1806,7 @@ void cMasterParams::showTrackVolumeBar(uint8_t n)
     else
         display.setControlColors(trackVolumeBar[n], display.getTheme().activeBarColors);
 
-    display.setControlValue(trackVolumeBar[n], mtProject.values.trackVolume[n]);
+    display.setControlValue(trackVolumeBar[n], bar);
 
     display.setControlText(label[n], mixerVolumeLabel[n]);
 

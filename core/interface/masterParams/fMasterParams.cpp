@@ -198,6 +198,10 @@ void cMasterParams::update()
         showReduction(false);
         display.synchronizeRefresh();
     }
+    if (areSoundsShown || isChoosingSounds())
+    {
+        showSounds();
+    }
     if (displayType == displayMode::mixer && !keyboardManager.getState())
     {
         const uint8_t activeSampleTracks = getProjectActiveSampleTracks();
@@ -489,15 +493,11 @@ static void functEncoder(int16_t value)
 
     if (MP->displayType == cMasterParams::displayMode::mixer)
     {
-        const uint8_t activeSampleTracks = getProjectActiveSampleTracks();
-        for (uint8_t track = 0; track < activeSampleTracks; track++)
+        if (MP->mixerLayer == cMasterParams::kDuckLayer && !MP->isAnyTrackEdited())
         {
-            if (MP->trackIsEdited[track])
-            {
-                MP->changeTrackVolume(value, track);
-                MP->ignoreMuteRelease[track] = true;
-            }
+            MP->changeDuckRelease(value);
         }
+        MP->changeEditedTracks(value);
         return;
     }
 
@@ -604,6 +604,7 @@ static void functLeft()
 {
     if (MP->displayType == cMasterParams::displayMode::mixer)
     {
+        MP->changeMixerLayer(-1);
         return;
     }
     if (MP->displayType == cMasterParams::displayMode::mixerDelayReverb)
@@ -672,6 +673,7 @@ static void functRight()
 {
     if (MP->displayType == cMasterParams::displayMode::mixer)
     {
+        MP->changeMixerLayer(1);
         return;
     }
     if (MP->displayType == cMasterParams::displayMode::mixerDelayReverb)
@@ -740,15 +742,7 @@ static void functUp()
 {
     if (MP->displayType == cMasterParams::displayMode::mixer)
     {
-        const uint8_t activeSampleTracks = getProjectActiveSampleTracks();
-        for (uint8_t track = 0; track < activeSampleTracks; track++)
-        {
-            if (MP->trackIsEdited[track])
-            {
-                MP->changeTrackVolume(1, track);
-                MP->ignoreMuteRelease[track] = true;
-            }
-        }
+        MP->changeEditedTracks(1);
 
         return;
     }
@@ -850,15 +844,7 @@ static void functDown()
 {
     if (MP->displayType == cMasterParams::displayMode::mixer)
     {
-        const uint8_t activeSampleTracks = getProjectActiveSampleTracks();
-        for (uint8_t track = 0; track < activeSampleTracks; track++)
-        {
-            if (MP->trackIsEdited[track])
-            {
-                MP->changeTrackVolume(-1, track);
-                MP->ignoreMuteRelease[track] = true;
-            }
-        }
+        MP->changeEditedTracks(-1);
 
         return;
     }
@@ -959,12 +945,18 @@ static void functDelete()
 {
     if (MP->displayType == cMasterParams::displayMode::mixer)
     {
+        if (MP->buttons->isButtonPressed(interfaceButtonShift) && !MP->isAnyTrackEdited())
+        {
+            engine.clearSoundMutes();
+            MP->titleBar->setTitle("All sounds on");
+            return;
+        }
         const uint8_t activeSampleTracks = getProjectActiveSampleTracks();
         for (uint8_t track = 0; track < activeSampleTracks; track++)
         {
             if (MP->trackIsEdited[track])
             {
-                MP->setDefaultTrackVolume(track);
+                MP->setDefaultOfTrack(track);
                 MP->ignoreMuteRelease[track] = true;
             }
         }
@@ -1741,16 +1733,17 @@ void cMasterParams::calcLevel(strTrackLevel* level, float value)
     constexpr uint8_t CLIP_TRESHOLD_LEVEL_BAR = 95;
     constexpr uint8_t MAX_LEVEL_BAR = 100;
 
-    level->measureSum += value;
+    // The loudest moment of ten: an average of them hardly shows a drum.
+    level->measureMost = std::max(level->measureMost, value);
     level->measureCounter++;
 
     if (level->measureCounter == 10)
     {
         level->measureCounter = 0;
 
-        float averageMeasure = level->measureSum / 10.0f;
+        const float averageMeasure = level->measureMost;
         int16_t averageMeasureInDecibels = (averageMeasure > 0.0f)
-                                             ? 10 * log10f(averageMeasure / RMS_LEVEL_0DB)
+                                             ? 20 * log10f(averageMeasure / RMS_LEVEL_0DB)
                                              : LOW_MIXER_LEVEL_IN_DECIBELS;
 
         if (averageMeasureInDecibels < LOW_MIXER_LEVEL_IN_DECIBELS)
@@ -1778,7 +1771,7 @@ void cMasterParams::calcLevel(strTrackLevel* level, float value)
         if (localLevel > (level->value + 1))
             level->value = localLevel;
 
-        level->measureSum = 0;
+        level->measureMost = 0;
     }
 }
 
@@ -1832,7 +1825,7 @@ void cMasterParams::resetLevel(strTrackLevel* level)
 {
     level->lastValue = 0;
     level->measureCounter = 0;
-    level->measureSum = 0.0f;
+    level->measureMost = 0.0f;
     level->redColorTimer = 350;
     level->timer = 0;
     level->value = 0;
@@ -1856,6 +1849,41 @@ static void functSoloMute(uint8_t state)
     {
         MP->isSolo = state;
         MP->showMixerScreen();
+    }
+}
+
+// Without a solo: mute, or begin one. While there is one, the key takes the track into it or out of it, and
+// after the last one the mutes are as they were.
+void cMasterParams::toggleTrack(uint8_t track)
+{
+    uint8_t* const mutes = mtProject.values.trackMute;
+    const int count = getProjectActiveSampleTracks();
+    const uint8_t all = (1 << count) - 1, bit = 1 << track;
+    uint8_t muted = 0;
+    for (int i = 0; i < count; i++)
+    {
+        muted |= (mutes[i] != 0) << i;
+    }
+    if (soloTracks != 0 && muted != (all & ~soloTracks))
+    {
+        soloTracks = 0; // another page has changed the mutes since
+    }
+    if (soloTracks == 0 && !isSolo)
+    {
+        muted ^= bit;
+    }
+    else
+    {
+        if (soloTracks == 0)
+        {
+            mutesBeforeSolo = muted;
+        }
+        soloTracks ^= bit;
+        muted = soloTracks != 0 ? all & ~soloTracks : mutesBeforeSolo;
+    }
+    for (int i = 0; i < count; i++)
+    {
+        mutes[i] = muted >> i & 1;
     }
 }
 
@@ -1886,31 +1914,7 @@ static void functSoloMuteTrack(uint8_t n, uint8_t state)
             return;
         }
 
-        if (MP->isSolo)
-        {
-            if ((uint8_t)MP->soloTrack == n)
-            {
-                MP->soloTrack = -1;
-                for (uint8_t i = 0; i < activeSampleTracks; i++)
-                {
-                    mtProject.values.trackMute[i] = 0;
-                }
-            }
-            else
-            {
-                for (uint8_t i = 0; i < activeSampleTracks; i++)
-                {
-                    mtProject.values.trackMute[i] = 1;
-                }
-                mtProject.values.trackMute[n] = 0;
-                MP->soloTrack = n;
-            }
-        }
-        else
-        {
-            mtProject.values.trackMute[n] = !mtProject.values.trackMute[n];
-            MP->soloTrack = -1;
-        }
+        MP->toggleTrack(n);
 
         for (uint8_t i = 0; i < activeSampleTracks; i++)
         {
@@ -3031,6 +3035,24 @@ static void functPads(uint8_t pad, uint8_t state, int16_t velo)
     bool isBeatSlice =
       mtProject.values.lastUsedInstrument < kSampleInstrumentsCount &&
       mtProject.instrument[mtProject.values.lastUsedInstrument].playMode == playModeBeatSlice;
+
+    // Those that did not play a note must not end one either.
+    static uint64_t chosenPads = 0;
+    const uint64_t bit = 1ull << pad;
+    if (state == buttonPress && MP->isChoosingSounds())
+    {
+        chosenPads |= bit;
+        MP->toggleSound(pad);
+        return;
+    }
+    if (chosenPads & bit)
+    {
+        if (state == buttonRelease)
+        {
+            chosenPads &= ~bit;
+        }
+        return;
+    }
 
     if (state == buttonPress)
     {

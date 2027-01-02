@@ -31,7 +31,9 @@ EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit interface/songEditor/fS
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects $(BUILD)/test_slices $(BUILD)/test_headphones $(BUILD)/test_filepads $(BUILD)/test_load $(BUILD)/test_drift $(BUILD)/test_themes $(BUILD)/test_effectpresets $(BUILD)/test_moves
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects $(BUILD)/test_slices $(BUILD)/test_headphones $(BUILD)/test_filepads $(BUILD)/test_load $(BUILD)/test_drift $(BUILD)/test_themes $(BUILD)/test_effectpresets $(BUILD)/test_moves $(BUILD)/test_trackmix $(BUILD)/test_mixerpage
+	$(BUILD)/test_trackmix
+	$(BUILD)/test_mixerpage
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
@@ -116,7 +118,7 @@ $(BUILD)/test_resample: $(BUILD)/test_resample.o $(patsubst %,$(BUILD)/core/%.o,
 $(BUILD)/test_synthpages: $(BUILD)/test_synthpages.o $(BUILD)/core/interface/samplePlayback/synthPages.o $(BUILD)/core/libs/Audio/wave_synth.o
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $^
 
-TAPE_PAGES_SRCS := $(addprefix interface/masterParams/,fMasterParams gMasterParams gTapePages) libs/Audio/tape_transport libs/Audio/console_eq libs/Audio/bus_compressor
+TAPE_PAGES_SRCS := $(addprefix interface/masterParams/,fMasterParams gMasterParams gTapePages mixerLayers) libs/Audio/tape_transport libs/Audio/console_eq libs/Audio/bus_compressor
 $(BUILD)/test_tapepages: $(BUILD)/test_tapepages.o $(patsubst %,$(BUILD)/core/%.o,$(TAPE_PAGES_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_tapepages_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_tapepages_stubs.S
@@ -236,3 +238,14 @@ clean:
 	rm -rf $(BUILD)
 
 -include $(shell find $(BUILD) -name '*.d' 2>/dev/null)
+
+# The voices and the mixer as they are; everything around them is empty
+TRACK_MIX_SRCS := $(patsubst $(CORE)/%.cpp,%,$(wildcard $(CORE)/AudioEngine/*.cpp)) \
+  $(addprefix libs/Audio/,AudioStream amplifier mixer dspApplyGain sound_eq tape tape_transport console_eq bus_compressor) source/util_math source/mtStructs libs/ElapsedMillis/elapsedMillis
+$(BUILD)/test_trackmix: $(BUILD)/test_trackmix.o $(patsubst %,$(BUILD)/core/%.o,$(TRACK_MIX_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_trackmix_stubs.S $(CXX) -m32 -Wl,--gc-sections,-z,muldefs $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections,-z,muldefs -o $@ $(filter %.o,$^) $(BUILD)/test_trackmix_stubs.S
+
+$(BUILD)/test_mixerpage: $(BUILD)/test_mixerpage.o $(patsubst %,$(BUILD)/core/%.o,$(TAPE_PAGES_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_mixerpage_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_mixerpage_stubs.S

@@ -1067,6 +1067,11 @@ enum TapeParameter : uint8_t
     kCompLowCut,
     kCompMix,
     kCompColour,
+    kTrackPan, // of each of the 8 tracks, on top of what the sound has
+    kTrackDelay = kTrackPan + 8,
+    kTrackReverb = kTrackDelay + 8,
+    kTrackDuck = kTrackReverb + 8, // see TrackDuck
+    kDuckRelease = kTrackDuck + 8, // 10 ms
     kTapeParametersCount
 };
 enum ConsoleSplit : uint8_t
@@ -1135,6 +1140,14 @@ inline constexpr TapeRange kTapeRanges[kTapeParametersCount] = {
     { 0, 5, 0 },     // low cut of the detector
     { 0, 100, 100 }, // mix
     { 0, 4, 0 },     // colour: off, as the real one, and 3, 10 and 30 times that
+
+#define EACH_TRACK(...) __VA_ARGS__, __VA_ARGS__, __VA_ARGS__, __VA_ARGS__, __VA_ARGS__, __VA_ARGS__, __VA_ARGS__, __VA_ARGS__
+    EACH_TRACK({ -50, 50, 0 }),   // panning
+    EACH_TRACK({ -100, 100, 0 }), // delay send
+    EACH_TRACK({ -100, 100, 0 }), // reverb send
+    EACH_TRACK({ -1, 100, 0 }),   // ducking, -1 = the trigger
+#undef EACH_TRACK
+    { 5, 100, 25 },               // its release
 };
 
 // A slot of the song that plays its pattern only from one step to another, both included
