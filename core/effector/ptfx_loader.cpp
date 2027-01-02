@@ -16,7 +16,12 @@ extern "C" void* _sbrk(int incr);
 
 static uint32_t s_secondarySampleFrames = 0;
 static uint8_t s_secondarySampleChannels = 0;
+// On the Tracker+ and Mini the memory next to the processor is full, and these are hardly ever read.
+#ifdef PLATFORM_IMX
+static char s_selectedFilePaths[12][kMaxFilePathLen + 1] __attribute__((section(".bss.$SRAM_OC")));
+#else
 static char s_selectedFilePaths[12][kMaxFilePathLen + 1]{};
+#endif
 
 static FileSystem* getFileSystem()
 {
