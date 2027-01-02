@@ -130,6 +130,8 @@ void cSampleImporter::update()
 {
     uint8_t managerStatus = newFileManager.getStatus();
 
+    filePads.update(managerStatus == fmIdle);
+
     if (managerStatus == fmDrawingSampleWaveformEnd)
     {
         refreshSpectrum = 1;
@@ -336,6 +338,7 @@ void cSampleImporter::refreshExplorerList(bool preserveCursor)
 
     dirGeneration++;
     memUsageCacheFileIdx = 0xFFFF;
+    onFileUnderCursor();
 }
 
 void cSampleImporter::start(uint32_t options)
@@ -410,6 +413,12 @@ void cSampleImporter::stop()
     mtPopups.hideInfoPopup();
 
     stopPlayingAll();
+    filePads.releaseAll(); // another screen gets to know when they are let go
+    filePads.setFile("");
+    for (int pad = 0; pad < FilePads::kPads; pad++)
+    {
+        padsBacklight.setFrontLayer(0, 0, pad);
+    }
 
     explorerNames = nullptr;
     fileSelectionTab = nullptr;
@@ -1453,6 +1462,7 @@ uint8_t cSampleImporter::changeFileSelection(int16_t value)
 
     refreshGuiAfterDelay();
 
+    onFileUnderCursor();
     if (SI->buttons->isButtonPressed(commonPreviewButton))
     {
         SI->playSelectedSdFile(0, MAX_16BIT);
@@ -1566,6 +1576,7 @@ void cSampleImporter::BrowseOrAdd()
             browserData().browserListPosition = selectedFile;
             dirGeneration++;
             memUsageCacheFileIdx = 0xFFFF;
+            onFileUnderCursor();
 
             cancelSelect(listFiles);
             setSelect();
@@ -1821,8 +1832,16 @@ void cSampleImporter::calculateCopyingProgress()
 }
 
 //==============================================================================================
+void cSampleImporter::onFileUnderCursor()
+{
+    char filePath[PATCH_SIZE];
+    const bool isFile = isFileRow(selectedFile) && buildEntryPath(selectedFile, filePath, sizeof(filePath));
+    filePads.setFile(isFile ? filePath : "");
+}
+
 void cSampleImporter::playSelectedSdFile(uint16_t from, uint16_t to)
 {
+    filePads.forget(); // it needs the same memory
 
     //	if(sequencer.getSeqState() != Sequencer::SEQ_STATE_STOP)
     //	{
@@ -1920,6 +1939,7 @@ void cSampleImporter::playFromPads(uint8_t pad, uint8_t state, int16_t velo)
     if (state == 0)
     {
         stopPlaying(pad, state, velo);
+        filePads.releaseAll(); // before files are imported, copied or deleted, too
     }
     else if (state == 1)
     {
@@ -1930,6 +1950,38 @@ void cSampleImporter::playFromPads(uint8_t pad, uint8_t state, int16_t velo)
         {
             case 0: SI->playSelectedSdFile(0, MAX_16BIT); break;
             case 1: SI->playSampleFromBank(pad, state, velo); break;
+        }
+    }
+}
+
+void cSampleImporter::onPad(uint8_t pad, uint8_t state, int16_t velo)
+{
+    const bool isOnFiles =
+      (selectedPlace == 2 ? selectedPlaceBeforePreviewVolume : selectedPlace) == 0;
+    if (state == buttonPress)
+    {
+        padsBacklight.setFrontLayer(1, mtConfig.values.padsLightFront, pad);
+        if (isOnFiles)
+        {
+            if (playMode == playModeSdFile)
+            {
+                newFileManager.stopPrevievSamplefromSD();
+            }
+            filePads.press(pad);
+        }
+        else
+        {
+            playSampleFromBank(pad, state, velo);
+        }
+    }
+    else if (state == buttonRelease)
+    {
+        // The cursor may have gone to the other list since.
+        padsBacklight.setFrontLayer(0, 0, pad);
+        if (!filePads.release(pad))
+        {
+            sequencer.handleNoteOff(
+              Sequencer::GRID_OUTSIDE_PATTERN, mtPadBoard.getNoteFromPad(pad), 0, pad);
         }
     }
 }
@@ -2467,13 +2519,7 @@ static void functPads(uint8_t pad, uint8_t state, int16_t velo)
     }
     else
     {
-        // xxx playback wylaczony na zlecenie Piotrka - 1.1.17
-        //		if((state == 1) || (state == 0))
-        //		{
-        //			SI->playFromPads(pad,state,velo);
-        //			if(state) padsBacklight.setFrontLayer(1,mtConfig.values.padsLightFront, pad);
-        //			else padsBacklight.setFrontLayer(0,0,pad);
-        //		}
+        SI->onPad(pad, state, velo);
     }
 }
 

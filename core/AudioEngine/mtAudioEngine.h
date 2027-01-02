@@ -604,6 +604,7 @@ class playerEngine
     void setPassEnvelope(uint8_t state);
     float getRMSValue();
     AudioVoice* getAudioVoice();
+    bool isSounding() const { return playMemPtr[0]->isPlaying(); }
 
   private:
     friend audioEngine;

@@ -37,7 +37,7 @@ struct Note { int note; uint32_t length; int source; const int16_t* address; };
 static std::vector<Note> notes;
 static std::vector<int> stopped;
 static int cuts = 0;
-void cMtPadBoard::startNoteWithoutInstrument(uint8_t note, std::vector<int16_t*> a, uint32_t length, int8_t, int16_t source) { notes.push_back({ note, length, source, a[0] }); }
+void cMtPadBoard::startNoteWithoutInstrument(uint8_t note, std::vector<int16_t*> a, uint32_t length, int8_t, int16_t source, bool) { notes.push_back({ note, length, source, a[0] }); }
 void cMtPadBoard::stopInstrument(int16_t source) { stopped.push_back(source); }
 void cMtPadBoard::cutAllInstrument() { cuts++; }
 uint8_t cMtPadBoard::getNoteFromPad(int8_t pad, bool) { return 48 + pad; }
