@@ -98,6 +98,12 @@ void Sgtl5000Impl::configureFiveBandEqualizer(float* values)
                         values[FiveBandsEqFrequencies::k9900Hz]);
 }
 
+void Sgtl5000Impl::configureParametricFilter(int filter, int* coefs)
+{
+    codecDriver.eqFilterCount(7);
+    codecDriver.eqFilter(filter, coefs);
+}
+
 void Sgtl5000Impl::powerOff()
 {
     codecDriver.write(0x30, 0);

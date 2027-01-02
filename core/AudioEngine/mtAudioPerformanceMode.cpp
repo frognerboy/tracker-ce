@@ -71,6 +71,27 @@ void playerEngine ::changeOverdrivePerformanceMode(int8_t value)
     modOverdrive(currentPerformanceValues.overdrive);
 }
 
+void playerEngine::setVarispeed(float semitones)
+{
+    for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
+    {
+        playMemPtr[channel]->getTransport().setVarispeed(semitones);
+    }
+}
+void playerEngine::setRecord(int setting)
+{
+    for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
+    {
+        playMemPtr[channel]->getTransport().setRecord(setting);
+    }
+}
+void playerEngine::setTapeStop(float seconds)
+{
+    for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
+    {
+        playMemPtr[channel]->getTransport().setStop(seconds);
+    }
+}
 void playerEngine ::changeTunePerformanceMode(int8_t value)
 {
     if ((trackControlParameter[(int)controlType::performanceMode][(int)parameterList::tune] != 1) &&

@@ -29,9 +29,10 @@ void cMtPadBoard::startNoteWithoutInstrument(uint8_t note,
                                              std::vector<int16_t*> addres,
                                              uint32_t length,
                                              int8_t velocity,
-                                             int16_t source)
+                                             int16_t source,
+                                             bool isBesideSong)
 {
-    int8_t voiceToTake = getEmptyVoice();
+    int8_t voiceToTake = isBesideSong ? getEmptyVoiceBesideSong() : getEmptyVoice();
     if (voiceToTake < 0)
         return;
 
@@ -49,6 +50,27 @@ int8_t cMtPadBoard::getEmptyVoice()
             return i;
     }
     return -1;
+}
+
+int8_t cMtPadBoard::getEmptyVoiceBesideSong()
+{
+    if (sequencer.getSeqState() == Sequencer::SEQ_STATE_STOP)
+    {
+        return getEmptyVoice();
+    }
+    int8_t best = -1;
+    for (int i = voicesCount - 1; i >= 0; i--)
+    {
+        if (voices[i] == -1)
+        {
+            if (!instrumentPlayer[i].isSounding())
+            {
+                return i;
+            }
+            best = best < 0 ? i : best;
+        }
+    }
+    return best;
 }
 
 int8_t cMtPadBoard::getVoiceTakenByPad(int16_t source)
