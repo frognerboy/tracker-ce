@@ -48,9 +48,15 @@ class BusCompressor
     void rest();                                 // a block of silence
 
     // For the screen, in dB: what the control voltage of the amplifiers asks for, as an average of the last
-    // block, and what a moving-coil meter on that voltage shows
+    // block
     float getReduction() const;
-    float getNeedle() const;
+
+    // And a moving-coil meter, on that voltage or as a VU meter on both sides together. 1 is the end of its
+    // scale: 20 dB of reduction, or +3 VU. A tone of -14 dB full scale is 0 VU.
+    enum Meter : uint8_t { kInputMeter, kReductionMeter, kOutputMeter, kMetersCount };
+    static constexpr float kMostDecibels = 20.0f, kMostVu = 3.0f;
+    void setMeter(uint8_t newMeter) { meter = newMeter; }
+    float getNeedle() const { return needle; }
 
   private:
     struct Goal
@@ -88,8 +94,11 @@ class BusCompressor
     float level = 0.0f, dry = 1.0f, wet = 0.0f;
     float colour = 0.0f; // the size of each harmonic at full scale
     float previous[2] = {}, offset[2] = {};
-    void moveNeedle(float volts);
-    volatile float average = 0.0f, needle = 0.0f; // in the same units
+    void moveNeedle(float to);
+    void measure(const int32_t* left, const int32_t* right);
+    volatile uint8_t meter = kReductionMeter;
+    volatile float average = 0.0f; // of the voltage, in the same units
+    volatile float needle = 0.0f;
     float needleSpeed = 0.0f;
 };
 

@@ -270,27 +270,40 @@ const char* cMasterParams::getCompressorName() const
     return kRatioNames[mtProject.values.getTape(kCompRatio)];
 }
 
-// The needle of the panel, and the number on the last key: how much the compressor turns down
+void cMasterParams::changeMeter(int direction)
+{
+    panelData.meter = clamp<int>(panelData.meter + direction, 0, BusCompressor::kMetersCount - 1);
+    engine.getMixerAndFx()->getCompressor()->setMeter(panelData.meter);
+    display.refreshControl(knobPanel);
+    showReduction(true);
+}
+
+// The needle of the panel, and its number on the last key
 void cMasterParams::showReduction(bool isAlways)
 {
     const BusCompressor* const compressor = engine.getMixerAndFx()->getCompressor();
     // Once it is off nothing moves the needle any more, so it falls back here.
     needle = compressor->isOn() ? std::max(0.0f, compressor->getNeedle()) : needle * 0.75f;
-    const int hundredths = (int)(needle * 100.0f + 0.5f);
-    if (hundredths != shownNeedle || isAlways)
-    {
-        shownNeedle = hundredths;
-        display.setControlValue(meterNeedle, hundredths);
-        display.refreshControl(meterNeedle);
-    }
-
-    const int tenths = (int)(needle * 10.0f + 0.5f);
-    if (tenths == shownReduction && !isAlways)
+    const int position = (int)(needle * cMeterNeedle::kEnd + 0.5f);
+    if (position == shownNeedle && !isAlways)
     {
         return;
     }
-    shownReduction = tenths;
-    sprintf(tapeVal[7], "-%d.%d dB", tenths / 10, tenths % 10);
+    shownNeedle = position;
+    display.setControlValue(meterNeedle, position);
+    display.refreshControl(meterNeedle);
+
+    const bool isVu = panelData.meter != BusCompressor::kReductionMeter;
+    const float value = isVu ? 20.0f * log10f(needle + 1e-6f) + BusCompressor::kMostVu : -needle * BusCompressor::kMostDecibels;
+    const int tenths = (int)lroundf(fabsf(value) * 10.0f);
+    if (isVu && value < -20.0f)
+    {
+        strcpy(tapeVal[7], "- VU");
+    }
+    else
+    {
+        sprintf(tapeVal[7], "%c%d.%d %s", isVu && value >= 0.0f ? '+' : '-', tenths / 10, tenths % 10, isVu ? "VU" : "dB");
+    }
     display.setControlText2(label[7], tapeVal[7]);
     display.refreshControl(label[7]);
 }
@@ -413,6 +426,7 @@ void cMasterParams::showTapeScreen()
             display.refreshControl(control);
         }
         needle = 0.0f;
+        engine.getMixerAndFx()->getCompressor()->setMeter(panelData.meter);
         showReduction(true);
     }
     else

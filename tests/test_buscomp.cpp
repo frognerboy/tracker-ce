@@ -326,9 +326,9 @@ int main()
     {
         // A step: 99 % after 300 ms, and 1 to 1.5 % too far, up and down (ANSI C16.5)
         BusCompressor c;
-        for (double to : { 20.0, 0.0 })
+        for (double to : { 1.0, 0.0 })
         {
-            const double from = 20.0 - to;
+            const double from = 1.0 - to;
             double far = 0, arrived = -1;
             for (int b = 0; b < 700; b++)
             {
@@ -359,9 +359,33 @@ int main()
                     if (abs(before[n]) > 300)
                         sum -= dB((double)l[n] / before[n]), count++;
             }
-            printf("  %d dB in: the needle %.2f, measured %.2f\n", level, d.getNeedle(), sum / count);
-            CHECK(fabs(d.getNeedle() - sum / count) < 0.05);
+            printf("  %d dB in: the needle %.2f, measured %.2f\n", level, 20 * d.getNeedle(), sum / count);
+            CHECK(fabs(20 * d.getNeedle() - sum / count) < 0.05);
         }
+        // As a VU meter: 0 for a tone of -14 dB, before and after
+        for (int meter : { BusCompressor::kInputMeter, BusCompressor::kOutputMeter })
+            for (int level : { -24, -14, -11, 20 })
+            {
+                BusCompressor d;
+                Settings s = make(2, 3, 1, 0);
+                s.makeUp = 12; // +6 dB
+                d.set(s);
+                d.restart();
+                d.setMeter(meter);
+                for (int b = 0; b < 1000; b++)
+                {
+                    int32_t l[kBlock], r[kBlock];
+                    for (int n = 0; n < kBlock; n++)
+                        l[n] = r[n] = lround(32768 * pow(10, level / 20.0) * sin(2 * M_PI * 1000 * (b * kBlock + n) / kRate));
+                    d.process(l, r);
+                }
+                const double vu = 20 * log10(d.getNeedle()) + 3, wanted = level + 14 + (meter == BusCompressor::kOutputMeter ? 6 : 0);
+                printf("  meter %d, %d dB in: %.2f VU\n", meter, level, vu);
+                CHECK(wanted > 5 ? vu > 5 && vu < 5.5 : fabs(vu - wanted) < 0.1);
+                for (int b = 0; b < 1000; b++)
+                    d.rest();
+                CHECK(fabs(d.getNeedle()) < 1e-3);
+            }
     }
 
     printf("Make-up and Mix\n");

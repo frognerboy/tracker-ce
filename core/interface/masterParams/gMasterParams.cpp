@@ -1,3 +1,4 @@
+#include "mtAudioEngine.h"
 #include "ampLogarythmicValues.h"
 #include "mtMasterEnhancer.h"
 #ifdef FEATURE_SYNTH
@@ -1073,6 +1074,7 @@ void cMasterParams::resizeToDefaultConfig()
 
 void cMasterParams::resizeBarControl(displayMode val)
 {
+    engine.getMixerAndFx()->getCompressor()->setMeter(BusCompressor::kReductionMeter); // the cheapest
     for (hControl control : { knobPanel, meterNeedle }) // showTapeScreen() shows them
     {
         display.setControlHide(control);

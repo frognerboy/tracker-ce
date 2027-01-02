@@ -645,6 +645,10 @@ static void functLeft()
             MP->selectedPlaceEqualizer--;
         MP->refreshEqualizerFrame();
     }
+    else if (MP->isPanelScreen() && MP->buttons->isButtonPressed(interfaceButtonShift))
+    {
+        MP->changeMeter(-1);
+    }
     else if (MP->tapeScreen)
     {
         MP->moveTapeColumn(-1);
@@ -713,6 +717,10 @@ static void functRight()
         if (MP->selectedPlaceEqualizer < MP->frameData.placesCount - 1)
             MP->selectedPlaceEqualizer++;
         MP->refreshEqualizerFrame();
+    }
+    else if (MP->isPanelScreen() && MP->buttons->isButtonPressed(interfaceButtonShift))
+    {
+        MP->changeMeter(1);
     }
     else if (MP->tapeScreen)
     {

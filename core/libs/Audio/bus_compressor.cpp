@@ -223,15 +223,25 @@ float BusCompressor::getReduction() const
     return average * (float)kDecibels;
 }
 
-float BusCompressor::getNeedle() const
+// It rectifies, and its own weight makes the average. Only while the screen shows it
+void BusCompressor::measure(const int32_t* left, const int32_t* right)
 {
-    return needle * (float)kDecibels;
+    // Of the average of a tone (2 / pi of its peak) at -14 dB full scale, and +3 dB to the end
+    constexpr float kEnd = 32768.0f * 0.1995262f * 0.6366198f * 1.4125375f;
+    int32_t sum = 0;
+    const int32_t* const end = left + AUDIO_BLOCK_SAMPLES;
+    do
+    {
+        sum += (abs(*left) + abs(*right++)) >> 4; // room for 24 dB over full scale
+    } while (++left < end);
+    moveNeedle(sum * (16.0f / (2 * AUDIO_BLOCK_SAMPLES) / kEnd));
 }
 
-AUDIO_CORE_RAM void BusCompressor::moveNeedle(float volts)
+AUDIO_CORE_RAM void BusCompressor::moveNeedle(float to)
 {
-    average = volts;
-    needleSpeed += kNeedleTurn * (kNeedleTurn * (volts - needle) - 2.0f * kNeedleDamping * needleSpeed);
+    constexpr float kStop = 1.3f; // what it is turned with has an end as well
+    to = to < kStop ? to : kStop;
+    needleSpeed += kNeedleTurn * (kNeedleTurn * (to - needle) - 2.0f * kNeedleDamping * needleSpeed);
     needle = needle + needleSpeed;
 }
 
@@ -246,7 +256,8 @@ AUDIO_CORE_RAM void BusCompressor::rest()
     volts2 *= goal.rest2;
     gain = halve(kOctaves * (volts1 + volts2));
     audioGain = gain;
-    moveNeedle(volts1 + volts2);
+    average = volts1 + volts2;
+    moveNeedle(meter == kReductionMeter ? average * (float)(kDecibels / kMostDecibels) : 0.0f);
     low[0] = low[1] = 0.0f;
     previous[0] = previous[1] = offset[0] = offset[1] = 0.0f;
     level = goal.level;
@@ -361,7 +372,7 @@ __attribute__((always_inline)) inline void BusCompressor::compress(const Goal& g
     audioGain = out;
     low[0] = lowLeft;
     low[1] = lowRight;
-    moveNeedle(sum * (1.0f / AUDIO_BLOCK_SAMPLES));
+    average = sum * (1.0f / AUDIO_BLOCK_SAMPLES);
     level = levelNow;
     dry = dryNow;
     wet = wetNow;
@@ -433,6 +444,11 @@ AUDIO_CORE_RAM void BusCompressor::process(int32_t* left, int32_t* right)
         wet = isAtOnce ? goal.wet : 0.0f;
     }
 
+    const uint8_t shown = meter;
+    if (shown == kInputMeter)
+    {
+        measure(left, right);
+    }
     addColour(goal, left, right);
     if (goal.pole != 0.0f)
     {
@@ -442,6 +458,14 @@ AUDIO_CORE_RAM void BusCompressor::process(int32_t* left, int32_t* right)
     {
         low[0] = low[1] = 0.0f;
         goal.isAuto ? compress<false, true>(goal, left, right) : compress<false, false>(goal, left, right);
+    }
+    if (shown == kOutputMeter)
+    {
+        measure(left, right);
+    }
+    else if (shown == kReductionMeter)
+    {
+        moveNeedle(average * (float)(kDecibels / kMostDecibels));
     }
     if (fabsf(goal.dry - dry) < 1e-5f && fabsf(goal.wet - wet) < 1e-5f)
     {

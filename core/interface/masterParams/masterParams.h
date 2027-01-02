@@ -5,6 +5,7 @@
 #include "mtKeyboardManager.h"
 
 #include "mtStructs.h"
+#include "bus_compressor.h"
 
 #undef MAX_SELECT_NODES
 #define MAX_SELECT_NODES 7
@@ -146,8 +147,9 @@ class cMasterParams : public ModuleBase
     void showReduction(bool isAlways);
     bool isPanelScreen() const { return tapeScreen == kCompressorScreen || tapeScreen == kCompressorMoreScreen; }
     hControl knobPanel, meterNeedle;
-    strKnobPanelData panelData = {};
-    float needle = 0.0f; // dB
+    strKnobPanelData panelData = { 0, BusCompressor::kReductionMeter };
+    float needle = 0.0f; // 1 at the end of the scale
+    void changeMeter(int direction); // input, reduction, output
     int shownNeedle = 0;
     int shownReduction; // tenths
     void showTapeTitle();

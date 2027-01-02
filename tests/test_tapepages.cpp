@@ -98,6 +98,8 @@ static Control& bar(int i) { return controls[masterParams.barControl[i]]; }
 static int frame() { return controls[masterParams.frameControl].value; }
 
 static void turn(int by) { wheel(by); }
+static bool isDown[256];
+bool Buttons::isButtonPressed(int n) { return isDown[n]; }
 
 int main()
 {
@@ -397,12 +399,31 @@ int main()
         // The meter
         const auto needle = [&] { return controls[m.meterNeedle].value; };
         compressor.goals[compressor.current].isOn = true;
-        compressor.needle = 7.4f;
+        compressor.needle = 0.16f;
         m.showReduction(false);
-        CHECK(label(7).text2 == "-3.2 dB" && needle() == 320);
+        CHECK(label(7).text2 == "-3.2 dB" && needle() == 160 && panel.meter == 1 && compressor.meter == 1);
+        isDown[interfaceButtonShift] = true;
+        press(interfaceButtonRight);
+        press(interfaceButtonRight); // the end
+        compressor.needle = 0.7943f;
+        m.showReduction(false);
+        CHECK(panel.meter == 2 && compressor.meter == 2 && label(7).text2 == "+1.0 VU" && frame() == 4);
+        press(interfaceButtonLeft);
+        press(interfaceButtonLeft);
+        press(interfaceButtonLeft);
+        compressor.needle = 0.5f;
+        m.showReduction(false);
+        CHECK(panel.meter == 0 && compressor.meter == 0 && label(7).text2 == "-3.0 VU");
+        compressor.needle = 0.01f;
+        m.showReduction(false);
+        CHECK(label(7).text2 == "- VU");
+        press(interfaceButtonRight);
+        isDown[interfaceButtonShift] = false;
+        compressor.needle = 0.16f;
+        m.showReduction(false);
         compressor.goals[compressor.current].isOn = false; // it falls back
         m.showReduction(false);
-        CHECK(label(7).text2 == "-2.4 dB" && needle() < 250);
+        CHECK(label(7).text2 == "-2.4 dB" && needle() == 120);
         for (int i = 0; i < 40; i++)
             m.showReduction(false);
         CHECK(label(7).text2 == "-0.0 dB" && needle() == 0);

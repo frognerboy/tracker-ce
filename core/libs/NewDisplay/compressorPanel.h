@@ -5,7 +5,7 @@
 
 // A row of round knobs, one above each of the screen buttons, and the meter above them. They are drawn with
 // the lines and points of the display chip, so there are no pictures to keep. The needle is a control of its
-// own: only that one is built again while it moves.
+// own: only that one is built again while it moves. All colours are those of the theme.
 struct strKnobPanelData
 {
     static constexpr int kMaxKnobs = 7;
@@ -15,7 +15,8 @@ struct strKnobPanelData
         const char* marks; // around it, with a | between them; they are spread evenly
     };
     uint8_t count;
-    bool isLit; // the lamp: it is on
+    uint8_t meter; // BusCompressor::Meter
+    bool isLit;    // the lamp: it is on
     Knob knobs[kMaxKnobs];
 };
 
@@ -46,11 +47,11 @@ class cKnobPanel : public cPanelControl
     const strKnobPanelData* const data;
 };
 
-// Its value: the decibels it shows, in hundredths
+// Its value: where it is, kEnd at the end of the scale
 class cMeterNeedle : public cPanelControl
 {
   public:
-    static constexpr int kMostDecibels = 20;
+    static constexpr int kEnd = 1000;
     using cPanelControl::cPanelControl;
     void update() override;
 };
