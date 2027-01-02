@@ -95,6 +95,8 @@ class cGlobalFileBrowser : public ModuleBase
     void handleActionButtonRelease(uint8_t button);
     void handleKeyboardButtonPress(uint8_t button);
     void handleDeleteRequest();
+    void changeOrder(); // of projects: by name, or the newest first
+    void goToFirstItem();
     void handlePadInput(uint8_t pad, uint8_t state, int16_t velo);
 
     void startFilePreview();

@@ -50,6 +50,7 @@ const char* const filterModeFunctLabels[filterModeCount] = {
     "Low-pass",
     "High-pass",
     "Band-pass",
+    "LP 24 dB",
 };
 
 const char* const ccNameLabels[ccNumbersCount] = {
@@ -84,11 +85,12 @@ const char* const envelopesLabels[autoDestCount] = {
 
 const char* const envStateLabels[5] = { "Off", "Envelope", "LFO", "WT Env", "WT LFO" };
 
-const char* const lfoShapeLabels[lfoShapeCount] = { "Rev Saw",
+const char* const lfoShapeLabels[lfoShapePitchCount] = { "Rev Saw",
                                                     "Saw",
                                                     "Triangle",
                                                     "Square",
-                                                    "Random" };
+                                                    "Random",
+                                                    "Drift" };
 
 const char* const lfoSpeedLabels[ENVELOPE_SPEED_OTHER_COUNT] = {
     "128 steps", "96 steps",  "64 steps",  "48 steps",  "32 steps", "24 steps",
@@ -96,6 +98,14 @@ const char* const lfoSpeedLabels[ENVELOPE_SPEED_OTHER_COUNT] = {
     "2 steps",   "3/2 step",  "1 step",    "3/4 step",  "1/2 step", "3/8 step",
     "1/3 step",  "1/4 step",  "3/16 step", "1/6 step",  "1/8 step", "1/12 step",
     "1/16 step", "1/24 step", "1/32 step", "1/48 step", "1/64 step"
+};
+
+// As freeLfoRatesHz
+const char* const lfoFreeSpeedLabels[ENVELOPE_SPEED_OTHER_COUNT] = {
+    "0.05 Hz", "0.07 Hz", "0.1 Hz", "0.15 Hz", "0.2 Hz", "0.3 Hz", "0.4 Hz", "0.5 Hz",
+    "0.6 Hz",  "0.7 Hz",  "0.8 Hz", "1 Hz",    "1.2 Hz", "1.5 Hz", "2 Hz",   "2.5 Hz",
+    "3 Hz",    "3.5 Hz",  "4 Hz",   "4.5 Hz",  "5 Hz",   "5.5 Hz", "6 Hz",   "7 Hz",
+    "8 Hz",    "10 Hz",   "12 Hz",  "15 Hz",   "20 Hz"
 };
 
 const char* const instrSynthNoteText = "Note: To use MIDI Mapping, the sequence must be stopped.";
@@ -352,7 +362,7 @@ void cInstrumentEditor::showTitleBar()
         case mtInstEditModeParams:
             if (isEffectsWindow)
             {
-                label = "Instrument Effects";
+                label = isRandomPage ? "Random per Note" : "Instrument Effects";
             }
             else
             {
@@ -547,11 +557,16 @@ void cInstrumentEditor::showInstrumentEnv()
         }
         else
         {
-            list4Data.data = (char**)lfoSpeedLabels;
+            list4Data.data = editorInstrument->lfo[envSlot].isFreeSpeed()
+                               ? (char**)lfoFreeSpeedLabels
+                               : (char**)lfoSpeedLabels;
             list4Data.length = ENVELOPE_SPEED_OTHER_COUNT;
         }
         list4Data.start = curSpeed;
         display.setControlData(list4Control, &list4Data);
+
+        list3Data.length = list3Data.linesCount = getLfoShapesCount(envSlot);
+        display.setControlData(list3Control, &list3Data);
 
         showLfoShape();
         showLfoSpeed();
@@ -560,10 +575,22 @@ void cInstrumentEditor::showInstrumentEnv()
         display.setControlShow(list3Control);
         display.setControlShow(list4Control);
 
-        display.setControlPosition(blankSpaceCover[0], (800 / 8) * 6 + 1, -1);
-        display.setControlSize(blankSpaceCover[0], 800 / 4 - 3, 394);
-        display.setControlShow(blankSpaceCover[0]);
-        display.refreshControl(blankSpaceCover[0]);
+        if (hasPitchLfoOptions())
+        {
+            display.setControlText(label[6], "Range");
+            display.setControlText(label[7], "Free");
+            display.setControlShow(barControl[6]);
+            display.setControlShow(barControl[7]);
+            showLfoPitchRange();
+            showLfoFreeSpeed();
+        }
+        else
+        {
+            display.setControlPosition(blankSpaceCover[0], (800 / 8) * 6 + 1, -1);
+            display.setControlSize(blankSpaceCover[0], 800 / 4 - 3, 394);
+            display.setControlShow(blankSpaceCover[0]);
+            display.refreshControl(blankSpaceCover[0]);
+        }
     }
     else if (curLoop == 2) // WT Env
     {
@@ -677,7 +704,7 @@ void cInstrumentEditor::showEffectScreen()
 {
     showTitleBar();
     showSendScreenFrame();
-    frameData.placesCount = 4;
+    frameData.placesCount = isRandomPage ? strInstrument::kNoteRandomCount : 4;
 
     for (uint8_t i = 0; i < 8; i++)
     {
@@ -705,11 +732,18 @@ void cInstrumentEditor::showEffectScreen()
     display.setControlStyle(barControl[3],
                             (controlStyleShow | controlStyleValue_0_100 | controlStyleBackground) |
                               shadow | gradient);
+    display.setControlStyle(barControl[4],
+                            (controlStyleShow | controlStyleValue_0_100 | controlStyleBackground) |
+                              shadow | gradient);
 
     display.setControlShow(barControl[0]);
     display.setControlShow(barControl[1]);
     display.setControlShow(barControl[2]);
     display.setControlShow(barControl[3]);
+    if (isRandomPage)
+        display.setControlShow(barControl[4]);
+    else
+        display.setControlHide(barControl[4]);
     display.setControlHide(filterModeListControl);
     display.setControlHide(barControl[5]);
     display.setControlHide(barControl[6]);
@@ -718,11 +752,10 @@ void cInstrumentEditor::showEffectScreen()
     display.setControlText(label[1], "Bit depth");
     display.setControlText(label[2], "Reverb send");
     display.setControlText(label[3], "Delay send");
-    display.setControlText(label[4], "Instrument");
-    display.setControlText2(label[4], "MIDI Mapping");
-
-    display.setControlText(label[5], "");
-    display.setControlText2(label[5], "");
+    display.setControlText(label[4], "Random");
+    display.setControlText2(label[4], "Per Note");
+    display.setControlText(label[5], "Instrument");
+    display.setControlText2(label[5], "MIDI Mapping");
     display.setControlText(label[6], "Save .pti");
     display.setControlText2(label[6], "");
     display.setControlText(label[7], "Back");
@@ -732,10 +765,27 @@ void cInstrumentEditor::showEffectScreen()
     labelDataMore.dotIndicator.current = 1;
     display.setControlData(label[7], &labelDataMore);
 
-    showParamsDelaySend();
-    showParamsReverbSend();
-    showParamsOverdrive();
-    showParamsBitDepth();
+    if (isRandomPage)
+    {
+        static const char* const kNames[] = { "Tune", "Position", "Cutoff", "Panning", "Volume" };
+        for (int i = 0; i < strInstrument::kNoteRandomCount; i++)
+        {
+            display.setControlText(label[i], kNames[i]);
+            showNoteRandom(i);
+        }
+        for (int i = strInstrument::kNoteRandomCount; i < 7; i++)
+        {
+            display.setControlText(label[i], "");
+            display.setControlText2(label[i], "");
+        }
+    }
+    else
+    {
+        showParamsDelaySend();
+        showParamsReverbSend();
+        showParamsOverdrive();
+        showParamsBitDepth();
+    }
 
     display.setRemoveControlStyle(label[1], controlStyleShowBitmap);
     display.setRemoveControlStyle(label[6], controlStyleShowBitmap);
@@ -756,9 +806,12 @@ void cInstrumentEditor::showEffectScreen()
         display.refreshControl(barControl[i]);
     }
 
-    display.setControlStyle2(label[4],
-                             controlStyleCenterX | controlStyleCenterY | controlStyleFont3);
-    display.setControlColors(label[4], display.getTheme().activeButtonLabelsColors);
+    for (int i = 4; i < 6 && !isRandomPage; i++)
+    {
+        display.setControlStyle2(label[i],
+                                 controlStyleCenterX | controlStyleCenterY | controlStyleFont3);
+        display.setControlColors(label[i], display.getTheme().activeButtonLabelsColors);
+    }
 
     const bool canSavePti = (editorInstrument != nullptr && editorInstrument->isActive &&
                              editorInstrument->sample.length > 0);
@@ -776,8 +829,9 @@ void cInstrumentEditor::showEffectScreen()
     display.setControlHide(modelListControl);
     display.setControlHide(imgGridControl);
 
-    display.setControlPosition(blankSpaceCover[0], (800 / 8) * 4 + 1, -1);
-    display.setControlSize(blankSpaceCover[0], (800 / 8) * 4 - 3, 394);
+    display.setControlPosition(blankSpaceCover[0], (800 / 8) * frameData.placesCount + 1, -1);
+    display.setControlSize(
+      blankSpaceCover[0], (800 / 8) * (8 - frameData.placesCount) - 3, 394);
     display.setControlShow(blankSpaceCover[0]);
     display.refreshControl(blankSpaceCover[0]);
 
@@ -786,7 +840,7 @@ void cInstrumentEditor::showEffectScreen()
 
 void cInstrumentEditor::showSendScreenFrame()
 {
-    if (selectedPlaceSends > 3)
+    if (selectedPlaceSends >= (isRandomPage ? strInstrument::kNoteRandomCount : 4))
         return;
 
     display.setControlValue(frameControl, selectedPlaceSends);
@@ -1288,7 +1342,7 @@ void cInstrumentEditor::showWtWarpY()
 void cInstrumentEditor::showWtSustain()
 {
     const uint8_t envSlot = automationDestToEnvSlot(selectedEnvelope);
-    uint8_t sust = editorInstrument->lfo[envSlot].wtSust;
+    uint8_t sust = editorInstrument->lfo[envSlot].getSustainPoint();
     if (sust == 0)
         sprintf(labelText[6], "Off");
     else
@@ -1459,7 +1513,7 @@ void cInstrumentEditor::showLfoShape()
 {
     const uint8_t envSlot = automationDestToEnvSlot(selectedEnvelope);
     uint8_t shape = editorInstrument->lfo[envSlot].shape;
-    if (shape >= lfoShapeCount)
+    if (shape >= getLfoShapesCount(envSlot))
     {
         shape = 0;
         editorInstrument->lfo[envSlot].shape = 0;
@@ -1488,12 +1542,52 @@ void cInstrumentEditor::showLfoSpeed()
     {
         selectedLabel = 0;
     }
-    display.setControlText2(label[4], lfoSpeedLabels[selectedLabel]);
+    const bool isFree = editorInstrument->envelope[envSlot].loop == 1 &&
+                        editorInstrument->lfo[envSlot].isFreeSpeed();
+    display.setControlText2(label[4],
+                            isFree ? lfoFreeSpeedLabels[selectedLabel]
+                                   : lfoSpeedLabels[selectedLabel]);
     display.refreshControl(label[4]);
 
     display.setControlValue(list4Control, speed);
     display.refreshControl(list4Control);
 }
+// Only the pitch LFO has these, and only the plain one: WT LFO uses the columns for its shape.
+bool cInstrumentEditor::hasPitchLfoOptions() const
+{
+    const uint8_t envSlot = automationDestToEnvSlot(selectedEnvelope);
+    return envSlot == envFinetune && editorInstrument->isAutomationDestEnabled(selectedEnvelope) &&
+           editorInstrument->envelope[envSlot].loop == 1;
+}
+
+int cInstrumentEditor::getLastAutomationPlace() const
+{
+    const uint8_t envSlot = automationDestToEnvSlot(selectedEnvelope);
+    return editorInstrument->envelope[envSlot].loop == 1 && !hasPitchLfoOptions() ? 4 : 6;
+}
+
+void cInstrumentEditor::showLfoPitchRange()
+{
+    const uint8_t range = editorInstrument->lfo[envFinetune].getPitchRange();
+    snprintf(labelText[6], sizeof(labelText[6]), "%d semi", range);
+    display.setControlText2(label[6], labelText[6]);
+    display.refreshControl(label[6]);
+    display.setControlValue(barControl[6],
+                            range * 100 / strInstrument::strEnvBasedLfo::kMaxPitchRange);
+    display.refreshControl(barControl[6]);
+}
+
+void cInstrumentEditor::showLfoFreeSpeed()
+{
+    // Off: the tempo. Speed: in Hz, and a note starts it again. Run: a note does not.
+    static const char* const kNames[] = { "Off", "Speed", "Run" };
+    const int free = editorInstrument->lfo[envFinetune].getFree();
+    display.setControlText2(label[7], kNames[free]);
+    display.refreshControl(label[7]);
+    display.setControlValue(barControl[7], free * 50);
+    display.refreshControl(barControl[7]);
+}
+
 void cInstrumentEditor::showLfoAmount()
 {
     const uint8_t envSlot = automationDestToEnvSlot(selectedEnvelope);
@@ -1630,6 +1724,8 @@ void cInstrumentEditor::showFilterType()
             filterModeListPos = 1;
         else if (editorInstrument->filterType == highPass)
             filterModeListPos = 2;
+        else if (editorInstrument->filterType == lowPass24)
+            filterModeListPos = 4;
         else
             filterModeListPos = 3;
     }
@@ -1706,6 +1802,9 @@ void cInstrumentEditor::showFilterResonance()
 
 void cInstrumentEditor::showParamsDelaySend()
 {
+    if (isRandomPage)
+        return;
+
     float sendInDecybels = calcInstrumentSendsDecybelValue(editorInstrument->delaySend);
 
     sprintf(labelText[3], "%0.02f dB", sendInDecybels);
@@ -1717,8 +1816,27 @@ void cInstrumentEditor::showParamsDelaySend()
     display.refreshControl(barControl[3]);
 }
 
+void cInstrumentEditor::showNoteRandom(int what)
+{
+    const int most = editorInstrument->getNoteRandom(what);
+    const char* const format = what == strInstrument::kRandomTune     ? "+-%d ct"
+                               : what == strInstrument::kRandomVolume ? "-%d%%"
+                                                                      : "+-%d%%";
+    snprintf(labelText[what], sizeof(labelText[what]), most != 0 ? format : "Off", most);
+    display.setControlText2(label[what], labelText[what]);
+    display.refreshControl(label[what]);
+
+    display.setControlValue(barControl[what],
+                            editorInstrument->getNoteRandomStep(what) * 100 /
+                              (strInstrument::kNoteRandomSteps - 1));
+    display.refreshControl(barControl[what]);
+}
+
 void cInstrumentEditor::showParamsReverbSend()
 {
+    if (isRandomPage)
+        return;
+
     float sendInDecybels = calcInstrumentSendsDecybelValue(editorInstrument->reverbSend);
 
     sprintf(labelText[2], "%0.02f dB", sendInDecybels);
@@ -1732,6 +1850,9 @@ void cInstrumentEditor::showParamsReverbSend()
 
 void cInstrumentEditor::showParamsOverdrive()
 {
+    if (isRandomPage)
+        return;
+
     sprintf(labelText[0], "%d", editorInstrument->overdrive);
     display.setControlText2(label[0], labelText[0]);
     display.refreshControl(label[0]);
@@ -1741,6 +1862,9 @@ void cInstrumentEditor::showParamsOverdrive()
 }
 void cInstrumentEditor::showParamsBitDepth()
 {
+    if (isRandomPage)
+        return;
+
     sprintf(labelText[1], "%d", editorInstrument->bitDepth);
     display.setControlText2(label[1], labelText[1]);
     display.refreshControl(label[1]);

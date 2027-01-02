@@ -231,6 +231,9 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
     AudioPlayMemory::enableSnapToZero((bool)mtProject.values.isSnapToZeroEnabled);
 
     setSaturationType((SaturationType)mtProject.values.saturationType);
+    refreshTape();
+    refreshConsole();
+    refreshCompressor();
 
     codec->setMasterVolume(mtConfig.audioCodecConfig.volume / 100.0f);
     setPreviewVolume(mtConfig.general.previewVolume);
@@ -291,7 +294,8 @@ AUDIO_CORE_RAM void audioEngine::update()
             currentTempo = currentAveTempo;
         }
 
-        if (abs(currentTempo - lastDelayRefreshTempo) > 1.0f)
+        // 1 BPM is a large step at slow tempos.
+        if (abs(currentTempo - lastDelayRefreshTempo) > std::min(1.0f, currentTempo * 0.02f))
         {
             lastDelayRefreshTempo = currentTempo;
             setDelayParams(mtProject.values.delayParams);
@@ -991,6 +995,18 @@ void audioEngine::setDelayTime(uint16_t value)
     delay->setTime(value);
 }
 
+// Lets an instrument be heard with another equaliser than its own, or with its own again.
+void audioEngine::setEqAudition(bool isOn, uint8_t instrument, const SoundEqParams& params, float gain)
+{
+    AudioNoInterrupts();
+    eqAudition = { isOn, instrument, params, gain };
+    AudioInterrupts();
+    for (int i = 0; i < kVoices; i++)
+    {
+        instrumentPlayer[i].setRefreshBit(SOUND_EQ_MASK);
+    }
+}
+
 int audioEngine::getDelayTime()
 {
     return delay->getTime();
@@ -1553,6 +1569,81 @@ void audioEngine::setSnapToZeroEnable(bool enabled)
     AudioPlayMemory::enableSnapToZero(enabled);
 }
 
+void audioEngine::refreshTape()
+{
+    const auto value = [](TapeParameter parameter) { return mtProject.values.getTape(parameter); };
+
+    Tape::Settings tape;
+    tape.type = value(kTapeType);
+    tape.loBias = value(kTapeLoBias);
+    tape.hiBias = value(kTapeHiBias);
+    tape.low = value(kTapeLow);
+    tape.high = value(kTapeHigh);
+    tape.isPre = value(kTapeIsPre);
+    tape.isLinked = !value(kTapeIsFree);
+    tape.drive = value(kTapeDrive);
+    tape.speed = value(kTapeSpeed);
+    tape.bump = value(kTapeBump);
+    tape.tone = value(kTapeTone);
+    tape.mix = value(kTapeMix);
+    tape.output = value(kTapeOutput);
+    tape.hiss = value(kTapeHiss);
+    Tape::set(tape);
+
+    TapeTransport::Wobble wobble;
+    wobble.amount = value(kTapeWobble);
+    wobble.wow = value(kTapeWow);
+    wobble.wowSpeed = value(kTapeWowSpeed);
+    wobble.flutter = value(kTapeFlutter);
+    wobble.drift = value(kTapeDrift);
+    TapeTransport::setWobble(wobble);
+}
+
+void audioEngine::refreshConsole(bool isExact)
+{
+    const auto value = [](int parameter)
+    { return mtProject.values.getTape((TapeParameter)parameter); };
+
+    ConsoleEq::Settings settings;
+    settings.type = value(kConsoleType);
+    settings.colour = value(kConsoleColour);
+    settings.output = value(kConsoleOutput);
+    settings.isMidSide = value(kConsoleSplit) == kConsoleMidSide;
+    settings.isExact = isExact;
+    int first = kConsoleChannel;
+    for (ConsoleEq::Channel& channel : settings.channel)
+    {
+        channel.lowCut = value(first + kConsoleLowCut);
+        channel.low = value(first + kConsoleLow);
+        channel.mid = value(first + kConsoleMid);
+        channel.mid2 = value(first + kConsoleMid2);
+        channel.high = value(first + kConsoleHigh);
+        channel.drive = value(first + kConsoleDrive);
+        channel.lowFreq = value(first + kConsoleLowFreq);
+        channel.midFreq = value(first + kConsoleMidFreq);
+        channel.mid2Freq = value(first + kConsoleMid2Freq);
+        channel.highFreq = value(first + kConsoleHighFreq);
+        first = kConsoleSide;
+    }
+    getMixerAndFx()->getConsole()->set(settings);
+}
+
+void audioEngine::refreshCompressor()
+{
+    const auto value = [](TapeParameter parameter) { return mtProject.values.getTape(parameter); };
+
+    BusCompressor::Settings settings;
+    settings.ratio = value(kCompRatio);
+    settings.attack = value(kCompAttack);
+    settings.release = value(kCompRelease);
+    settings.threshold = value(kCompThreshold);
+    settings.makeUp = value(kCompMakeUp);
+    settings.lowCut = value(kCompLowCut);
+    settings.mix = value(kCompMix);
+    settings.colour = value(kCompColour);
+    getMixerAndFx()->getCompressor()->set(settings);
+}
+
 void audioEngine::setSaturationType(SaturationType type)
 {
     getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kLeft)->setSaturationType(type);
@@ -1641,6 +1732,7 @@ playerEngine::playerEngine()
       audioVoice.getEnvelopeGenerator(AudioVoice::EnvelopeGeneratorType::kGranularPosition);
     envelopePtr[envFinetune] =
       audioVoice.getEnvelopeGenerator(AudioVoice::EnvelopeGeneratorType::kFinetune);
+    pitchLfo.begin(nChannel);
 
     for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
     {
@@ -1665,7 +1757,7 @@ AUDIO_CORE_RAM void playerEngine ::modGlide(uint16_t value)
     }
 }
 
-AUDIO_CORE_RAM void playerEngine ::modFineTune(int8_t value)
+AUDIO_CORE_RAM void playerEngine ::modFineTune(int16_t value)
 {
     for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
     {
@@ -1675,6 +1767,7 @@ AUDIO_CORE_RAM void playerEngine ::modFineTune(int8_t value)
 
 AUDIO_CORE_RAM void playerEngine ::modPanning(int16_t value)
 {
+    value = clamp<int>(value + noteRandom.panning, PANNING_MIN, PANNING_MAX);
     float gainR = 0, gainL = 0;
     if (value < 50)
     {
@@ -1725,6 +1818,10 @@ AUDIO_CORE_RAM void playerEngine ::modLP2(uint16_t value)
 
 AUDIO_CORE_RAM void playerEngine ::modCutoff(float value)
 {
+    if (noteRandom.cutoff != 0.0f)
+    {
+        value = clamp<float>(value + noteRandom.cutoff, 0.0f, 1.0f);
+    }
     for (int channel = 0; channel < (int)filterPtr.size(); channel++)
     {
         filterPtr[channel]->setCutoff(value);
@@ -1746,6 +1843,24 @@ AUDIO_CORE_RAM void playerEngine ::modOverdrive(uint8_t value)
     {
         filterPtr[channel]->setOverdriveAmount(value);
     }
+}
+
+AUDIO_CORE_RAM void playerEngine::modSoundEq(bool isNewNote)
+{
+    const audioEngine::EqAudition& audition = engine.eqAudition;
+    const bool isOther = audition.isOn && audition.instrument == currentInstrument_idx;
+    const SoundEqParams params =
+      isOther ? audition.params : mtProject.instrument[currentInstrument_idx].getSoundEq();
+    for (int channel = 0; channel < (int)ampPtr.size(); channel++)
+    {
+        ampPtr[channel]->getEq().set(params, isNewNote, isOther ? audition.gain : 1.0f);
+    }
+}
+
+const SoundEq* playerEngine::getEqOf(uint8_t instrument)
+{
+    return currentInstrument_idx == instrument && playMemPtr[0]->isPlaying() ? &ampPtr[0]->getEq()
+                                                                             : nullptr;
 }
 
 AUDIO_CORE_RAM void playerEngine ::modBitDepth(uint8_t value)
@@ -2061,7 +2176,7 @@ uint8_t playerEngine ::noteOnWithoutInstrument(std::vector<int16_t*> addr,
                                                uint8_t note,
                                                int8_t velocity)
 {
-
+    noteRandom = {};
     initEnvelopesParameters(envAmp, (envelopeGenerator::strEnv*)&passEnvelope);
 
     if (refreshRegister & VOLUME_MASK)
@@ -2090,6 +2205,10 @@ uint8_t playerEngine ::noteOnWithoutInstrument(std::vector<int16_t*> addr,
     modReverbSend(AMP_MUTED);
     modBitDepth(BIT_DEPTH_MAX);
     modOverdrive(OVERDRIVE_DISABLED);
+    for (VoiceAmplifier* amplifier : ampPtr)
+    {
+        amplifier->getEq().set({}, true);
+    }
 
     engine.setLimiterAttack(300);
     engine.setLimiterRelease(10);
@@ -2323,6 +2442,16 @@ void audioEngine::resetLimiter()
     output.getLimiterSidechainMux(AudioOutput::OutputChannels::kRight)->setEnabled(scEnabled);
 }
 
+bool audioEngine::isDelaySendMuted(uint8_t channel) const
+{
+    return instrumentPlayer[channel].onlyDelayMuteState != 0;
+}
+
+bool audioEngine::isReverbSendMuted(uint8_t channel) const
+{
+    return instrumentPlayer[channel].onlyReverbMuteState != 0;
+}
+
 void audioEngine::muteDelaySend(uint8_t channel, uint8_t state)
 {
     if (channel >= 8)
@@ -2532,6 +2661,11 @@ void playerEngine::calcLfoBasedEnvelope(envelopeGenerator::strEnv* env,
     float periodTime =
       (1000 / lfoFrequency) * (isAmp ? tempoSyncRatesAmp[rate] : tempoSyncRatesOthers[rate]);
 
+    if (loopMode == 1 && lfo->isFreeSpeed())
+    {
+        periodTime = 1000 / freeLfoRatesHz[rate];
+    }
+
     if (loopMode == 3)
     {
         env->attack = periodTime;
@@ -2586,6 +2720,7 @@ void playerEngine::calcLfoBasedEnvelope(envelopeGenerator::strEnv* env,
             env->release = periodTime / 2;
             break;
         case lfoShapeRandom:
+        case lfoShapeDrift:
             env->attack = 0;
             env->decay = 0;
             env->delay = 0;

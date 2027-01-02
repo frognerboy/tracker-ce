@@ -18,6 +18,7 @@ class Sgtl5000Impl : public Sgtl5000
     virtual void setEnhanceBassEnabled(bool enabled) override;
     virtual void configureEnhanceBass(EnhanceBassParams* params) override;
     virtual void setEqualizerType(EqualizerType type) override;
+    virtual void configureParametricFilter(int filter, int* coefs) override;
     virtual void configureFiveBandEqualizer(float* values) override;
     virtual void enableSurroundSound(bool enabled) override;
     virtual void configureSurroundSound(SurroundSoundParams* params) override;

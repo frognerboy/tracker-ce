@@ -131,17 +131,27 @@ void cSamplePlayback::initDisplayControls()
     prop.h = 2;
     prop.data = &wtPosition;
     wtPositionCursor = display.createControl<cWtProgress>(&prop);
+
+    createSynthControls();
 }
 
 void cSamplePlayback::showTitleBar()
 {
     titleBar->show(true);
-    titleBar->setTitle("Sample Playback");
+    showPageTitle("Sample Playback");
     titleBar->showCurrentInstrumentOnRightLabel();
 }
 
 void cSamplePlayback::showDefaultScreen()
 {
+    if (isSynthPageOpen())
+    {
+        hideUselessControls();
+        showSynthPage();
+        return;
+    }
+    hideSynthControls();
+    display.setControlSize(label[7], 800 / 8 - 6, 55);
     showTitleBar();
     resizeWaveforms();
     showPlayModeList();
@@ -305,9 +315,10 @@ void cSamplePlayback::showDefaultScreen()
         display.setControlText(label[0], "Preview");
         display.setControlText(label[1], "Position");
         display.setControlText(label[2], "Window");
-        display.setControlText(label[3], "");
-        display.setControlText(label[4], "");
-        display.setControlText(label[5], "");
+        display.setControlText(label[3], "Smooth");
+        display.setControlText(label[4], "Osc 2");
+        display.setControlText(label[5], "Synth");
+        display.setControlText2(label[5], editorInstrument->isSynth() ? "On" : "Off");
 
         display.setControlValue(label[0], 0);
 
@@ -326,6 +337,8 @@ void cSamplePlayback::showDefaultScreen()
 
         showWavetablePosition();
         showWavetableWindowSize();
+        showWaveSmooth();
+        showWaveOsc2();
         refreshSpectrum = 1;
 
         processWavetableCursor(editorInstrument->wavetableCurrentWindow);
@@ -346,6 +359,7 @@ void cSamplePlayback::showDefaultScreen()
 //==============================================================================================================
 void cSamplePlayback::hideUselessControls()
 {
+    hideSynthControls();
     display.setControlHide(pointsControl);
     display.setControlHide(frameControl);
     display.setControlHide(playModeListControl);
@@ -412,6 +426,10 @@ void cSamplePlayback::activateLabelsBorder()
 //==============================================================================================================
 void cSamplePlayback::showWavetablePosition()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     if (refreshWavetablePosition)
         sprintf(wavetablePositionText, "%d", (int)currentEnvelopeWtPos);
     else
@@ -424,6 +442,10 @@ void cSamplePlayback::showWavetablePosition()
 
 void cSamplePlayback::showWavetableWindowSize()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     sprintf(wavetableWindowSizeText, "%d", editorInstrument->sample.wavetable_window_size);
 
     display.setControlText2(label[2], wavetableWindowSizeText);
@@ -431,8 +453,43 @@ void cSamplePlayback::showWavetableWindowSize()
     display.refreshControl(label[2]);
 }
 
+void cSamplePlayback::showWaveSmooth()
+{
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
+    display.setControlText2(label[3], editorInstrument->isWaveSmooth() ? "On" : "Off");
+    display.setControlShow(label[3]);
+    display.refreshControl(label[3]);
+}
+
+void cSamplePlayback::showWaveOsc2()
+{
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
+    const uint8_t value = editorInstrument->getWaveOsc2();
+    switch (value)
+    {
+        case 0: strcpy(waveOsc2Text, "Off"); break;
+        case strInstrument::kWaveOsc2OctaveDown: strcpy(waveOsc2Text, "-1 oct"); break;
+        case strInstrument::kWaveOsc2Fifth: strcpy(waveOsc2Text, "+5th"); break;
+        case strInstrument::kWaveOsc2OctaveUp: strcpy(waveOsc2Text, "+1 oct"); break;
+        default: snprintf(waveOsc2Text, sizeof(waveOsc2Text), "+%d ct", value); break;
+    }
+    display.setControlText2(label[4], waveOsc2Text);
+    display.setControlShow(label[4]);
+    display.refreshControl(label[4]);
+}
+
 void cSamplePlayback::showZoomValue()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     sprintf(zoomTextValue, "%.2f", zoom.zoomValue);
 
     int labelIdx = 5;
@@ -450,6 +507,10 @@ void cSamplePlayback::showZoomValue()
 
 void cSamplePlayback::showPlayModeList()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     playModeList.start = editorInstrument->playMode;
     playModeList.length = playModeCount;
     playModeList.linesCount = 9;
@@ -462,6 +523,10 @@ void cSamplePlayback::showPlayModeList()
 
 void cSamplePlayback::showStartPointValue()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
 
     if (playerEngine::isZeroInPointZone(editorInstrument->startPoint,
                                         editorInstrument->sample.length,
@@ -487,6 +552,10 @@ void cSamplePlayback::showStartPointValue()
 
 void cSamplePlayback::showEndPointValue()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     if (playerEngine::isZeroInPointZone(editorInstrument->endPoint,
                                         editorInstrument->sample.length,
                                         editorInstrument->sample.address))
@@ -510,6 +579,10 @@ void cSamplePlayback::showEndPointValue()
 
 void cSamplePlayback::showLoopPoint1Value()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     if (editorInstrument->playMode == playModeSingleShot)
     {
         return;
@@ -539,6 +612,10 @@ void cSamplePlayback::showLoopPoint1Value()
 
 void cSamplePlayback::showLoopPoint2Value()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     if (editorInstrument->playMode == playModeSingleShot)
     {
         return;
@@ -568,6 +645,10 @@ void cSamplePlayback::showLoopPoint2Value()
 
 void cSamplePlayback::showPreviewValue()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     float playTimeValue =
       playProgressValue * samplePosToTime(editorInstrument->sample.length) / MAX_16BIT;
     float localEndPoint =
@@ -584,6 +665,10 @@ void cSamplePlayback::showPreviewValue()
 
 void cSamplePlayback::hidePreviewValue()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     display.setControlText2(label[0], "-");
     display.setControlShow(label[0]);
     display.refreshControl(label[0]);
@@ -591,6 +676,10 @@ void cSamplePlayback::hidePreviewValue()
 
 void cSamplePlayback::hideLoopPoints()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     display.setControlText2(label[2], "");
     display.setControlShow(label[2]);
     display.refreshControl(label[2]);
@@ -602,6 +691,10 @@ void cSamplePlayback::hideLoopPoints()
 
 void cSamplePlayback::showLoopPoints()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     display.setControlText(label[2], "Loop Start");
     display.setControlShow(label[2]);
     display.refreshControl(label[2]);
@@ -616,6 +709,10 @@ void cSamplePlayback::showLoopPoints()
 
 void cSamplePlayback::showWavetablePositionCursor()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     display.setControlData(wtPositionCursor, &wtPosition);
     display.setControlShow(wtPositionCursor);
     display.refreshControl(wtPositionCursor);
@@ -623,6 +720,10 @@ void cSamplePlayback::showWavetablePositionCursor()
 
 void cSamplePlayback::hideWavetablePositionCursor()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     display.setControlHide(wtPositionCursor);
     display.refreshControl(wtPositionCursor);
 }
@@ -663,6 +764,10 @@ void cSamplePlayback::showAutoSlicePopup()
 
 void cSamplePlayback::showSlicesSelectValue()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     if (editorInstrument->sliceNumber > 0)
     {
         sprintf(sliceSelectTextValue,
@@ -685,6 +790,10 @@ void cSamplePlayback::showSlicesSelectValue()
 
 void cSamplePlayback::showSlicesAdjustValue()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     if (editorInstrument->sliceNumber > 0)
     {
         float timeValue = samplePosToTime(editorInstrument->sample.length);
@@ -709,6 +818,10 @@ void cSamplePlayback::showSlicesAdjustValue()
 
 void cSamplePlayback::showSlicesEqualNumberValue()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     sprintf(equalSliceNumberText, "%d", mtConfig.common.equalSliceNumber);
     display.setControlText2(label[2], equalSliceNumberText);
     display.setControlShow(label[2]);
@@ -717,7 +830,11 @@ void cSamplePlayback::showSlicesEqualNumberValue()
 
 void cSamplePlayback::showSlicesPlayThruValue()
 {
-    display.setControlText2(label[3], editorInstrument->slicePlayThru ? "On" : "Off");
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
+    display.setControlText2(label[3], editorInstrument->isSlicePlayThru() ? "On" : "Off");
     display.setControlShow(label[3]);
     display.refreshControl(label[3]);
 }
@@ -725,6 +842,10 @@ void cSamplePlayback::showSlicesPlayThruValue()
 //==============================================================================================================
 void cSamplePlayback::showGranularPositionValue()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     float localPosition =
       currentEnvelopeGranPos * samplePosToTime(editorInstrument->sample.length) / MAX_16BIT;
 
@@ -762,6 +883,10 @@ void cSamplePlayback::showGranularPositionValue()
 
 void cSamplePlayback::showGrainLengthValue()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     grainLengthMs = editorInstrument->granular.grainLength / 44.1f;
 
     sprintf(grainLengthTextValue, "%0.1f ms", grainLengthMs);
@@ -775,6 +900,10 @@ void cSamplePlayback::showGrainLengthValue()
 
 void cSamplePlayback::showShapeText()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     switch (editorInstrument->granular.shape)
     {
         case granularShapeSquare: strcpy(shapeText, "Square"); break;
@@ -790,6 +919,10 @@ void cSamplePlayback::showShapeText()
 
 void cSamplePlayback::showLoopTypeText()
 {
+    if (isSynthPageOpen())
+    {
+        return; // its labels are in use
+    }
     switch (editorInstrument->granular.type)
     {
         case granularLoopForward: strcpy(loopTypeText, "Forward"); break;

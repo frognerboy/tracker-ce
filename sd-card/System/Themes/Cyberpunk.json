@@ -1,208 +1,68 @@
 {
   "name": "Cyberpunk",
-  "base": "Original",
-  "background": "#080812",
-  "topBar": {
-    "text": "#00ffff",
-    "background": "#0e0e1c",
-    "frame": "#ff007f",
-    "text2": "#00ffff"
-  },
-  "songTimer": {
-    "text": "#ffffff",
-    "background": "#0e0e1c",
-    "frame": "#0E0E1C",
-    "text2": "#00ffff"
-  },
+  "base": "Anniversary",
+  "background": "#000000",
+  "topBar": {"text": "#ffffff", "background": "#000000", "frame": "#ffffff", "text2": "#ffffff"},
+  "songTimer": {"text": "#ffffff", "background": "#000000", "frame": "#ff007f", "text2": "#ffffff"},
   "labels": {
-    "active": {
-      "text": "#00ffff",
-      "background": "#161628",
-      "frame": "#ff007f",
-      "text2": "#ffffff"
-    },
-    "inactive": {
-      "text": "#444466",
-      "background": "#10101c",
-      "frame": "#2a1030",
-      "text2": "#666688"
-    },
-    "activeButton": {
-      "text": "#00ffff",
-      "background": "#18182e",
-      "frame": "#00ff88",
-      "text2": "#ffffff"
-    },
-    "inactiveButton": {
-      "text": "#444466",
-      "background": "#10101c",
-      "frame": "#ff0055",
-      "text2": "#444466"
-    },
-    "highlightedButton": {
-      "text": "#ffffff",
-      "background": "#ff007f",
-      "frame": "#ff007f",
-      "text2": "#ffffff"
-    },
-    "redButton": {
-      "text": "#ffffff",
-      "background": "#ff0055",
-      "frame": "#ff007f",
-      "text2": "#ffffff"
-    }
+    "active": {"text": "#ffffff", "background": "#545998", "frame": "#ff007f", "text2": "#ffffff"},
+    "inactive": {"text": "#2b2e45", "background": "#545998", "frame": "#ff007f", "text2": "#2b2e45"},
+    "activeButton": {"text": "#ffffff", "background": "#545998", "frame": "#ff007f", "text2": "#ffffff"},
+    "inactiveButton": {"text": "#2b2e45", "background": "#545998", "frame": "#ff007f", "text2": "#2b2e45"},
+    "highlightedButton": {"text": "#ffffff", "background": "#25273c", "frame": "#ff007f", "text2": "#ffffff"},
+    "redButton": {"text": "#ffffff", "background": "#f70052", "frame": "#ff007f", "text2": "#ffffff"},
+    "masterEditTrackName": {"text": "#ffffff", "background": "#545998", "frame": "#ff007f", "text2": "#ff007f"},
+    "performActiveTrack": {"text": "#ffffff", "background": "#f70052", "frame": "#ff007f", "text2": "#ffffff"},
+    "performMutedTrack": {"text": "#ffffff", "background": "#cf4057", "frame": "#ff007f", "text2": "#ffffff"}
   },
-  "moreButton": {
-    "text": "#00ffff",
-    "background": "#0e0e1c",
-    "activeDot": "#ff007f",
-    "inactiveDot": "#444466"
-  },
-  "keyboard": {
-    "keyBackground": "#18182e",
-    "text": "#ffffff",
-    "activeKey": "#ff007f"
-  },
-  "editBox": {
-    "text": "#ffffff",
-    "boxBackground": "#161628",
-    "frame": "#ff007f"
-  },
-  "bottomButtons": {
-    "text": "#00ffff",
-    "background": "#0e0e1c",
-    "frame": "#ff007f"
-  },
-  "patternTracker": {
-    "trackName": "#00ffff",
-    "background": "#0a0a14",
-    "note": "#00ffff",
-    "instrument": "#ffea00",
-    "fx1": "#ff007f",
-    "fx2": "#57f1ff",
-    "inactiveNote": "#00393f",
-    "inactiveInstrument": "#453b00",
-    "inactiveFx1": "#3a0020",
-    "inactiveFx2": "#002030",
-    "selection": "#ff007f",
-    "gridDivider": "#141424",
-    "inactiveTrack": "#0e0e1a",
-    "playhead": "#57002b",
-    "selectionText": "#000000",
-    "verticalDivider": "#1f1f38",
-    "stepNumber": "#008899",
-    "greenMode": "#00ff88",
-    "unfocusedTrack": "#0c0c18",
-    "activeTrack": "#121224",
-    "trackEnd": "#ffea00"
-  },
-  "songPlayer": {
-    "text": "#00ffff",
-    "activeBlock": "#ff007f",
-    "scrollbar": "#ff007f",
-    "background": "#080812",
-    "inactiveText": "#444466",
-    "editMode": "#ff007f",
-    "scrollbarBackground": "#000000",
-    "playhead": "#00ff88",
-    "emptyTrack": "#10101c",
-    "playheadActive": "#00ff88"
-  },
-  "waveform": {
-    "audio": "#00ffff",
-    "background": "#0e0e1c",
-    "progress": {
-      "text": "#ffffff",
-      "cursor": "#ff007f"
-    },
-    "sliceMarker": "#ffea00",
-    "activeSlice": "#ff007f",
-    "slicePlayhead": "#00ff88"
-  },
-  "frames": {
-    "active": "#ff007f",
-    "inactive": "#2a1030",
-    "green": "#00ff88"
-  },
-  "popups": {
-    "stepTitle": {
-      "text": "#ffffff",
-      "background": "#ff007f",
-      "frame": "#ff007f"
-    },
-    "stepList": {
-      "frameNormal": "#2a1030",
-      "frameSelect": "#00ffff",
-      "scrollbar": "#ff007f",
-      "background": "#0e0e1c",
-      "textNormal": "#ffffff",
-      "textSelect": "#ffea00",
-      "scrollbarTrack": "#080812"
-    },
-    "note": {
-      "padBackground": "#0e0e1c",
-      "padText": "#00ffff",
-      "selectionFrame": "#ff007f"
-    },
-    "noteKeyboard": {
-      "text": "#00ffff",
-      "background": "#080812",
-      "activeText": "#ffffff"
-    },
-    "dialog": {
-      "text": "#ffffff",
-      "background": "#161628",
-      "frame": "#ff007f"
-    }
+  "moreButton": {"text": "#ffffff", "background": "#545998", "activeDot": "#ffffff", "inactiveDot": "#9fa5cf"},
+  "bottomButtons": {"background": "#000000", "frame": "#000000"},
+  "patternTracker": {"trackName": "#caceea", "background": "#07070f", "note": "#14f5f5", "instrument": "#efdb05", "fx1": "#ff66a6", "fx2": "#56f0fe", "inactiveNote": "#005050", "inactiveInstrument": "#4e4600", "inactiveFx1": "#781a46", "inactiveFx2": "#004f55", "selection": "#ff007f", "gridDivider": "#0c0d18", "inactiveTrack": "#141624", "playhead": "#1e2032", "selectionText": "#000000", "verticalDivider": "#000000", "stepNumber": "#c5c8da", "greenMode": "#01d772", "unfocusedTrack": "#ffffff", "activeTrack": "#2b2e45", "trackEnd": "#ffea00"},
+  "songPlayer": {"text": "#ffffff", "activeBlock": "#ffffff", "scrollbar": "#4f547a", "background": "#000000", "inactiveText": "#2e3149", "editMode": "#ff007f", "scrollbarBackground": "#000000", "mutedBlock": "#3d415f", "emptyTrack": "#10111d", "playheadActive": "#01d772"},
+  "lists": {
+    "active": {"frameNormal": "#c6c8d6", "frameSelect": "#c6c8d6", "scrollbar": "#4f547a", "background": "#000000", "textNormal": "#c5c8da", "textSelect": "#c5c8da", "scrollbarTrack": "#000000"},
+    "inactive": {"frameNormal": "#757aa7", "frameSelect": "#757aa7", "scrollbar": "#4f547a", "background": "#000000", "textNormal": "#2b2e45", "textSelect": "#2b2e45", "scrollbarTrack": "#000000"},
+    "projectActive": {"frameNormal": "#ff007f", "frameSelect": "#ff007f", "scrollbar": "#4f547a", "background": "#000000", "textNormal": "#c5c8da", "textSelect": "#01d772", "scrollbarTrack": "#000000"},
+    "projectInactive": {"frameNormal": "#c6c8d6", "frameSelect": "#c6c8d6", "scrollbar": "#4f547a", "background": "#000000", "textNormal": "#c5c8da", "textSelect": "#01d772", "scrollbarTrack": "#000000"},
+    "sampleLoader": {"frameNormal": "#ff007f", "frameSelect": "#ff007f", "scrollbar": "#4f547a", "background": "#000000", "textNormal": "#c5c8da", "textSelect": "#c5c8da", "scrollbarTrack": "#000000"},
+    "sampleLoaderInactive": {"frameNormal": "#c6c8d6", "frameSelect": "#c6c8d6", "scrollbar": "#4f547a", "background": "#000000", "textNormal": "#c5c8da", "textSelect": "#c5c8da", "scrollbarTrack": "#000000"}
   },
   "bars": {
-    "active": {
-      "primary": "#00ffff",
-      "container": "#080812",
-      "background": "#0e0e1c"
-    },
-    "sampleLoaderNormal": {
-      "primary": "#ff007f",
-      "container": "#080812",
-      "background": "#0e0e1c"
-    }
+    "active": {"primary": "#c6c8d6", "accent1": "#ff007f", "accent2": "#01d772", "container": "#000000", "background": "#000000"},
+    "inactive": {"primary": "#2b2e45", "accent1": "#ff007f", "accent2": "#01d772", "container": "#000000", "background": "#000000"},
+    "sampleLoaderNormal": {"primary": "#c6c8d6", "accent1": "#ff007f", "accent2": "#01d772", "container": "#000000", "background": "#000000"},
+    "sampleLoaderFull": {"primary": "#f70052", "accent1": "#f70052", "accent2": "#f70052", "container": "#000000", "background": "#000000"}
   },
-  "lists": {
-    "sampleLoader": {
-      "frameNormal": "#2a1030",
-      "frameSelect": "#ff007f",
-      "scrollbar": "#ff007f",
-      "background": "#0e0e1c",
-      "textNormal": "#ffffff",
-      "textSelect": "#ffea00",
-      "scrollbarTrack": "#080812"
-    },
-    "sampleLoaderInactive": {
-      "frameNormal": "#2a1030",
-      "frameSelect": "#00ffff",
-      "scrollbar": "#ff007f",
-      "background": "#0e0e1c",
-      "textNormal": "#ffffff",
-      "textSelect": "#00ffff",
-      "scrollbarTrack": "#080812"
-    }
+  "waveform": {
+    "audio": "#14f5f5",
+    "background": "#6e739f",
+    "points": {"text": "#ffffff", "background": "#000000", "frame": "#ff007f", "text2": "#01d772"},
+    "progress": {"text": "#000000", "cursor": "#ff007f"},
+    "wavetablePosition": {"text": "#000000", "cursor": "#000000"},
+    "sliceMarker": "#ffea00",
+    "activeSlice": "#ff007f",
+    "slicePlayhead": "#01d772"
   },
-  "accents": {
-    "white": "#ffffff",
-    "red": "#ff0055",
-    "orange": "#ff7700",
-    "yellow": "#ffea00",
-    "green": "#00ff88",
-    "cyan": "#00ffff",
-    "grey": "#1a1a2e"
+  "frames": {"active": "#ff007f", "inactive": "#585d87", "green": "#01d772"},
+  "popups": {
+    "stepTitle": {"text": "#ffffff", "background": "#000000", "frame": "#ff007f", "text2": "#000000"},
+    "stepBackground": {"text": "#ffffff", "background": "#000000", "frame": "#ff007f", "text2": "#000000"},
+    "stepDescription": {"text": "#ffffff", "background": "#000000", "frame": "#ff007f"},
+    "stepList": {"frameNormal": "#c6c8d6", "scrollbar": "#4f547a", "background": "#000000", "textNormal": "#ffffff", "textSelect": "#ffffff", "scrollbarTrack": "#000000"},
+    "note": {"padBackground": "#000000", "padText": "#ffffff", "selectionFrame": "#ff007f"},
+    "noteKeyboard": {"text": "#ffffff", "background": "#000000", "activeText": "#ffffff"},
+    "dialog": {"text": "#ffffff", "background": "#444869", "frame": "#ff007f"},
+    "progressPopup": {"text": "#1e2032", "background": "#1e2032", "frame": "#ffffff"},
+    "horizontalBar": {"text": "#1e2032", "background": "#1e2032", "frame": "#ffffff", "text2": "#10111d"},
+    "configConfirm": {"text": "#ffffff", "background": "#757aa7", "frame": "#ff007f", "text2": "#000000"}
   },
-  "miniMenu": {
-    "text": "#00ffff",
-    "boxBackground": "#161628",
-    "selectedBox": "#222240",
-    "background": "#080812",
-    "frame": "#ff007f",
-    "inactiveDot": "#444466",
-    "activeDot": "#ff007f"
-  }
+  "editBox": {"text": "#ffffff", "boxBackground": "#000000", "frame": "#ff007f", "selection": "#444869", "outerBackground": "#444869"},
+  "keyboard": {"keyBackground": "#383b58", "text": "#ffffff", "activeKey": "#ff007f"},
+  "miniMenu": {"text": "#ffffff", "boxBackground": "#1e2032", "selectedBox": "#2c2f47", "background": "#000000", "frame": "#ff007f", "inactiveDot": "#10111d", "activeDot": "#6e739f"},
+  "performance": {
+    "fxName": {"text": "#c5c8da", "background": "#9fa5cf", "frame": "#ff007f", "text2": "#000000"},
+    "valueNormal": {"text": "#c5c8da", "background": "#000000", "frame": "#01d772"},
+    "valueEdit": {"text": "#c5c8da", "background": "#000000", "frame": "#ff007f"}
+  },
+  "accents": {"white": "#c6c8d6", "red": "#f70052", "orange": "#dc762a", "yellow": "#ffea00", "green": "#01d772", "cyan": "#01a6b1", "grey": "#2b2e45"}
 }
