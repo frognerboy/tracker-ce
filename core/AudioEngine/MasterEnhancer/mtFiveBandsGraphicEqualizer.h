@@ -35,10 +35,16 @@ class mtFiveBandsGraphicEqualizer
     void change(float* bandsAdjustments);
     void disable();
 
+    // The codec has one equaliser: while it is used for the headphones the five bands are not heard.
+    void setHeadphoneCurve(uint8_t percent, float* bandsAdjustments);
+    uint8_t getHeadphoneCurve() const { return headphoneCurve; }
+
   private:
+    void loadHeadphoneCurve(uint8_t percentBefore);
     void constrainParams(float* bandsAdjustments);
 
-    Sgtl5000* codec;
+    Sgtl5000* codec = nullptr;
+    uint8_t headphoneCurve = 0; // percent
 };
 
 #endif /* AUDIOENGINE_MASTERENHANCER_MTFIVEBANDSGRAPHICEQUALIZER_H_ */

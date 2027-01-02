@@ -148,6 +148,39 @@ bool FileSystemImpl::mkdir(uint8_t hidden, const char* path, bool pFlag)
     return SD.mkdir(hidden, path, pFlag);
 }
 
+bool FileSystemImpl::setHidden(const char* path, bool hidden)
+{
+    return f_chmod(path, hidden ? AM_HID : 0, AM_HID) == FR_OK;
+}
+
+void FileSystemImpl::readFolderDates(
+  const char* dirPath,
+  std::function<void(const char* name, uint32_t date)> onFolder)
+{
+    SdDir sdDir;
+    if (!sdDir.open(dirPath, O_READ))
+    {
+        return;
+    }
+    FILINFO fileInfo;
+    while (!sdDir.readNextInOpenedDir(&fileInfo) && !sdDir.isEndOfFolder(&fileInfo))
+    {
+        if (sdDir.isFolder(&fileInfo))
+        {
+            onFolder(fileInfo.fname, (uint32_t)fileInfo.fdate << 16 | fileInfo.ftime);
+        }
+    }
+    sdDir.close();
+}
+
+bool FileSystemImpl::setDate(const char* path, uint32_t date)
+{
+    FILINFO fileInfo{};
+    fileInfo.fdate = date >> 16;
+    fileInfo.ftime = date & 0xFFFF;
+    return f_utime(path, &fileInfo) == FR_OK;
+}
+
 bool FileSystemImpl::remove(const char* path)
 {
     return SD.remove(path);
