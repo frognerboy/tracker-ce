@@ -1,8 +1,16 @@
 #include "MixerAndFxs.h"
 
+// There is one master. On the Tracker+ and Mini the memory next to the processor is full.
+#ifdef PLATFORM_IMX
+static ConsoleLink consoleLink __attribute__((section(".bss.$SRAM_OC")));
+#else
+static ConsoleLink consoleLink;
+#endif
+
 template<int voicesCount>
 MixerAndFxs<voicesCount>::MixerAndFxs()
 {
+    duck.owner = this;
 
     connections.push_back(new AudioConnection(
       &preFxMixer[FxType::kReverb], 0, &polyverb, (int)MixerAndFxChannelType::kLeft));
@@ -13,6 +21,8 @@ MixerAndFxs<voicesCount>::MixerAndFxs()
 
     for (int channel = 0; channel < (int)MixerAndFxChannelType::kChannelCount; channel++)
     {
+        tracksAndSendsMixer[channel].setTape(&masterTape[channel], channel == 0);
+        tracksAndSendsMixer[channel].setConsole(&consoleLink, channel == 0);
         connections.push_back(new AudioConnection(&tracksAndSynthMixer[channel],
                                                   0,
                                                   &tracksAndSendsMixer[channel],
@@ -50,6 +60,18 @@ AudioMixer<MixerAndFxs<voicesCount>::kTrackAndSendsMixerInputs>*
 MixerAndFxs<voicesCount>::getTracksAndSendsMixer(MixerAndFxChannelType channel)
 {
     return &tracksAndSendsMixer[(int)channel];
+}
+
+template<int voicesCount>
+ConsoleEq* MixerAndFxs<voicesCount>::getConsole()
+{
+    return &consoleLink.console;
+}
+
+template<int voicesCount>
+BusCompressor* MixerAndFxs<voicesCount>::getCompressor()
+{
+    return &consoleLink.compressor;
 }
 
 template<int voicesCount>

@@ -58,7 +58,7 @@ AudioFilterStateVariable* AudioVoice::getFilter(VoiceChannels channel)
     return &filter[channel];
 }
 
-AudioAmplifier* AudioVoice::getAmplifier(VoiceChannels channel)
+VoiceAmplifier* AudioVoice::getAmplifier(VoiceChannels channel)
 {
     return &amplifier[channel];
 }

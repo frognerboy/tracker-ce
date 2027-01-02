@@ -3,6 +3,7 @@
 #define INTERFACE_PERFORMANCEMODE_PERFORMANCEENGINE_H_
 
 #include "mtStructs.h"
+#include "performanceMode/songPerform.h"
 #include <stdint.h>
 
 struct strPerformDataSource
@@ -45,6 +46,7 @@ class cPerformEngine
 
     void setEditState(uint8_t state) { editState = (state ? true : false); }
     void changeSlotFx(uint8_t slot, int8_t change);
+    static bool isHidden(uint8_t fx);
 
     void swapSlotFx(uint8_t slotFrom, uint8_t slotTo);
     void copySlotFx(uint8_t slot);
@@ -83,6 +85,21 @@ class cPerformEngine
     void resetSlotsWithBlockedFx(uint8_t slot);
 
     void changeSlotFxValue(uint8_t slot, int16_t value);
+
+    // For the slots of the song (performanceFx.cpp knows the effects)
+    PerformState getState() const;
+    PerformState showState(const PerformState& state); // what of it there is a place for
+    bool isGlobalFx(uint8_t fx) const;
+    void setFxOnTrack(uint8_t fx, uint8_t track, int16_t value);
+    static bool hasPlayOrder(const PerformState& state);
+    static int getFileNumber(uint8_t fx); // the same on all models
+    static int fromFileNumber(uint8_t number);
+    // For the moves in the steps
+    static bool canBeMove(uint8_t fx);
+    const char* getFxName(uint8_t fx) const;
+    bool isReplacing(uint8_t fx, uint8_t other) const; // two that cannot be on at the same time
+    bool isHeld(uint8_t fx, uint8_t track) const;      // on the screen, or one that replaces it
+    int limitValue(uint8_t fx, int value) const;
 
     void readPerfData(uint8_t source_index)
     {

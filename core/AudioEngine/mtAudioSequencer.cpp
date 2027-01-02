@@ -726,7 +726,7 @@ void playerEngine::fxAmpEnv(uint8_t fx_val, uint8_t fx_n)
               curLoop,
               mtProject.instrument[currentInstrument_idx].lfo[envAmp].shape,
               packWarpXY((int8_t)stepWx, baseWy),
-              mtProject.instrument[currentInstrument_idx].lfo[envAmp].wtSust);
+              mtProject.instrument[currentInstrument_idx].lfo[envAmp].getSustainPoint());
         }
     }
 }
@@ -746,7 +746,7 @@ void playerEngine::endFxAmpEnv(uint8_t fx_n)
           mtProject.instrument[currentInstrument_idx].envelope[envAmp].loop,
           mtProject.instrument[currentInstrument_idx].lfo[envAmp].shape,
           mtProject.instrument[currentInstrument_idx].lfo[envAmp].wtBend,
-          mtProject.instrument[currentInstrument_idx].lfo[envAmp].wtSust);
+          mtProject.instrument[currentInstrument_idx].lfo[envAmp].getSustainPoint());
     }
 }
 
@@ -794,7 +794,7 @@ void playerEngine::fxFilterEnv(uint8_t fx_val, uint8_t fx_n)
         envelopePtr[envCutoff]->setWavetableParams(
           mtProject.instrument[currentInstrument_idx].lfo[envCutoff].shape,
           packWarpXY((int8_t)stepWx, baseWy),
-          mtProject.instrument[currentInstrument_idx].lfo[envCutoff].wtSust);
+          mtProject.instrument[currentInstrument_idx].lfo[envCutoff].getSustainPoint());
         envelopePtr[envCutoff]->setWavetableDurationMs(durMs);
     }
 }
@@ -816,7 +816,7 @@ void playerEngine::endFxFilterEnv(uint8_t fx_n)
     envelopePtr[envCutoff]->setWavetableParams(
       mtProject.instrument[currentInstrument_idx].lfo[envCutoff].shape,
       mtProject.instrument[currentInstrument_idx].lfo[envCutoff].wtBend,
-      mtProject.instrument[currentInstrument_idx].lfo[envCutoff].wtSust);
+      mtProject.instrument[currentInstrument_idx].lfo[envCutoff].getSustainPoint());
 }
 
 void playerEngine::fxVolume(uint8_t fx_val, uint8_t fx_n)
@@ -2123,7 +2123,7 @@ float playerEngine::getMostSignificantAmount()
         }
     }
 
-    return localAmount;
+    return localAmount * noteRandom.volume;
 }
 
 void playerEngine::setStepVelocity(int8_t velocity)
@@ -2190,7 +2190,7 @@ void playerEngine::initEnvelopesParameters(uint8_t n, envelopeGenerator::strEnv*
               env->loop,
               mtProject.instrument[currentInstrument_idx].lfo[envAmp].shape,
               mtProject.instrument[currentInstrument_idx].lfo[envAmp].wtBend,
-              mtProject.instrument[currentInstrument_idx].lfo[envAmp].wtSust);
+              mtProject.instrument[currentInstrument_idx].lfo[envAmp].getSustainPoint());
         }
 
         uint8_t localVol = getMostSignificantVolume();
@@ -2203,7 +2203,7 @@ void playerEngine::initEnvelopesParameters(uint8_t n, envelopeGenerator::strEnv*
         envelopePtr[n]->setWavetableParams(
           mtProject.instrument[currentInstrument_idx].lfo[n].shape,
           mtProject.instrument[currentInstrument_idx].lfo[n].wtBend,
-          mtProject.instrument[currentInstrument_idx].lfo[n].wtSust);
+          mtProject.instrument[currentInstrument_idx].lfo[n].getSustainPoint());
     }
 }
 
@@ -2266,11 +2266,17 @@ void playerEngine::setSyncParamsLFO(uint8_t type)
             }
 
             envelopePtr[type]->setSyncRate(tempoSyncRatesOthers[(localRate >= ENVELOPE_SPEED_OTHER_COUNT) ? 0 : localRate]);
+            envelopePtr[type]->setFreeSpeed(
+              curLoop == 1 && mtProject.instrument[currentInstrument_idx].lfo[type].isFreeSpeed());
+            if (type == envFinetune)
+            {
+                pitchLfo.setMode(mtProject.instrument[currentInstrument_idx].lfo[type], curLoop);
+            }
             envelopePtr[type]->setSyncStartStep(sequencer.getActualPos());
             envelopePtr[type]->setWavetableParams(
               mtProject.instrument[currentInstrument_idx].lfo[type].shape,
               mtProject.instrument[currentInstrument_idx].lfo[type].wtBend,
-              mtProject.instrument[currentInstrument_idx].lfo[type].wtSust);
+              mtProject.instrument[currentInstrument_idx].lfo[type].getSustainPoint());
 
             /*			Magiczne liczby:
                         2 - attack,
@@ -2333,7 +2339,7 @@ void playerEngine::setSyncParamsAmpLFO()
               mtProject.instrument[currentInstrument_idx].envelope[envAmp].loop,
               mtProject.instrument[currentInstrument_idx].lfo[envAmp].shape,
               mtProject.instrument[currentInstrument_idx].lfo[envAmp].wtBend,
-              mtProject.instrument[currentInstrument_idx].lfo[envAmp].wtSust);
+              mtProject.instrument[currentInstrument_idx].lfo[envAmp].getSustainPoint());
 
             /*			Magiczne liczby:
                         2 - attack,

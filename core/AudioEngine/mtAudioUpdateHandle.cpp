@@ -58,6 +58,8 @@ AUDIO_CORE_RAM void playerEngine::update()
         handleUpdateRefreshDelay();
         handleUpdateRefreshReverb();
         handleUpdateRefreshOverdrive();
+
+        handleUpdateRefreshSoundEq();
         handleUpdateRefreshBitDepth();
         handleUpdateRefreshGranLen();
         handleUpdateRefreshGranWave();
@@ -178,7 +180,11 @@ inline void playerEngine::handleUpdateEnvelope(uint8_t type, bool enableConditio
                 }
                 if (isActiveEnvelope)
                 {
-                    currentEnvelopeModification[type] = envelopePtr[type]->getOut();
+                    currentEnvelopeModification[type] =
+                      type == envFinetune && envelopePtr[type]->isLfo() && pitchLfo.isOn()
+                        ? pitchLfo.get(lfoBasedEnvelope[envFinetune],
+                                       mtProject.instrument[currentInstrument_idx].lfo[type].shape)
+                        : envelopePtr[type]->getOut();
                     if (type == envGranLen &&
                         mtProject.instrument[currentInstrument_idx].playMode == playModeGranular)
                     {
@@ -254,6 +260,11 @@ inline void playerEngine::handleUpdateRefreshFinetune()
 
         int32_t localFinetuneMod =
           currentEnvelopeModification[envFinetune] * MAX_INSTRUMENT_FINETUNE;
+        const strInstrument& instrument = mtProject.instrument[currentInstrument_idx];
+        const int32_t range = (instrument.envelope[envFinetune].loop == 1)
+                                ? instrument.lfo[envFinetune].getPitchRange()
+                                : 1;
+        localFinetuneMod *= range;
 
         int16_t localFinetune = 0;
 
@@ -267,12 +278,9 @@ inline void playerEngine::handleUpdateRefreshFinetune()
             localFinetune = mtProject.instrument[currentInstrument_idx].fineTune;
         }
 
-        if ((int)(localFinetune + localFinetuneMod) < MIN_INSTRUMENT_FINETUNE)
-            localFinetune = MIN_INSTRUMENT_FINETUNE;
-        else if ((int)(localFinetune + localFinetuneMod) >= MAX_INSTRUMENT_FINETUNE)
-            localFinetune = MAX_INSTRUMENT_FINETUNE;
-        else
-            localFinetune += localFinetuneMod;
+        localFinetune = clamp<int>(localFinetune + localFinetuneMod,
+                                   MIN_INSTRUMENT_FINETUNE * range,
+                                   MAX_INSTRUMENT_FINETUNE * range);
 
         for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
         {
@@ -360,6 +368,11 @@ inline void playerEngine::handleUpdateRefreshPanning()
         localPanning = (int16_t)clamp<int>(
           (int)localPanning + (int)localPanningMod, (int)PANNING_MIN, (int)PANNING_MAX);
 
+        localPanning = (int16_t)clamp<int>(
+          localPanning + mtProject.values.getTape((TapeParameter)(kTrackPan + nChannel)),
+          (int)PANNING_MIN,
+          (int)PANNING_MAX);
+
         modPanning(localPanning);
     }
 }
@@ -401,6 +414,15 @@ inline void playerEngine::handleUpdateRefreshCutoff()
             localCutoff += currentEnvelopeModification[envCutoff];
 
         modCutoff(localCutoff);
+
+        const strInstrument& instrument = mtProject.instrument[currentInstrument_idx];
+        if (instrument.isSynth() && instrument.synthStorage().resonanceDip != 0)
+        {
+            // An open filter needs less of it.
+            const float open = clamp<float>(currentEnvelopeModification[envCutoff], 0.0f, 1.0f);
+            modResonance(instrument.resonance *
+                         (1.0f - open * instrument.synthStorage().resonanceDip * 0.01f));
+        }
     }
 }
 inline void playerEngine::handleUpdateRefreshResonance()
@@ -436,9 +458,13 @@ void playerEngine::handleUpdateRefreshDelay()
         }
 
         if (((muteState == MUTE_DISABLE) && (onlyDelayMuteState == MUTE_DISABLE)) ||
-            ((engine.forceDelaySend == 1) && !isSampleTrackMutedOrHidden(nChannel)))
+            ((engine.forceDelaySend == 1) && !(muteState & kMutedSound) &&
+             !isSampleTrackMutedOrHidden(nChannel)))
         {
-            modDelaySend(localDelaySend);
+            modDelaySend(
+              clamp<int>(localDelaySend + mtProject.values.getTape((TapeParameter)(kTrackDelay + nChannel)),
+                         (int)SEND_MIN,
+                         (int)SEND_MAX));
         }
         else
         {
@@ -474,9 +500,13 @@ void playerEngine::handleUpdateRefreshReverb()
         }
 
         if (((muteState == 0) && (onlyReverbMuteState == 0)) ||
-            ((engine.forceReverbSend == 1) && !isSampleTrackMutedOrHidden(nChannel)))
+            ((engine.forceReverbSend == 1) && !(muteState & kMutedSound) &&
+             !isSampleTrackMutedOrHidden(nChannel)))
         {
-            modReverbSend(localReverbSend);
+            modReverbSend(
+              clamp<int>(localReverbSend + mtProject.values.getTape((TapeParameter)(kTrackReverb + nChannel)),
+                         (int)SEND_MIN,
+                         (int)SEND_MAX));
         }
         else
         {
@@ -509,6 +539,15 @@ inline void playerEngine::handleUpdateRefreshOverdrive()
         }
 
         modOverdrive(overdrive);
+    }
+}
+
+inline void playerEngine::handleUpdateRefreshSoundEq()
+{
+    if (refreshRegister & SOUND_EQ_MASK)
+    {
+        refreshRegister &= (~SOUND_EQ_MASK);
+        modSoundEq(false);
     }
 }
 

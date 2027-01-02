@@ -58,6 +58,9 @@ static void functEffectSelectReverb();
 static void functEffectSelectDelay();
 static void functEffectSelectOverdrive();
 static void functEffectSelectBitDepth();
+static void functEffectRandom();
+template<int kPlace>
+static void functSelectRandom();
 static void functOpenInstrumentSynthesizer();
 static void functEffectSavePti();
 static void functEffectBack();
@@ -446,14 +449,23 @@ void cInstrumentEditor::switchToEffectScreen()
 void cInstrumentEditor::setEffectScreenFunct()
 {
     ip->clearButtonsRange(interfaceButton0, interfaceButton7);
+    ip->setButtonObj(interfaceButton7, buttonPress, functEffectBack);
+    if (isRandomPage)
+    {
+        ip->setButtonObj(interfaceButton0, buttonPress, functSelectRandom<0>);
+        ip->setButtonObj(interfaceButton1, buttonPress, functSelectRandom<1>);
+        ip->setButtonObj(interfaceButton2, buttonPress, functSelectRandom<2>);
+        ip->setButtonObj(interfaceButton3, buttonPress, functSelectRandom<3>);
+        ip->setButtonObj(interfaceButton4, buttonPress, functSelectRandom<4>);
+        return;
+    }
     ip->setButtonObj(interfaceButton0, buttonPress, functEffectSelectOverdrive);
     ip->setButtonObj(interfaceButton1, buttonPress, functEffectSelectBitDepth);
     ip->setButtonObj(interfaceButton2, buttonPress, functEffectSelectReverb);
     ip->setButtonObj(interfaceButton3, buttonPress, functEffectSelectDelay);
-    ip->setButtonObj(interfaceButton4, buttonPress, functOpenInstrumentSynthesizer);
+    ip->setButtonObj(interfaceButton4, buttonPress, functEffectRandom);
+    ip->setButtonObj(interfaceButton5, buttonPress, functOpenInstrumentSynthesizer);
     ip->setButtonObj(interfaceButton6, buttonPress, functEffectSavePti);
-
-    ip->setButtonObj(interfaceButton7, buttonPress, functEffectBack);
 }
 
 void cInstrumentEditor::changeParamValue(int value, ValueChangeSource source)
@@ -462,6 +474,12 @@ void cInstrumentEditor::changeParamValue(int value, ValueChangeSource source)
 
     if (isEffectsWindow && (mode == mtInstEditModeParams))
     {
+        if (isRandomPage)
+        {
+            setNoteRandom(selectedPlaceSends,
+                          editorInstrument->getNoteRandomStep(selectedPlaceSends) + value);
+            return;
+        }
         switch (selectedPlaceSends)
         {
             case 0: cInstrumentEditor::changeParamsOverdrive(value); break;
@@ -536,6 +554,8 @@ void cInstrumentEditor::changeParamValue(int value, ValueChangeSource source)
                     cInstrumentEditor::changeSelectedWtSustain(value);
                 else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                     cInstrumentEditor::changeSelectedWtWarpY(value);
+                else
+                    cInstrumentEditor::changeLfoPitchRange(value);
                 break;
             }
             case 16:
@@ -546,6 +566,8 @@ void cInstrumentEditor::changeParamValue(int value, ValueChangeSource source)
                     cInstrumentEditor::changeSelectedEnvAmount(value);
                 else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                     cInstrumentEditor::changeSelectedLfoAmount(value);
+                else
+                    cInstrumentEditor::changeLfoFreeSpeed(value);
                 break;
             }
                 //		case 17: changeEnvLoop(value); 		break;
@@ -634,10 +656,10 @@ static void functSelectParams(uint8_t button, uint8_t state)
         IE->selectedPlace[IE->mode] =
           (button > 0) && (IE->mode == mtInstEditModeEnv) ? button - 1 : button;
 
-        if ((IE->mode == mtInstEditModeEnv) && (IE->selectedPlace[IE->mode] > 4) &&
-            (IE->editorInstrument->envelope[envSlot].loop == 1))
+        if (IE->mode == mtInstEditModeEnv)
         {
-            IE->selectedPlace[IE->mode] = 4;
+            IE->selectedPlace[IE->mode] =
+              std::min<int>(IE->selectedPlace[IE->mode], IE->getLastAutomationPlace());
         }
 
         switch (mode_places)
@@ -691,6 +713,8 @@ static void functSelectParams(uint8_t button, uint8_t state)
                     IE->addNode(cInstrumentEditor::changeSelectedWtSustain, node);
                 else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                     IE->addNode(cInstrumentEditor::changeSelectedWtWarpY, node);
+                else if (IE->hasPitchLfoOptions())
+                    IE->addNode(cInstrumentEditor::changeLfoPitchRange, node);
                 break;
             case 17:
                 if (IE->editorInstrument->envelope[envSlot].loop == 0 ||
@@ -698,6 +722,8 @@ static void functSelectParams(uint8_t button, uint8_t state)
                     IE->addNode(cInstrumentEditor::changeSelectedEnvAmount, node);
                 else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                     IE->addNode(cInstrumentEditor::changeSelectedLfoAmount, node);
+                else if (IE->hasPitchLfoOptions())
+                    IE->addNode(cInstrumentEditor::changeLfoFreeSpeed, node);
                 break;
 
             // midi params
@@ -713,8 +739,7 @@ static void functSelectParams(uint8_t button, uint8_t state)
 
         if ((node > 2) && (IE->mode == mtInstEditModeEnv))
         {
-            if (((node <= 5) && (IE->editorInstrument->envelope[envSlot].loop == 1)) ||
-                ((node <= 7) && (IE->editorInstrument->envelope[envSlot].loop != 1)))
+            if (node <= IE->getLastAutomationPlace() + 1)
             {
                 IE->frameData.multisel[button].frameNum = node - 1;
                 IE->frameData.multisel[button].isActive = 1;
@@ -741,12 +766,11 @@ static void functSelectParams(uint8_t button, uint8_t state)
 
                 if (IE->frameData.multiSelActiveNum == 0)
                 {
-                    const uint8_t envSlot = automationDestToEnvSlot(IE->selectedEnvelope);
                     IE->selectedPlace[IE->mode] =
                       (button > 0) && (IE->mode == mtInstEditModeEnv) ? button - 1 : button;
-                    if ((IE->mode == mtInstEditModeEnv) && (IE->selectedPlace[IE->mode] > 4) &&
-                        (IE->editorInstrument->envelope[envSlot].loop == 1))
-                        IE->selectedPlace[IE->mode] = 4;
+                    if (IE->mode == mtInstEditModeEnv)
+                        IE->selectedPlace[IE->mode] = std::min<int>(IE->selectedPlace[IE->mode],
+                                                                    IE->getLastAutomationPlace());
 
                     if ((!IE->editorInstrument->filterEnable) && ((button == 5) || (button == 6)) &&
                         (IE->mode == mtInstEditModeParams))
@@ -832,6 +856,7 @@ static void functSwitchToSends(uint8_t button, uint8_t state)
             }
         }
 
+        IE->isRandomPage = false;
         IE->switchToEffectScreen();
     }
 }
@@ -917,16 +942,15 @@ static void functRight()
 
     if (IE->mode == mtInstEditModeEnv)
     {
-        const uint8_t envSlot = automationDestToEnvSlot(IE->selectedEnvelope);
         if ((!IE->editorInstrument->isAutomationDestEnabled(IE->selectedEnvelope)) &&
             (IE->selectedPlace[IE->mode] > 1))
         {
             IE->selectedPlace[IE->mode] = 1;
         }
-        else if ((IE->selectedPlace[IE->mode] > 4) &&
-                 (IE->editorInstrument->envelope[envSlot].loop == 1))
+        else
         {
-            IE->selectedPlace[IE->mode] = 4;
+            IE->selectedPlace[IE->mode] =
+              std::min<int>(IE->selectedPlace[IE->mode], IE->getLastAutomationPlace());
         }
     }
 
@@ -938,7 +962,7 @@ static void functPlayAction()
 {
     if (sequencer.getSeqState() == Sequencer::SEQ_STATE_STOP)
     {
-        if (IE->buttons->isButtonPressed(interfaceButtonShift))
+        if (playButtonStartsSong(IE->buttons->isButtonPressed(interfaceButtonShift)))
         {
             sequencer.playSong();
         }
@@ -976,6 +1000,11 @@ static void functDelete(uint8_t state)
     {
         if ((IE->isEffectsWindow) && (IE->mode == mtInstEditModeParams))
         {
+            if (IE->isRandomPage)
+            {
+                IE->setNoteRandom(IE->selectedPlaceSends, 0);
+                return;
+            }
             switch (IE->selectedPlaceSends)
             {
                 case 0: IE->setDefaultOverdrive(); break;
@@ -1218,7 +1247,7 @@ void cInstrumentEditor::changeEnvState(int idx, int16_t value)
         case 2:
             IE->editorInstrument->setAutomationDestEnabled(idx, true);
             IE->editorInstrument->envelope[envIdx].loop = 1;
-            if (IE->editorInstrument->lfo[envIdx].shape >= lfoShapeCount)
+            if (IE->editorInstrument->lfo[envIdx].shape >= getLfoShapesCount(envIdx))
                 IE->editorInstrument->lfo[envIdx].shape = 0;
             {
                 uint8_t maxSpd = (envIdx == envAmp) ? CONSTRAIN_SPEED_AMP_ENVELOPE : CONSTRAIN_SPEED_OTHER_ENVELOPE;
@@ -1488,9 +1517,10 @@ void cInstrumentEditor::changeLfoShape(int idx, int16_t value)
     const int envIdx = automationDestToEnvSlot(idx);
     if (IE->editorInstrument->lfo[envIdx].shape + value < 0)
         IE->editorInstrument->lfo[envIdx].shape = 0;
-    else if (IE->editorInstrument->lfo[envIdx].shape + value > (lfoShapeCount - 1))
+    else if (IE->editorInstrument->lfo[envIdx].shape + value > (getLfoShapesCount(envIdx) - 1))
     {
-        IE->editorInstrument->lfo[envIdx].shape = (IE->rollListOver ? 0 : lfoShapeCount - 1);
+        IE->editorInstrument->lfo[envIdx].shape =
+          (IE->rollListOver ? 0 : getLfoShapesCount(envIdx) - 1);
     }
     else
         IE->editorInstrument->lfo[envIdx].shape += value;
@@ -1616,6 +1646,50 @@ void cInstrumentEditor::changeLfoAmount(int idx, int16_t value)
         IE->showLfoAmount();
 }
 
+int cInstrumentEditor::getLfoShapesCount(int envSlot)
+{
+    return envSlot == envFinetune ? lfoShapePitchCount : lfoShapeCount;
+}
+
+void cInstrumentEditor::setPitchLfoOptions(int range, int free)
+{
+    auto& lfo = IE->editorInstrument->lfo[envFinetune];
+    free = clamp<int>(free, lfo.kTempo, lfo.kFreeCount - 1);
+    const bool isTimeChanged = free != lfo.getFree();
+    lfo.setPitchOptions(clamp<int>(range, 1, strInstrument::strEnvBasedLfo::kMaxPitchRange), free);
+
+    for (int i = 0; i < 8; i++)
+    {
+        instrumentPlayer[i].setRefreshBit(LFO_FINETUNE_SEND_MASK);
+    }
+    newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
+
+    if (mtInterface.isInstrumentParamsScreenActive() && IE->mode == mtInstEditModeEnv &&
+        IE->hasPitchLfoOptions())
+    {
+        if (isTimeChanged)
+        {
+            IE->showInstrumentEnv(); // another list of speeds
+        }
+        else
+        {
+            IE->showLfoPitchRange();
+        }
+    }
+}
+
+void cInstrumentEditor::changeLfoPitchRange(int16_t value)
+{
+    const auto& lfo = IE->editorInstrument->lfo[envFinetune];
+    setPitchLfoOptions(lfo.getPitchRange() + value, lfo.getFree());
+}
+
+void cInstrumentEditor::changeLfoFreeSpeed(int16_t value)
+{
+    const auto& lfo = IE->editorInstrument->lfo[envFinetune];
+    setPitchLfoOptions(lfo.getPitchRange(), lfo.getFree() + (value > 0 ? 1 : -1));
+}
+
 static void triggerEnvelopeRefresh(int idx)
 {
     const int envIdx = automationDestToEnvSlot(idx);
@@ -1731,7 +1805,7 @@ void cInstrumentEditor::changeWtWarpY(int idx, int16_t value)
 void cInstrumentEditor::changeWtSustain(int idx, int16_t value)
 {
     const int envIdx = automationDestToEnvSlot(idx);
-    int val = (int)IE->editorInstrument->lfo[envIdx].wtSust + value;
+    int val = (int)IE->editorInstrument->lfo[envIdx].getSustainPoint() + value;
     if (val < 0) val = 0; else if (val > 99) val = 99;
     IE->editorInstrument->lfo[envIdx].wtSust = (uint8_t)val;
 
@@ -1798,10 +1872,15 @@ void cInstrumentEditor::changeFilterType(int16_t value)
         IE->editorInstrument->filterEnable = 1;
         IE->editorInstrument->filterType = highPass;
     }
-    else if (IE->filterModeListPos >= filterModeCount - 1)
+    else if (IE->filterModeListPos == 3)
     {
         IE->editorInstrument->filterEnable = 1;
         IE->editorInstrument->filterType = bandPass;
+    }
+    else
+    {
+        IE->editorInstrument->filterEnable = 1;
+        IE->editorInstrument->filterType = lowPass24;
     }
 
     newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
@@ -2001,6 +2080,15 @@ void cInstrumentEditor::changeParamsDelaySend(int16_t value)
 
     if (isParamVisible)
         IE->showParamsDelaySend();
+}
+
+// From the next note on
+void cInstrumentEditor::setNoteRandom(int what, int step)
+{
+    editorInstrument->setNoteRandomStep(
+      what, clamp<int>(step, 0, strInstrument::kNoteRandomSteps - 1));
+    newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
+    showNoteRandom(what);
 }
 
 void cInstrumentEditor::changeParamsReverbSend(int16_t value)
@@ -2476,7 +2564,7 @@ int16_t cInstrumentEditor::getControlChangeDelta(SampleInstrumentParamsCC param,
             const int envIdx = automationDestToEnvSlot(automationIdx);
             if (IE->editorInstrument->envelope[envIdx].loop)
             {
-                uint8_t destValue = mapClamped<int>(cc_value, 0, 127, 0, lfoShapeCount - 1);
+                uint8_t destValue = mapClamped<int>(cc_value, 0, 127, 0, getLfoShapesCount(envIdx) - 1);
 
                 return (int16_t)destValue - (int16_t)IE->editorInstrument->lfo[envIdx].shape;
             }
@@ -3127,6 +3215,8 @@ void cInstrumentEditor::setDefaultValue(uint8_t place)
                 setDefaultWtSustain();
             else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                 setDefaultWtWarp();
+            else if (IE->hasPitchLfoOptions())
+                setPitchLfoOptions(1, IE->editorInstrument->lfo[envSlot].getFree());
             break;
         }
         case 16:
@@ -3137,6 +3227,8 @@ void cInstrumentEditor::setDefaultValue(uint8_t place)
                 setDefaultEnvAmount();
             else if (IE->editorInstrument->envelope[envSlot].loop == 3)
                 setDefaultLfoAmount();
+            else if (IE->hasPitchLfoOptions())
+                setPitchLfoOptions(IE->editorInstrument->lfo[envSlot].getPitchRange(), 0);
             break;
         }
         case 30: setDefaultMidiVelocity(); break;
@@ -3172,6 +3264,20 @@ static void functEffectSelectOverdrive()
 static void functEffectSelectBitDepth()
 {
     IE->selectedPlaceSends = 1;
+    IE->showSendScreenFrame();
+}
+
+static void functEffectRandom()
+{
+    IE->isRandomPage = true;
+    IE->selectedPlaceSends = 0;
+    IE->switchToEffectScreen();
+}
+
+template<int kPlace>
+static void functSelectRandom()
+{
+    IE->selectedPlaceSends = kPlace;
     IE->showSendScreenFrame();
 }
 
@@ -3230,6 +3336,13 @@ static void functEffectSavePti()
 
 static void functEffectBack()
 {
+    if (IE->isRandomPage)
+    {
+        IE->isRandomPage = false;
+        IE->selectedPlaceSends = 0;
+        IE->switchToEffectScreen();
+        return;
+    }
     IE->isEffectsWindow = false;
     IE->setDefaultScreenFunct();
     IE->showInstrumentParams();

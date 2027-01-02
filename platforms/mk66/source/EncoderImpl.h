@@ -8,12 +8,13 @@ class EncoderImpl : Encoder
   public:
     virtual void setAcceleration(int acceleration) override;
     virtual void setResolution(int resolution) override;
+    virtual int getSpeed() const override;
 
     void init();
     void update();
 
   private:
-    uint32_t encTimer;
+    uint32_t encTimer = 0;
     cEncoder encoderDriver;
 };
 
