@@ -5,6 +5,8 @@
 #include "sampleEditor/sampleEditor.h"
 #include "util_string.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cr_section_macros.h>
 #include <cstring>
 #include <strings.h>
@@ -84,9 +86,23 @@ const PtfxHeader& PtfxManager::getActiveHeader()
     return s_activeHeader;
 }
 
+bool PtfxManager::isTempoParam(const PtfxParamDef& param)
+{
+    return strncmp(param.label, "BPM", sizeof(param.label)) == 0;
+}
+
 void PtfxManager::setActiveEntry(const char* filepath, const PtfxHeader& header)
 {
     memcpy(&s_activeHeader, &header, sizeof(PtfxHeader));
+    for (int i = 0; i < 12; i++)
+    {
+        PtfxParamDef& param = s_activeHeader.params[i];
+        if (isTempoParam(param))
+        {
+            param.default_val =
+              std::min(std::max(roundf(mtProject.values.globalTempo), param.min_val), param.max_val);
+        }
+    }
 
     strncpy(s_activeEntry.filepath, filepath, sizeof(s_activeEntry.filepath) - 1);
     s_activeEntry.filepath[sizeof(s_activeEntry.filepath) - 1] = '\0';

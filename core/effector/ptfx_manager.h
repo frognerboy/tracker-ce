@@ -37,6 +37,9 @@ class PtfxManager
     // Active loaded plugin header (single in-RAM instance)
     static const PtfxHeader& getActiveHeader();
 
+    // A parameter with the name BPM starts with the tempo of the project.
+    static bool isTempoParam(const PtfxParamDef& param);
+
     // Effect list helpers for cSampleEditor::effectListData
     static char** getEffectListNames();
     static uint16_t getTotalEffectListCount();

@@ -2656,7 +2656,12 @@ static void applyModularPreset(const std::string& path,
         const char dt = curParams.displayType ? curParams.displayType[i] : '\0';
         const char* fp = PtfxLoader::getSelectedFilePath(i);
         const bool hasFile = fp != nullptr && fp[0] != '\0';
-        if (dt == 'w')
+        const PtfxParamDef& param = PtfxManager::getActiveHeader().params[i];
+        if (PtfxManager::isTempoParam(param))
+        {
+            val = param.default_val; // of this project, not of the one that the preset was made in
+        }
+        else if (dt == 'w')
         {
             const char* extStr =
               (curParams.afterValueText[i] != nullptr && curParams.afterValueText[i][0] != '\0')
