@@ -87,7 +87,7 @@ All plugins in [`editor-fx-sdk/effects/`](../editor-fx-sdk/effects) can be compi
 | [`tape_machine.c`](../editor-fx-sdk/effects/tape_machine.c) | `Tape Machine` | `EFFECT \| STEREO` | `65,536 B` | `Drive`, `Speed`, `Tone`, `Mix`, `Bias`, `Wobble`, `Hiss`, `Output`. Analog tape. |
 | [`vinyl_record.c`](../editor-fx-sdk/effects/vinyl_record.c) | `Vinyl Record` | `EFFECT \| STEREO` | `232,000 B` | `Speed` (List: `33 LP\|45 Single\|78`), `Record` (List: `Lacquer\|Vinyl\|Worn\|Shellac`), `Needle` (List: `Studio\|Club\|Home\|Crystal`), `Inside` (how far in the groove is), `Warp`, `Crackle`, `Surface`, `Rumble`, `Drive`, `Width`, `SpinUp`, `Output`. The pitch goes up and down once in each turn, and scratches come round with it. |
 | [`speech_gen.c`](../editor-fx-sdk/effects/speech_gen.c)             | `Speech Gen`         | `GENERATOR`                 | `16,384 B`  | `Text` (`PARAM_TEXT`), `Voice` (`Male\|Female`), `Mode` (`Natural\|Robot\|Whisper`), `Pitch` (`65–320 Hz`), `Speed` (`40–400 WPM`), `Mouth` (`50–200 %`), `Throat` (`50–200 %`), `Grime` (`Clean\|Amiga 8b\|Lo-Fi`). Formant speech synthesizer (Amiga homage). |
-| [`stereo_delay.c`](../editor-fx-sdk/effects/stereo_delay.c)         | `Stereo Delay`       | `EFFECT \| STEREO`          | `176,404 B` | `Time` (`10–1000 ms`), `Fdbk` (`0–95 %`), `Mix` (`0–100 %`), `Tail` (List: `Ring Out\|Cut Off`). Stereo delay line with optional tail ring-out.                                                                                                                 |
+| [`echo_machine.c`](../editor-fx-sdk/effects/echo_machine.c)         | `Stereo Delay`       | `EFFECT \| STEREO`          | `176,404 B` | `Time` (`10–1000 ms`), `Fdbk` (`0–95 %`), `Mix` (`0–100 %`), `Tail` (List: `Ring Out\|Cut Off`). Stereo delay line with optional tail ring-out.                                                                                                                 |
 | [`stereo_to_mono.c`](../editor-fx-sdk/effects/stereo_to_mono.c)     | `Stereo to Mono`     | `STEREO \| CONVERT_TO_MONO` | `0 B`       | `Source` (List: `Merge L+R\|Left Only\|Right Only\|Side L-R`), `Gain` (`-12.0 to +6.0 dB`). Converts a stereo sample into a true mono sample, reclaiming 50% sample RAM.                                                                     |
 
 ---
@@ -353,7 +353,7 @@ For effects that keep the same sample length (filters, distortion, bitcrushers, 
 - See [`editor-fx-sdk/effects/multimode_filter.c`](../editor-fx-sdk/effects/multimode_filter.c).
 
 ### 7.3 Pattern B: Extending Sample Length (`host->set_extra_samples`)
-Effects that insert audio before the selection ([`add_silence.c`](../editor-fx-sdk/effects/add_silence.c)) or let a tail ring out after the selection ([`stereo_delay.c`](../editor-fx-sdk/effects/stereo_delay.c)) can call:
+Effects that insert audio before the selection ([`add_silence.c`](../editor-fx-sdk/effects/add_silence.c)) or let a tail ring out after the selection ([`echo_machine.c`](../editor-fx-sdk/effects/echo_machine.c)) can call:
 ```c
 host->set_extra_samples(prepend_samples, append_samples);
 ```
@@ -525,7 +525,7 @@ All `float` fields in `PtfxParamDef` are strictly 4-byte aligned so Cortex-M4/M7
 flowchart TD
     subgraph Storage ["SD Card (/System/Effects/**/*.ptfx)"]
         FX1["analog_kick_gen.ptfx (Generator)"]
-        FX2["stereo_delay.ptfx (Stereo Effect)"]
+        FX2["echo_machine.ptfx (Stereo Effect)"]
         FX3["stereo_to_mono.ptfx (Stereo-to-Mono Converter)"]
     end
 
