@@ -27,11 +27,107 @@
 #include "mixer.h"
 #include "dspApplyGain.h"
 
+static void finishMix(int16_t* out, int32_t* mix, SaturationType saturationType, Tape* tape)
+{
+    if (tape == nullptr || !tape->isOn())
+    {
+        saturate(out, mix, saturationType);
+        return;
+    }
+    // Tape rounds the peaks itself, so with plain clipping it gets them whole.
+    if (saturationType != SaturationType::kHardClip)
+    {
+        saturate(out, mix, saturationType);
+        for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+        {
+            mix[i] = out[i];
+        }
+    }
+    tape->process(out, mix);
+}
+
 #ifdef AUDIO_NULL_IS_SILENCE
+AUDIO_CORE_RAM void AudioMixerBase::finishAndTransmit(
+  AudioMixerBase* mixer, int32_t* mix, bool hasSound, SaturationType saturationType, Tape* tape)
+{
+    if (!hasSound && (tape == nullptr || !tape->isRinging()))
+    {
+        return;
+    }
+    audio_block_t* out = allocate();
+    if (out == nullptr)
+    {
+        return;
+    }
+    finishMix(out->data, mix, saturationType, tape);
+    mixer->transmit(out);
+    release(out);
+}
+
+AUDIO_CORE_RAM void AudioMixerBase::mixWithConsole(audio_block_t** in,
+                                                   int size,
+                                                   int32_t* multiplier,
+                                                   int32_t* previousMultiplier,
+                                                   SaturationType saturationType,
+                                                   Tape* tape,
+                                                   ConsoleLink& link,
+                                                   bool isLeft)
+{
+    int32_t right[AUDIO_BLOCK_SAMPLES];
+    int32_t* const sum = isLeft ? link.left : right;
+    bool hasSound = false;
+    for (int channel = 0; channel < size; channel++)
+    {
+        if (in[channel] == nullptr)
+        {
+            continue;
+        }
+        if (hasSound)
+        {
+            applyGainThenAdd(
+              sum, in[channel]->data, multiplier[channel], previousMultiplier[channel]);
+        }
+        else
+        {
+            applyGainAndCopy(
+              sum, in[channel]->data, multiplier[channel], previousMultiplier[channel]);
+        }
+        hasSound = true;
+        release(in[channel]);
+    }
+    if (!hasSound)
+    {
+        memset(sum, 0, AUDIO_BLOCK_SAMPLES * sizeof(int32_t));
+    }
+    if (isLeft)
+    {
+        link.hasLeft = hasSound;
+        link.leftMixer = this;
+        link.leftSaturation = saturationType;
+        link.leftTape = tape;
+        return;
+    }
+
+    const bool hasAny = hasSound || link.hasLeft || (link.hasConsole && link.console.isRinging());
+    if (hasAny && link.hasConsole)
+    {
+        link.console.process(link.left, right);
+    }
+    if (link.hasCompressor)
+    {
+        hasAny ? link.compressor.process(link.left, right) : link.compressor.rest();
+    }
+    finishAndTransmit(link.leftMixer, link.left, hasAny, link.leftSaturation, link.leftTape);
+    finishAndTransmit(this, right, hasAny, saturationType, tape);
+}
+
 AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
                                         int32_t* multiplier,
                                         int32_t* previousMultiplier,
-                                        SaturationType saturationType)
+                                        SaturationType saturationType,
+                                        Tape* tape,
+                                        ConsoleLink* link,
+                                        bool isLeft)
 {
     constexpr int kMaxMixerInputs = 21;
     audio_block_t* in[kMaxMixerInputs];
@@ -58,11 +154,40 @@ AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
         }
         in[channel] = block;
     }
+    if (link != nullptr)
+    {
+        if (isLeft)
+        {
+            link->hasConsole = link->console.isOn();
+            link->hasCompressor = link->compressor.isOn();
+            link->isUsed = link->hasConsole || link->hasCompressor;
+        }
+        if (link->isUsed)
+        {
+            mixWithConsole(
+              in, size, multiplier, previousMultiplier, saturationType, tape, *link, isLeft);
+            return;
+        }
+    }
     if (contributors == 0)
+    {
+        if (tape != nullptr && tape->isRinging())
+        {
+            audio_block_t* tail = allocate();
+            if (tail != nullptr)
+            {
+                const int32_t silence[AUDIO_BLOCK_SAMPLES] = {};
+                tape->process(tail->data, silence);
+                transmit(tail);
+                release(tail);
+            }
+        }
         return;
+    }
 
     audio_block_t* out = in[first];
-    if (contributors == 1 && saturationType == SaturationType::kHardClip)
+    const bool isTapeOn = tape != nullptr && tape->isOn();
+    if (contributors == 1 && saturationType == SaturationType::kHardClip && !isTapeOn)
     {
         if (multiplier[first] != MULTI_UNITYGAIN || previousMultiplier[first] != MULTI_UNITYGAIN)
         {
@@ -111,7 +236,7 @@ AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
             release(in[channel]);
         }
     }
-    saturate(out->data, mixedBuffer, saturationType);
+    finishMix(out->data, mixedBuffer, saturationType, tape);
     transmit(out);
     release(out);
 }
@@ -119,13 +244,22 @@ AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
 template<int mixerSize>
 AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
 {
+    if (isTapeLeader)
+    {
+        TapeTransport::nextBlock();
+    }
     static_assert(mixerSize <= 21, "AudioMixerBase::mix has room for 21 inputs");
-    this->mix(mixerSize, multiplier, previousMultiplier, saturationType);
+    this->mix(
+      mixerSize, multiplier, previousMultiplier, saturationType, tape, link, isLeft);
 }
 #else
 template<int mixerSize>
 AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
 {
+    if (isTapeLeader)
+    {
+        TapeTransport::nextBlock();
+    }
 
     audio_block_t *in = nullptr, *out = nullptr;
 
@@ -155,7 +289,7 @@ AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
     }
     if (nullptr != out)
     {
-        saturate(out->data, mixedBuffer, saturationType);
+        finishMix(out->data, mixedBuffer, saturationType, tape);
 
         transmit(out);
         release(out);

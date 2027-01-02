@@ -10,6 +10,8 @@
 #include "util_math.h"
 #include <stdint.h>
 
+struct PerformState;
+
 static void nullCallback(void){};
 
 bool isSampleInstrument(int instrument);
@@ -295,10 +297,12 @@ class Sequencer
         float tempoRezerwa; // = 100.0;
         float swingRez;     // = 50.0;
 
-        uint8_t rezerwa1; // = 0;
-        uint8_t rezerwa2; // = 0;
-        uint8_t rezerwa3; // = 0;
-        uint8_t rezerwa4; // = 0;
+        // Tracks shorter than the pattern. These four bytes were reserved and 0 before, and
+        // older firmware ignores them. The other tracks follow the pattern, whatever length they
+        // hold: files from older firmware have old values there.
+        uint8_t ownLengthTracks[2]; // = 0; one bit per track
+        uint8_t ownLengthMark;      // = 0; kOwnLengthMark when the bits are valid
+        uint8_t firstTrackLastStep; // = 0; track 1's length is the length of the pattern
 
         struct strTrack
         {
@@ -349,9 +353,40 @@ class Sequencer
     // 16 tracks
     static_assert(sizeof(strPattern) == k16TracksPatternSize);
 
+    static constexpr uint8_t kOwnLengthMark = 0xA7;
+
+    static bool hasOwnTrackLength(const strPattern* pattern, int track)
+    {
+        return pattern->ownLengthMark == kOwnLengthMark &&
+               (pattern->ownLengthTracks[track / 8] & (1 << (track % 8)));
+    }
+
+    // Index of the last step that the track plays before it starts again.
+    static uint8_t getTrackLastStep(const strPattern* pattern, int track)
+    {
+        const uint8_t patternLastStep = pattern->track[0].length;
+        if (!hasOwnTrackLength(pattern, track))
+        {
+            return patternLastStep;
+        }
+        const uint8_t own = track == 0 ? pattern->firstTrackLastStep : pattern->track[track].length;
+        return own < patternLastStep ? own : patternLastStep;
+    }
+
+    // 0 steps: the track follows the pattern again.
+    static void setOwnTrackLength(strPattern* pattern, int track, int steps);
+
+    enum LaunchAt : uint8_t // see launchPattern()
+    {
+        kLaunchNow, // with the next step
+        kLaunchNextBar,
+        kLaunchAtEnd // of the pattern
+    };
+
     struct strPlayer
     {
         bool songMode = 0;
+        bool isSlotLooping = false; // one slot of the song over and over, outside song mode
         bool performanceMode = 0;
         bool selectionMode = 0;
         bool selectionModeLooped = 0;
@@ -363,6 +398,8 @@ class Sequencer
         volatile uint8_t midiProgramChange_pendingStoppedPattern = 0;
         bool sequencialSwitch_isArmed = 0;
         bool sequencialSwitch_loaded = 0;
+        volatile uint8_t launchPattern = 0;
+        LaunchAt launchAt = kLaunchNow;
         // Set by stop() in the audio callback, carried out by update().
         bool reloadPatternAfterStop = 0;
         int activePatternIdx = -1;
@@ -379,6 +416,14 @@ class Sequencer
         bool endOfPattern = false;
 
         uint8_t midiInVoiceMode = midiInVoiceMode_sequencer;
+
+        // What the slot of the song plays of its pattern. Everything, unless it is active
+        struct strSongPart
+        {
+            bool isActive = false;
+            uint8_t first = 0;
+            uint8_t last = MAXSTEP;
+        } songPart;
 
         struct strPerformance
         {
@@ -688,30 +733,45 @@ class Sequencer
         return SEQ_STATE_STOP;
     }
 
+    // With Pattern length of Performance mode. It makes tracks shorter, never longer: behind their end
+    // are only steps that nobody sees. The last step, as all lengths here
+    uint8_t getPerformedLength(uint8_t length) const
+    {
+        const int performed = player.performance.patternLength;
+        const int last = player.songPart.first + performed;
+        return performed > -1 && last < length ? last : length;
+    }
+
     uint8_t getPatternLengthWithSel()
     {
+        if (player.songPart.isActive && !player.performanceMode)
+        {
+            return getPerformedLength(player.songPart.last);
+        }
         if (player.performanceMode)
         {
-            if (player.performance.patternLength > -1)
-            {
-                return player.performance.patternLength;
-            }
-            else
-            {
-                return player.performance.trackLength[0];
-            }
+            return getPerformedLength(
+              std::min(player.performance.trackLength[0], (int16_t)player.songPart.last));
         }
         else if (player.selectionMode)
         {
             return player.selectionModeLastStep;
         }
 
-        return currentPattern->track[0].length;
+        return getPerformedLength(currentPattern->track[0].length);
     }
 
     uint8_t isSongMode() { return player.songMode == 1; }
 
     bool isPerformanceMode() { return player.performanceMode; }
+
+    // The slot where the song stands, over and over, without the rest of it
+    void playSongSlot();
+
+    // Performance mode begins with what the slot of the song does, or the song goes on with what
+    // Performance mode does, without a gap.
+    PerformState takeOverSong();
+    void handOverToSong(const PerformState& state);
 
     void exitPerformanceMode()
     {
@@ -743,13 +803,29 @@ class Sequencer
     bool copyBufferToBufferPattern(uint8_t* srcBuff);
     bool copyCurrentPatternToBuff(uint8_t* srcBuff);
 
-    void switchRamPatternsNow();
+    void switchRamPatternsNow(bool isCancellingFxes = true);
     void switchPerformanceTrackNow(uint8_t trackToSwitch);
     void setTrackToLoadOnSwitch(uint8_t track, uint8_t sourcePattern);
     void setTrackToLoadNow(uint8_t track, uint8_t sourcePattern);
     void setPerformanceTrackLength(uint8_t track, uint8_t length);
 
     void setSynthMute(MuteState muteState);
+
+    // Goes on in another pattern while playing, exactly on a step and at the same place in the bar.
+    void launchPattern(uint8_t pattern, LaunchAt at); // the pattern that plays: stay in it
+    uint8_t getLaunchedPattern() const { return player.launchPattern; } // 0 = none is waiting
+
+    // Which patterns were heard, for the song recorder
+    struct PlayedEvent
+    {
+        uint8_t pattern;
+        uint8_t at;   // step at which it came in; 0 = the pattern began
+        uint8_t from; // its own step at that moment; at 0: how many steps the pass before had
+    };
+    void startPlayedLog(PlayedEvent* events, int capacity);
+    void stopPlayedLog() { played.isOn = false; }
+    int getPlayedCount() const { return played.count; }
+    int getPlayedSteps() const { return played.lastSteps; } // of the last pass, after a stop
 
     void sequencialSwitch_changeNextPattern(int8_t delta);
     void sequencialSwitch_queuePattern(uint8_t patternNumber);
@@ -798,6 +874,10 @@ class Sequencer
     void pasteSelectionFromBuffer(strSelection* from, strSelection* to, uint8_t elements);
     void copyToBuffer();
     void pasteFromBuffer(uint8_t);
+    // Follows lastUsedInstrument, which many screens set. Called from the main loop.
+    void rememberMidiInstrument();
+    uint8_t getLastMidiInstrument();
+    uint8_t lastMidiInstrument = MIDI_INSTRUMENTS_START_IDX;
     void copyStep(strPattern::strTrack::strStep* srcStep,
                   strPattern::strTrack::strStep* destStep,
                   bool toMidi,
@@ -930,7 +1010,21 @@ class Sequencer
                                  uint8_t value,
                                  enFxValLabelAlign align);
 
-    uint8_t getActualPos() { return player.track[0].actual_pos; }
+    uint8_t getActualPos()
+    {
+        // The position in the pattern, also when track 1 is shorter than the pattern.
+        const bool ownLength = !player.performanceMode && !player.selectionModeLooped &&
+                               hasOwnTrackLength(currentPattern, 0);
+        return ownLength ? player.track[0].actual_pos_absolute : player.track[0].actual_pos;
+    }
+    uint8_t getTrackStartPos(int track, uint8_t patternPos);
+    int getPlayedSlot(); // -1 when it is not the song that plays
+    void performSong(uint8_t pos, bool isBeginning);
+    void refreshSongPart();
+    void goToCustomStep(uint8_t row, uint8_t firstStep, uint8_t trackLength);
+    void goToSongPart();
+    void goToPatternPos(uint8_t pos);
+    uint8_t getPerformanceStartLength(int track);
     uint8_t getPatternLength() { return getActualPattern()->track[0].length + 1; }
 
     void alignToGlobalPos(uint8_t);
@@ -1045,6 +1139,19 @@ class Sequencer
     void processPendingMidiProgramChange();
     void stopForMissingNextPattern();
     bool canReuseCurrentPattern(uint8_t patternNumber);
+
+    struct PlayedLog
+    {
+        PlayedEvent* events;
+        int capacity;
+        volatile int count;
+        volatile bool isOn;
+        int lastSteps;
+    };
+    PlayedLog played = {};
+    void logPlayed(uint8_t at, uint8_t from);
+    bool isLaunchReady();
+    void launchWithinPattern();
 
     strPattern* currentPattern;
     strPattern* bufferPattern;

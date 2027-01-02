@@ -26,7 +26,7 @@ enum mtInstrumentEditorMode
     mtInstEditModeCount,
 };
 
-const uint8_t filterModeCount = 4;
+const uint8_t filterModeCount = 5;
 const uint8_t ccNumbersCount = 131;
 
 #undef MAX_SELECT_NODES
@@ -233,9 +233,19 @@ class cInstrumentEditor : public ModuleBase
     void showParamsTune();
     void showParamsFineTune();
     void showFilterType();
+    void showLfoPitchRange();
+    void showLfoFreeSpeed();
+    bool hasPitchLfoOptions() const;
+    int getLastAutomationPlace() const;
+    static void changeLfoPitchRange(int16_t value);
+    static void changeLfoFreeSpeed(int16_t value);
+    static void setPitchLfoOptions(int range, int free);
+    static int getLfoShapesCount(int envSlot);
     void showFilterCutOff();
     void showFilterResonance();
     void showParamsDelaySend();
+    void showNoteRandom(int what);
+    void setNoteRandom(int what, int step);
     void showParamsReverbSend();
     void showParamsOverdrive();
     void showParamsBitDepth();
@@ -360,6 +370,7 @@ class cInstrumentEditor : public ModuleBase
 
     bool isEffectsWindow;
     uint8_t selectedPlaceSends;
+    bool isRandomPage = false; // of the effects window
 
     float calcInstrumentVolumeDecybelValue(uint8_t val);
     float calcInstrumentSendsDecybelValue(uint8_t val);
