@@ -41,6 +41,7 @@ extern cSampleRecorder sampleRecorder;
 cSampleRecorder* SR = &sampleRecorder;
 
 #include "performanceMode/performanceMode.h"
+#include "performanceMode/performMoves.h"
 #include "performanceMode/songPerform.h"
 extern cPerformanceMode performanceMode;
 static cPerformanceMode* PM = &performanceMode;
@@ -65,6 +66,7 @@ void Sequencer::init()
 
     clearAllPatternSlots();
     clearCopyPasteBuffer();
+    performMoves.init();
 
     std::fill(
       std::begin(player.performance.trackLength), std::end(player.performance.trackLength), 8);
@@ -1428,6 +1430,7 @@ AUDIO_CORE_RAM void Sequencer::play(uint8_t fromPos)
     {
         goToPatternPos(fromPos);
     }
+    performMoves.play(true);
     logPlayed(0, 0);
 
     sendMidiStart();
@@ -2408,6 +2411,7 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
     if (row == kAllTracks - 1 && player.isPlay)
     {
         performSong(player.track[row].actual_pos_absolute, player.endOfPattern);
+        performMoves.play(player.endOfPattern);
     }
 }
 

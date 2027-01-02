@@ -1,6 +1,7 @@
 #include "songTake.h"
 #include "fileManager.h"
 #include "fileTransfer.h"
+#include "performanceMode/performMoves.h"
 
 #include <algorithm>
 #include <cr_section_macros.h>
@@ -86,11 +87,18 @@ int SongTake::findFreePattern(const Event* events, int eventsCount) const
     return 0;
 }
 
-void SongTake::append(const Pattern* from, int step)
+void SongTake::append(const Pattern* from, int step, bool isBeginning)
 {
     if (length == kSteps && !flush())
     {
         return;
+    }
+    // They do not last when a pattern begins again: in one pattern with what came before they are ended.
+    // And a pass of more than 128 steps goes on in the next pattern with those that it had.
+    Step::strFx moves[kSampleTracks][2] = {};
+    if (isBeginning ? length > 0 : length == 0)
+    {
+        findMoves(moves, isBeginning ? length : kSteps);
     }
     if (length == 0)
     {
@@ -131,7 +139,46 @@ void SongTake::append(const Pattern* from, int step)
             }
         }
     }
+    addMoves(moves, isBeginning);
     length++;
+}
+
+// The moves of Performance that last at the end of what has been collected, two for each track
+void SongTake::findMoves(Step::strFx (&moves)[kSampleTracks][2], int steps) const
+{
+    memset(moves, 0, sizeof(moves));
+    for (int track = 0; track < kSampleTracks; track++)
+    {
+        uint32_t seen[8] = {};
+        int count = 0;
+        for (int i = 2 * steps - 1; i >= 0 && count < 2; i--)
+        {
+            const auto& last = target.track[kSampleTracks + track].step[i / 2].fx[i % 2];
+            const bool isNew = !(seen[last.type / 32] >> last.type % 32 & 1);
+            seen[last.type / 32] |= 1u << last.type % 32;
+            if (isNew && PerformMoves::isMove(last.type) && last.value != PerformMoves::kOff)
+            {
+                moves[track][count++] = last;
+            }
+        }
+    }
+}
+
+void SongTake::addMoves(const Step::strFx (&moves)[kSampleTracks][2], bool isEnding)
+{
+    for (int track = 0; track < kSampleTracks; track++)
+    {
+        Step& step = target.track[kSampleTracks + track].step[length];
+        for (const auto& move : moves[track])
+        {
+            const int slot = PerformMoves::find(step, 0);
+            if (move.type != 0 && slot >= 0 && PerformMoves::find(step, move.type) < 0)
+            {
+                step.fx[slot].type = move.type;
+                step.fx[slot].value = isEnding ? PerformMoves::kOff : move.value;
+            }
+        }
+    }
 }
 
 // Writes what has been collected, or finds that it is there already
@@ -243,7 +290,7 @@ void SongTake::build(const Event* events,
                 const int partEnd = i + 1 < end ? events[i + 1].at : stepsOfPart;
                 for (int step = startOf(i); step < partEnd && !isStopped(); step++)
                 {
-                    append(from, step);
+                    append(from, step, i == first && step == 0);
                 }
             }
             tempo = 0;

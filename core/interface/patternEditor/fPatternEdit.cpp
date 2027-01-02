@@ -20,6 +20,7 @@
 #include "Platform.h"
 #include "TrackerImpl.h"
 #include "log.h"
+#include "performanceMode/performMoves.h"
 
 #include <cr_section_macros.h>
 
@@ -860,6 +861,11 @@ void cPatternEditor::refreshPattern()
 
                     sequencer.makeFxValLabelForSeqStep(&row.fx[0][1], 4, 1, trackIdx, seqStepIdx);
                 }
+                else if (PerformMoves::isMove(seqStep.fx[1].type))
+                {
+                    row.fx[0][0] = 'p';
+                    sequencer.makeFxValLabelForSeqStep(&row.fx[0][1], 4, 1, trackIdx, seqStepIdx);
+                }
                 else
                 {
                     row.fx[0][0] = '-';
@@ -877,6 +883,11 @@ void cPatternEditor::refreshPattern()
 
                     row.fx[1][0] = interfaceGlobals.fxNames[type_temp][0];
 
+                    sequencer.makeFxValLabelForSeqStep(&row.fx[1][1], 4, 0, trackIdx, seqStepIdx);
+                }
+                else if (PerformMoves::isMove(seqStep.fx[0].type))
+                {
+                    row.fx[1][0] = 'p';
                     sequencer.makeFxValLabelForSeqStep(&row.fx[1][1], 4, 0, trackIdx, seqStepIdx);
                 }
                 else

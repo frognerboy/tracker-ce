@@ -3,6 +3,7 @@
 #include "fileManager.h"
 #include "fileManagerDefs.h"
 #include "fileTransfer.h"
+#include "performanceMode/performMoves.h"
 #include "performanceMode/performanceEngine.h"
 
 #include <algorithm>
@@ -225,6 +226,7 @@ void SongPerform::endNow()
     {
         DISABLE_GLOBAL_INTERRUPTS();
         goTo(-1);
+        performMoves.end();
         isLettingGo = false;
         ENABLE_GLOBAL_INTERRUPTS();
     }
@@ -247,6 +249,12 @@ PerformState SongPerform::takeOver()
     isLettingGo = false;
     playedVersion = version - 1; // whatever comes next is new
     return state;
+}
+
+int SongPerform::getPlayed(uint8_t fx, int track) const
+{
+    const int place = played.tracks >> track & 1 ? played.find(fx) : -1;
+    return place >= 0 ? played.value[place] : 0;
 }
 
 void SongPerform::handOver(const PerformState& state)

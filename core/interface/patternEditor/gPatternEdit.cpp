@@ -9,6 +9,7 @@
 
 #ifdef GUI_HANDLE_SYNTH
 #include "Synth.h"
+#include "performanceMode/performMoves.h"
 #endif
 
 static const uint16_t framesPlaces[8][4] = {
@@ -1783,7 +1784,9 @@ void cPatternEditor::showActualParamOnBar(bool forceShow)
             }
 
             uint8_t fxVal_temp =
-              (stepFx.type == sequencer.fx.FX_TYPE_CHANCE) ? stepFx.value : 0xFF;
+              (stepFx.type == sequencer.fx.FX_TYPE_CHANCE) ? stepFx.value
+              : PerformMoves::isMove(stepFx.type)          ? stepFx.type
+                                                           : 0xFF;
 
             if (lastTitleBarParamValue == type_temp && lastTitleBarFx == fxVal_temp &&
                 (lastTitleBarParam == editParam) && !forceShow)
@@ -1836,7 +1839,10 @@ void cPatternEditor::showActualParamOnBar(bool forceShow)
             }
             else
             {
-                strncpy(rightTitleBarLabel, &interfaceGlobals.fxNames[type_temp][0], 35);
+                strncpy(rightTitleBarLabel,
+                        PerformMoves::isMove(stepFx.type) ? PerformMoves::getName(stepFx.type)
+                                                          : &interfaceGlobals.fxNames[type_temp][0],
+                        35);
             }
             rightTitleBarLabel[35] = 0;
             break;

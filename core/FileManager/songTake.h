@@ -32,7 +32,10 @@ class SongTake
 
   private:
     const Sequencer::strPattern* read(uint8_t pattern);
-    void append(const Sequencer::strPattern* from, int step);
+    void append(const Sequencer::strPattern* from, int step, bool isBeginning);
+    using Step = Sequencer::strPattern::strTrack::strStep;
+    void findMoves(Step::strFx (&moves)[kSampleTracks][2], int steps) const;
+    void addMoves(const Step::strFx (&moves)[kSampleTracks][2], bool isEnding);
     bool flush();
     void addSlot(uint8_t pattern);
     int findFreePattern(const Event* events, int count) const;

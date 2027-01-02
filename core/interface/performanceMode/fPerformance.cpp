@@ -7,6 +7,7 @@
 #include "mtPadsBacklight.h"
 #include "mtSequencer.h"
 
+#include "performMoves.h"
 #include "performanceMode.h"
 
 #include "Platform.h"
@@ -42,6 +43,7 @@ static void functMenu(uint8_t state);
 static void functMiniMiddle(uint8_t state);
 
 static bool changeInstantlyTracksOnSelected(int8_t delta);
+static bool isRecordingMoves();
 static bool changeSequentiallyTracksOnSelected(int8_t delta);
 
 void peformanceModeOnMidiCC(uint8_t cc_idx, uint8_t cc_value);
@@ -52,6 +54,13 @@ static elapsedMillis trackStateTime;
 
 void cPerformanceMode::update()
 {
+    performMoves.update();
+    if (isRecordingShown != performMoves.isRecording())
+    {
+        isRecordingShown = performMoves.isRecording();
+        titleBar->setTitle(isRecordingShown ? "Recording to tracks 9-16" : "Performance FX");
+    }
+
     // What the buttons did is seen at once.
     if (refreshTrackState == 1 && trackStateTime >= 20)
     {
@@ -245,6 +254,8 @@ void cPerformanceMode::start(uint32_t options)
 
 void cPerformanceMode::stop()
 {
+    performMoves.stopRecording();
+    isRecordingShown = false;
     if (!dontClearPerformanceMode)
     {
         if (performance.turnOff())
@@ -439,7 +450,7 @@ void cPerformanceMode::refreshAllCC()
     {
         if (isCCToReceiveForTrack[ccForTrack])
         {
-            if (ccForTrack < maxTracks)
+            if (ccForTrack < maxTracks && !performMoves.isRecording())
             {
                 trackPatternChange[ccForTrack] = 0;
                 mtProject.perfTracksPatterns[ccForTrack] = currentCCValueForTrack[ccForTrack] + 1;
@@ -500,6 +511,10 @@ static bool changeInstantlyTracksOnSelected(int8_t delta)
         if (PM->buttons->isButtonPressed(button))
         {
             uint8_t track = PM->getTrackForButton(button);
+            if (isRecordingMoves())
+            {
+                return true;
+            }
             PM->trackPatternChange[track] = 0;
             PM->undoToggle(track);
 
@@ -532,6 +547,10 @@ static bool changeSequentiallyTracksOnSelected(int8_t delta)
         if ((PM->trackPatternChange[track] == 1 || PM->trackPatternChange[track] == 2) &&
             PM->buttons->isButtonPressed(button))
         {
+            if (isRecordingMoves())
+            {
+                return true;
+            }
             trackChanging = true;
             PM->trackPatternChange[track] = 2;
             PM->undoToggle(track);
@@ -735,8 +754,34 @@ static void functPlayAction()
     }
 }
 
+// The tracks of the pattern must stay its own while moves are written into it.
+static bool isRecordingMoves()
+{
+    if (performMoves.isRecording())
+    {
+        mtPopups.show(0, "Shift + Rec ends the recording", 3);
+    }
+    return performMoves.isRecording();
+}
+
 static void functRecAction()
 {
+    if (PM->buttons->isButtonPressed(interfaceButtonShift))
+    {
+        if (performMoves.isRecording())
+        {
+            performMoves.stopRecording();
+        }
+        else if (PM->getSongSlot() >= 0)
+        {
+            mtPopups.show(0, "Not in the settings of a slot", 3);
+        }
+        else
+        {
+            performMoves.startRecording();
+        }
+        return;
+    }
     PM->toggleEditState();
 }
 
@@ -775,6 +820,7 @@ static void functCopyPaste()
 
 static void functSwitchModule(uint8_t button)
 {
+    performMoves.stopRecording();
     if (sequencer.isPerformanceMode())
     {
         if (PM->canPerformanceModeContinueAfterSwitchingTo(button))

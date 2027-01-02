@@ -74,6 +74,8 @@ static void fill(int number, int steps, int kind)
     if (kind & 1) Sequencer::setOwnTrackLength(&p, 3, 5), Sequencer::setOwnTrackLength(&p, 0, 7);
     if (kind & 2) p.track[2].step[steps - 3].fx[0] = { Fx::FX_TYPE_BREAK_PATTERN, 0 };
     if (kind & 4) p.track[5].step[steps / 2].fx[1] = { Fx::FX_TYPE_TEMPO, 90 };
+    if (kind & 8) // moves of Performance
+        for (int t = 8; t < 16; t++) for (int s = 0; s < steps; s++) if (rand() % 5 == 0) p.track[t].step[s].fx[0] = { (uint8_t)(65 + rand() % 2), (uint8_t)(rand() % 3 ? 100 + rand() % 50 : 128) };
     newFileManager.writeSongPattern(number, &p);
 }
 
@@ -105,24 +107,32 @@ static void load(int number) { newFileManager.loadWorkspacePatternNow(number), s
 struct Heard
 {
     Sequencer::strPattern::strTrack::strStep step[kAllTracks];
+    uint8_t lasting[kAllTracks][3];
     float tempo;
-    bool operator==(const Heard& other) const { return !memcmp(step, other.step, sizeof(step)) && tempo == other.tempo; }
+    bool operator==(const Heard& other) const { return !memcmp(step, other.step, sizeof(step)) && !memcmp(lasting, other.lasting, sizeof(lasting)) && tempo == other.tempo; }
 };
 // Plays one step as the audio does, with the effects that matter here, and goes on to the next one
+static bool isBeginning = true;
 static Heard playStep()
 {
     Heard heard;
+    static uint8_t lasting[kAllTracks][3];
+    if (isBeginning) memset(lasting, 128, sizeof(lasting));
     for (int t = 0; t < kAllTracks; t++)
     {
         heard.step[t] = sequencer.currentPattern->track[t].step[sequencer.player.track[t].actual_pos];
         for (auto& fx : heard.step[t].fx)
         {
             if (fx.type == Fx::FX_TYPE_BREAK_PATTERN) sequencer.player.breakPattern = 1, fx = {};
+            if (fx.type >= 65 && fx.type <= 67) lasting[t][fx.type - 65] = fx.value, fx = {};
+            if (fx.type == 0) fx = {};
             if (fx.type == Fx::FX_TYPE_TEMPO) sequencer.player.tempoFx.isActive = 1, sequencer.player.tempoFx.tempo = fx.value, fx = {};
         }
     }
     heard.tempo = sequencer.player.tempoFx.isActive ? sequencer.player.tempoFx.tempo : 0;
+    memcpy(heard.lasting, lasting, sizeof(lasting));
     for (int t = 0; t < kAllTracks; t++) sequencer.switchRowStep(t);
+    isBeginning = sequencer.player.endOfPattern;
     return heard;
 }
 static void mainLoop(int times = 4)
@@ -221,13 +231,14 @@ int main()
         for (int i = 1; i <= 8; i++)
         {
             const int steps = lengths[(i + round) % (round % 3 ? 3 : 8)];
-            fill(i, steps, (i + round) % 3 == 0 && steps >= 12 ? round % 8 : 0);
+            fill(i, steps, ((i + round) % 3 == 0 && steps >= 12 ? round % 8 : 0) | (round % 4 == 1 ? 8 : 0));
         }
         load(1);
         songRecorder.open();
         songRecorder.swap = 0;
         press(interfaceButton7);
         std::vector<Heard> live;
+        isBeginning = true;
         const int often = 2 + rand() % 30, length = 300 + rand() % 900;
         for (int i = 0; i < length; i++)
         {
@@ -240,6 +251,7 @@ int main()
         const SongTake& take = songRecorder.take;
         const bool isReview = songRecorder.getStage() == SongRecorder::kReview && (popup.empty() || take.isSongFull);
         press(interfaceButton0);
+        isBeginning = true;
         const auto song = listenTo(length);
         const int inSong = song.size();
         size_t same = 0;

@@ -24,14 +24,14 @@ SAVE_SRCS := $(addprefix FileManager/,ProjectSave FileManagerOperation fileTrans
                fileManagerWorkspace fileManagerUndo fileManagerInstrument fileManagerProject \
                PatternsMetadata WorkspaceProjectSave WorkspaceProjectLoad AudioDataUtilities) \
              source/mtSequencer source/mtSequencer_patternEdit source/util_string source/util_math \
-             $(addprefix interface/performanceMode/,songPerform performanceEngine performanceFx)
+             $(addprefix interface/performanceMode/,songPerform performMoves performanceEngine performanceFx)
 
 EDIT_SRCS := $(SAVE_SRCS) interface/songEditor/fSongEdit interface/songEditor/fSongPart
 
 .PHONY: test clean
 SOUND_SRCS := FileManager/AudioDataUtilities $(addprefix libs/Audio/play_memory_,loop_forward loop_backward loop_pingpong granular) libs/Audio/tape_transport libs/Audio/wave_synth
 
-test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects $(BUILD)/test_slices $(BUILD)/test_headphones $(BUILD)/test_filepads $(BUILD)/test_load $(BUILD)/test_drift $(BUILD)/test_themes $(BUILD)/test_effectpresets
+test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tracks $(BUILD)/test_tape $(BUILD)/test_presets $(BUILD)/test_wavetable $(BUILD)/test_synthpages $(BUILD)/test_tapepages $(BUILD)/test_wheel $(BUILD)/test_reload $(BUILD)/test_resample $(BUILD)/test_soundeq $(BUILD)/test_eqcompare $(BUILD)/test_perform $(BUILD)/test_keys $(BUILD)/test_pads $(BUILD)/test_blockring $(BUILD)/test_console $(BUILD)/test_buscomp $(BUILD)/test_songtake $(BUILD)/test_songparts $(BUILD)/test_slotperform $(BUILD)/test_editorpads $(BUILD)/test_effects $(BUILD)/test_slices $(BUILD)/test_headphones $(BUILD)/test_filepads $(BUILD)/test_load $(BUILD)/test_drift $(BUILD)/test_themes $(BUILD)/test_effectpresets $(BUILD)/test_moves
 	$(BUILD)/test_save
 	$(BUILD)/test_edit
 	$(BUILD)/test_sound
@@ -39,6 +39,7 @@ test: $(BUILD)/test_save $(BUILD)/test_edit $(BUILD)/test_sound $(BUILD)/test_tr
 	$(BUILD)/test_songtake
 	$(BUILD)/test_songparts
 	$(BUILD)/test_slotperform
+	$(BUILD)/test_moves
 	$(BUILD)/test_editorpads
 	$(BUILD)/test_effects
 	$(BUILD)/test_slices
@@ -169,6 +170,10 @@ SLOT_PERFORM_SRCS := $(EDIT_SRCS) interface/performanceMode/fPerformance FileMan
 $(BUILD)/test_slotperform: $(BUILD)/test_slotperform.o $(patsubst %,$(BUILD)/core/%.o,$(SLOT_PERFORM_SRCS)) stubs.py
 	python3 stubs.py $(BUILD)/test_slotperform_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
 	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_slotperform_stubs.S
+
+$(BUILD)/test_moves: $(BUILD)/test_moves.o $(patsubst %,$(BUILD)/core/%.o,$(SLOT_PERFORM_SRCS)) stubs.py
+	python3 stubs.py $(BUILD)/test_moves_stubs.S $(CXX) -m32 -Wl,--gc-sections $(filter %.o,$^)
+	$(CXX) -m32 -Wl,--gc-sections -o $@ $(filter %.o,$^) $(BUILD)/test_moves_stubs.S
 
 HEADPHONES_SRCS := $(addprefix AudioEngine/MasterEnhancer/,headphoneCurve mtFiveBandsGraphicEqualizer)
 $(BUILD)/test_headphones: $(BUILD)/test_headphones.o $(patsubst %,$(BUILD)/core/%.o,$(HEADPHONES_SRCS)) stubs.py

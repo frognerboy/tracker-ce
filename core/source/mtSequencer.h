@@ -699,6 +699,14 @@ class Sequencer
     strPattern* getActualPattern() { return currentPattern; }
     strPattern* getBuffPattern() { return bufferPattern; }
 
+    // The step that plays, or from its middle on the next one
+    int getNearestStep() const
+    {
+        const auto& row = player.track[kAllTracks - 1];
+        const int step = row.actual_pos_absolute + (row.uStep > kuStepsInStep / 2 ? 1 : 0);
+        return step > getPerformedLength(currentPattern->track[0].length) ? 0 : step;
+    }
+
     bool isPerformanceTrackChange(uint8_t track)
     {
         return player.track[track].performanceSourcePattern >= 0;
@@ -1156,6 +1164,7 @@ class Sequencer
     strPattern* currentPattern;
     strPattern* bufferPattern;
 
+    friend class PerformMoves;
     strPlayer player;
 
     int externalClockPulses = 0;

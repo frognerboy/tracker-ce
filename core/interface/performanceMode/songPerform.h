@@ -65,6 +65,7 @@ class SongPerform
     // Performance takes over what the song does now, or the song goes on with what Performance did.
     PerformState takeOver();
     void handOver(const PerformState& state);
+    int getPlayed(uint8_t fx, int track) const; // the value that the track has from the slot, or 0
 
     static void change(const PerformState& from, const PerformState& to);
 

@@ -7,6 +7,7 @@
 
 #include "ctype.h"
 #include "util_math.h"
+#include "performanceMode/performMoves.h"
 #include <cr_section_macros.h>
 
 extern Sequencer sequencer;
@@ -1885,7 +1886,7 @@ AUDIO_CORE_RAM int16_t Sequencer::getFxMax(uint8_t fxID, bool forRandom)
         case fx.FX_TYPE_SLIDE_DOWN:
         case fx.FX_TYPE_AMP_ENV:
         case fx.FX_TYPE_FILTER_ENV: return 255;
-        default: return 100;
+        default: return PerformMoves::isMove(fxID) ? PerformMoves::kOff + 100 : 100;
     }
 }
 
@@ -1906,7 +1907,7 @@ AUDIO_CORE_RAM int16_t Sequencer::getFxMin(uint8_t fxID, bool forRandom)
         case fx.FX_TYPE_MIDI_CHORD: return MIN_CHORD;
 
         case fx.FX_TYPE_BIT_DEPTH: return BIT_DEPTH_MIN;
-        default: return 0;
+        default: return PerformMoves::isMove(fxID) ? PerformMoves::kOff - 100 : 0;
     }
 }
 int16_t Sequencer::getFxDefault(uint8_t fxID)
@@ -1956,7 +1957,9 @@ AUDIO_CORE_RAM int16_t Sequencer::getFxValueCorrection(uint8_t type, uint8_t val
             return value + 1;
             break;
 
-        default: return value;
+        default:
+            // Two digits and a sign have to do for 100.
+            return PerformMoves::isMove(type) ? clamp<int>(value - PerformMoves::kOff, -99, 99) : value;
     }
 }
 const uint8_t MAX_LFOSPEED_LABELS_AMP = ENVELOPE_SPEED_AMP_COUNT;

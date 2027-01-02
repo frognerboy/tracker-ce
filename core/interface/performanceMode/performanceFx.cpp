@@ -888,6 +888,13 @@ bool cPerformEngine::isHidden(uint8_t fx)
     return fx == mtPerfVarispeed;
 }
 
+// Not the order of the steps, which the moves depend on themselves
+bool cPerformEngine::canBeMove(uint8_t fx)
+{
+    return fx != mtPerfFxNone && fx != mtPerfPatternPlayMode && fx != mtPerfPatternLength &&
+           !performance.isGlobalFx(fx);
+}
+
 //########## SLOTS OF THE SONG #####################################################################
 bool cPerformEngine::hasPlayOrder(const PerformState& state)
 {

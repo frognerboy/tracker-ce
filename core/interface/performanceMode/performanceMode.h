@@ -156,6 +156,7 @@ class cPerformanceMode : public ModuleBase
     uint8_t tracksPage = 0;
 
     uint8_t dontClearPerformanceMode = 0;
+    bool isRecordingShown = false;
 
     int slotToOpen = -1;
     int songSlot = -1; // -1: this is not about a slot
